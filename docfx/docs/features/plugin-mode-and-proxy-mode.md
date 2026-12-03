@@ -12,7 +12,7 @@ CounterStrikeSharp can be loaded in two ways. The server operator picks one; plu
 
 ## Detecting the mode
 
-`Server.HostMode` tells how CounterStrikeSharp was loaded. `Server.IsMetamodLoaded` tells whether Metamod's API is reachable, so that `Utilities.MetaFactory` can find interfaces of Metamod and its plugins.
+`Server.HostMode` tells how CounterStrikeSharp was actually loaded, which is not always the mode set up in `gameinfo.gi`. `Server.IsMetamodLoaded` tells whether Metamod's API is reachable, so that `Utilities.MetaFactory` can find interfaces of Metamod and its plugins. It does not tell whether Metamod is running: after `meta unload` of CounterStrikeSharp in Proxy Mode, Metamod and its other plugins run on, but `Server.IsMetamodLoaded` is `false`.
 
 | Setup | `Server.HostMode` | `Server.IsMetamodLoaded` |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ CounterStrikeSharp can be loaded in two ways. The server operator picks one; plu
 | Proxy Mode under Metamod | `HostMode.Proxy` | `true` |
 | Proxy Mode without Metamod, or Metamod failed to load | `HostMode.Proxy` | `false` |
 | Proxy Mode after `meta unload` of CounterStrikeSharp | `HostMode.Proxy` | `false` (`true` again after `meta load`) |
+| Proxy set up under Metamod, but it cannot load the game server (falls back to Plugin Mode) | `HostMode.Plugin` | `true` |
 
 ```csharp
 public override void Load(bool hotReload)

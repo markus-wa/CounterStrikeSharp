@@ -293,15 +293,18 @@ namespace CounterStrikeSharp.API
         /// <summary>
         /// How CounterStrikeSharp was loaded: as a Metamod plugin (<see cref="API.HostMode.Plugin"/>, the default) or
         /// through its own Proxy as the game server library (<see cref="API.HostMode.Proxy"/>, opted into in
-        /// <c>gameinfo.gi</c>). Fixed while the server runs.
+        /// <c>gameinfo.gi</c>). The mode that took effect, not the one configured: when the Proxy is set up but cannot
+        /// load the game server, Metamod loads CounterStrikeSharp in Plugin Mode. Fixed while the server runs.
         /// </summary>
         public static HostMode HostMode => (HostMode)QueryHostMode();
 
         /// <summary>
         /// Whether Metamod's API is reachable, so that <see cref="Utilities.MetaFactory"/> can find interfaces of Metamod
-        /// and its plugins. Always true in <see cref="API.HostMode.Plugin"/>. In <see cref="API.HostMode.Proxy"/> true
-        /// while Metamod runs CounterStrikeSharp's Metamod plugin: false without Metamod, when Metamod failed to load,
-        /// and after <c>meta unload</c> of CounterStrikeSharp.
+        /// and its plugins; not whether Metamod is running. Always true in <see cref="API.HostMode.Plugin"/>. In
+        /// <see cref="API.HostMode.Proxy"/> true while Metamod runs CounterStrikeSharp's Metamod plugin: false without
+        /// Metamod, when Metamod failed to load, and after <c>meta unload</c> of CounterStrikeSharp although Metamod and
+        /// its other plugins run on (true again after <c>meta load</c>). Can change while the server runs, so query it
+        /// where you use Metamod.
         /// </summary>
         public static bool IsMetamodLoaded => QueryMetamodLoaded();
 

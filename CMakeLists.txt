@@ -163,6 +163,23 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/s
 if(LINUX)
     include("makefiles/linux.base.cmake")
     set(CSSHARP_BIN_DIR "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/linuxsteamrt64")
+
+    # The own host (Proxy Mode) and its KHook instance. --exclude-libs: KHook marks its API visibility("default"), and the
+    # core must never export it (Metamod's KHook could bind to it). Its two worker threads idle in both modes.
+    include("makefiles/own_khook.cmake")
+    target_sources(counterstrikesharp_core PRIVATE src/core/own_host.cpp src/core/own_host.h src/core/own_khook.h)
+    target_link_libraries(counterstrikesharp_core css_own_khook)
+    target_link_options(counterstrikesharp_core PRIVATE -Wl,--exclude-libs,css_own_khook.a)
+
+    # The Proxy (Proxy Mode): CounterStrikeSharp's libserver.so, loaded by the engine in place of the game DLL. Linked by
+    # the C driver without the C++ runtime, so it imports only libc and libdl; --no-undefined fails the link otherwise.
+    add_library(counterstrikesharp_proxy SHARED src/proxy/proxy.cpp src/proxy/slot_patch.h src/core/host.h)
+    target_include_directories(counterstrikesharp_proxy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_options(counterstrikesharp_proxy PRIVATE -fno-exceptions -fno-rtti -fno-threadsafe-statics)
+    target_link_options(counterstrikesharp_proxy PRIVATE -Wl,--no-undefined -Wl,--as-needed)
+    target_link_libraries(counterstrikesharp_proxy dl)
+    set_target_properties(counterstrikesharp_proxy PROPERTIES
+        OUTPUT_NAME libserver PREFIX "" NO_SONAME ON LINKER_LANGUAGE C LIBRARY_OUTPUT_DIRECTORY "${CSSHARP_BIN_DIR}")
 elseif(WIN32)
     include("makefiles/windows.base.cmake")
     set(CSSHARP_BIN_DIR "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/win64")

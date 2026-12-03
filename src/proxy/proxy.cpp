@@ -1,0 +1,244 @@
+// CounterStrikeSharp's Proxy (Proxy Mode, GLOSSARY.md; Linux): the libserver.so in
+// csgo/addons/counterstrikesharp/bin/linuxsteamrt64/ that the engine loads as the game DLL when gameinfo.gi lists
+// `Game csgo/addons/counterstrikesharp` above `Game csgo`. It loads the real server next to the game, passes every
+// interface through unchanged, and starts the core on the own host just before the server's Init.
+//
+// Imports nothing but libc and libdl (no SDK, no tier0, no libstdc++: built without exceptions, RTTI and thread-safe
+// statics), so neither a game update's tier0 nor a C++ runtime can keep it from loading. It hooks only three slots that
+// never moved, by vtable swap, before the interface pointer leaves CreateInterface:
+//   ISource2ServerConfig::Connect (IAppSystem slot 0)  the engine factory
+//   ISource2Server::Init          (IAppSystem slot 3)  start the core, then the real Init
+//   ISource2Server::Shutdown      (IAppSystem slot 4)  stop the core, then the real Shutdown
+// (hl2sdk-cs2 public/appframework/iappsystem.h; thunks are free functions taking `this` first, the member call ABI).
+//
+// Fails open: when the core is missing, cannot load, has another ABI version or fails to start, one log line says why
+// and the server runs on without CounterStrikeSharp.
+#include <dlfcn.h>
+#include <limits.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include "core/host.h"
+#include "proxy/slot_patch.h"
+
+#define PROXY_EXPORT extern "C" __attribute__((visibility("default")))
+
+using namespace counterstrikesharp;
+
+namespace {
+
+constexpr int kConnectSlot = 0;
+constexpr int kInitSlot = 3;
+constexpr int kShutdownSlot = 4;
+constexpr int kInitOk = 1; // InitReturnVal_t INIT_OK
+
+char g_proxyDirectory[PATH_MAX]; // .../csgo/addons/counterstrikesharp/bin/linuxsteamrt64
+char g_gameDirectory[PATH_MAX]; // .../csgo
+CreateInterfaceFn g_serverFactory;
+CreateInterfaceFn g_engineFactory;
+ICore* g_core;
+bool g_coreStartTried;
+SlotPatch g_connect, g_init, g_shutdown;
+
+// One line in the server console through tier0's Msg (loaded long before the game DLL), or on stderr without it.
+void Log(const char* format, ...)
+{
+    char line[1024];
+    const int prefix = snprintf(line, sizeof(line), "[CounterStrikeSharp] ");
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line + prefix, sizeof(line) - prefix, format, args);
+    va_end(args);
+
+    using MsgFn = void (*)(const char* format, ...);
+    void* tier0 = dlopen("libtier0.so", RTLD_NOW | RTLD_NOLOAD);
+    const auto msg = tier0 ? reinterpret_cast<MsgFn>(dlsym(tier0, "Msg")) : nullptr;
+    if (msg) msg("%s\n", line);
+    else
+        fprintf(stderr, "%s\n", line);
+}
+
+// Cuts the last `count` path components off path, in place. False when it has fewer.
+bool StripComponents(char* path, int count)
+{
+    for (int i = 0; i < count; i++)
+    {
+        char* slash = strrchr(path, '/');
+        if (!slash || slash == path) return false;
+        *slash = '\0';
+    }
+    return true;
+}
+
+// Loads the real server once: csgo/bin/linuxsteamrt64/libserver.so, by absolute path derived from the Proxy's own
+// location (never the working directory), and pins the Proxy, whose thunks may stay in the server's vtables.
+bool LoadServer()
+{
+    if (g_serverFactory) return true;
+
+    Dl_info self{};
+    char path[PATH_MAX], cwd[PATH_MAX];
+    if (!dladdr(reinterpret_cast<void*>(&LoadServer), &self) || !self.dli_fname)
+    {
+        Log("Proxy Mode: could not locate the Proxy library");
+        return false;
+    }
+    const int length = self.dli_fname[0] == '/'
+                           ? snprintf(path, sizeof(path), "%s", self.dli_fname)
+                           : snprintf(path, sizeof(path), "%s/%s", getcwd(cwd, sizeof(cwd)) ? cwd : ".", self.dli_fname);
+    if (length >= static_cast<int>(sizeof(path)))
+    {
+        Log("Proxy Mode: the Proxy's path is too long: %s", self.dli_fname);
+        return false;
+    }
+    void* proxy = dlopen(path, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
+
+    // <csgo>/addons/counterstrikesharp/bin/linuxsteamrt64/libserver.so
+    snprintf(g_proxyDirectory, sizeof(g_proxyDirectory), "%s", path);
+    snprintf(g_gameDirectory, sizeof(g_gameDirectory), "%s", path);
+    if (!StripComponents(g_proxyDirectory, 1) || !StripComponents(g_gameDirectory, 5))
+    {
+        Log("Proxy Mode: the Proxy is not in csgo/addons/<name>/bin/linuxsteamrt64: %s", path);
+        return false;
+    }
+    // Shorter than path, which went through linuxsteamrt64/libserver.so already.
+    char server[PATH_MAX];
+    if (snprintf(server, sizeof(server), "%s/bin/linuxsteamrt64/libserver.so", g_gameDirectory) >= static_cast<int>(sizeof(server)))
+        return false;
+    void* lib = dlopen(server, RTLD_NOW);
+    if (!lib || lib == proxy)
+    {
+        Log("Proxy Mode: could not load the game server %s: %s", server, lib ? "it is the Proxy itself" : dlerror());
+        return false;
+    }
+    g_serverFactory = reinterpret_cast<CreateInterfaceFn>(dlsym(lib, "CreateInterface"));
+    if (!g_serverFactory) Log("Proxy Mode: the game server %s has no CreateInterface", server);
+    return g_serverFactory != nullptr;
+}
+
+bool MakeWritable(void** slot)
+{
+    const auto page = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));
+    return mprotect(reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(slot) & ~(page - 1)), page, PROT_READ | PROT_WRITE) == 0;
+}
+
+void Patch(SlotPatch& patch, void* iface, int index, void* thunk)
+{
+    void** vtable = *static_cast<void***>(iface);
+    if (patch.slot) return;
+    if (!MakeWritable(&vtable[index]))
+    {
+        Log("Proxy Mode: could not make vtable slot %d writable, CounterStrikeSharp will not load", index);
+        return;
+    }
+    patch.Install(vtable, index, thunk);
+}
+
+void Restore(SlotPatch& patch)
+{
+    if (patch.slot && MakeWritable(patch.slot)) patch.Restore();
+}
+
+void FailOpen(const char* reason) { Log("Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it: %s", reason); }
+
+void StartCore()
+{
+    char path[PATH_MAX], error[512];
+    if (snprintf(path, sizeof(path), "%s/counterstrikesharp_core.so", g_proxyDirectory) >= static_cast<int>(sizeof(path)))
+        return FailOpen("the core's path is too long");
+    // Never unloaded, also after a failed start (as in Plugin Mode): it may have started threads or the .NET runtime.
+    void* lib = dlopen(path, RTLD_NOW);
+    if (!lib)
+    {
+        snprintf(error, sizeof(error), "could not load the core: %s", dlerror());
+        return FailOpen(error);
+    }
+    const auto entry = reinterpret_cast<CoreEntryFn>(dlsym(lib, "CounterStrikeSharpCore"));
+    if (!entry)
+    {
+        snprintf(error, sizeof(error), "%.400s has no CounterStrikeSharpCore export", path);
+        return FailOpen(error);
+    }
+    ICore* core = GetCore(entry, error, sizeof(error));
+    if (!core) return FailOpen(error);
+    if (!g_engineFactory) return FailOpen("the engine never called ISource2ServerConfig::Connect");
+
+    const ProxyServices services{ g_engineFactory, g_serverFactory, g_gameDirectory };
+    if (!core->StartOnOwnHost(services, error, sizeof(error)))
+    {
+        char reason[sizeof(error) + 64];
+        snprintf(reason, sizeof(reason), "the core failed to start: %s", error[0] ? error : "see its log");
+        return FailOpen(reason);
+    }
+    g_core = core;
+    Log("Proxy Mode: CounterStrikeSharp core started (ABI version %d)", kCoreAbiVersion);
+}
+
+bool Connect(void* self, CreateInterfaceFn factory)
+{
+    g_engineFactory = factory;
+    const auto original = reinterpret_cast<bool (*)(void*, CreateInterfaceFn)>(g_connect.original);
+    Restore(g_connect);
+    return original(self, factory);
+}
+
+int Init(void* self)
+{
+    const auto original = reinterpret_cast<int (*)(void*)>(g_init.original);
+    Restore(g_init);
+    // Once, also when the slot could not be restored (another hooker on top keeps calling this thunk).
+    if (!g_coreStartTried)
+    {
+        g_coreStartTried = true;
+        StartCore();
+    }
+    const int result = original(self);
+    // As Metamod notifies its plugins: after the server's Init succeeded.
+    // shortcut: all-plugins-loaded fires here without Metamod; ticket 07 orders it against the Bootstrap's.
+    if (g_core && result == kInitOk) g_core->OnAllPluginsLoaded();
+    return result;
+}
+
+void Shutdown(void* self)
+{
+    const auto original = reinterpret_cast<void (*)(void*)>(g_shutdown.original);
+    Restore(g_shutdown);
+    if (g_core)
+    {
+        g_core->Stop();
+        g_core = nullptr;
+    }
+    original(self);
+}
+
+} // namespace
+
+// The game DLL's only export the engine (or Metamod's loader) asks for: every request goes to the real server unchanged.
+PROXY_EXPORT void* CreateInterface(const char* name, int* returnCode)
+{
+    if (!LoadServer())
+    {
+        if (returnCode) *returnCode = 1; // IFACE_FAILED
+        return nullptr;
+    }
+    void* iface = g_serverFactory(name, returnCode);
+    if (!iface) return iface;
+    if (strncmp(name, "Source2ServerConfig", 19) == 0)
+    {
+        Patch(g_connect, iface, kConnectSlot, reinterpret_cast<void*>(&Connect));
+    }
+    else if (strncmp(name, "Source2Server", 13) == 0 && name[13] >= '0' && name[13] <= '9')
+    {
+        Patch(g_init, iface, kInitSlot, reinterpret_cast<void*>(&Init));
+        Patch(g_shutdown, iface, kShutdownSlot, reinterpret_cast<void*>(&Shutdown));
+    }
+    return iface;
+}
+
+// The double-load guard's marker, for a Bootstrap to find on the loaded Proxy: the core the Proxy runs, or null while it
+// runs none (not started yet, failed open, or stopped).
+PROXY_EXPORT ICore* CounterStrikeSharpProxyCore() { return g_core; }

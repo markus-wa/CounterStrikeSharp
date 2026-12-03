@@ -59,6 +59,7 @@ set(CSSHARP_TEST_SOURCES
     http_client_test.cpp
     gamedata_feed_test.cpp
     host_test.cpp
+    slot_patch_test.cpp
 )
 
 # Vendored x86-64 decoder (plain files, no submodule); the plugin tree may have added it already.

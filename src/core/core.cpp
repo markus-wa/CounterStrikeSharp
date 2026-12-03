@@ -11,6 +11,9 @@
 #include "core/gameconfig.h"
 #include "core/global_listener.h"
 #include "core/log.h"
+#ifndef _WIN32
+#include "core/own_host.h"
+#endif
 #include "core/slot_binding_keys.h"
 #include "core/slot_hooks.h"
 #include "core/verified_cvar.h"
@@ -59,8 +62,10 @@ namespace KHook {
 IKHook* __exported__khook = nullptr;
 }
 
-DLL_EXPORT counterstrikesharp::ICore* CounterStrikeSharpCore()
+DLL_EXPORT counterstrikesharp::ICore* CounterStrikeSharpCore(int hostAbiVersion, int* coreAbiVersion)
 {
+    *coreAbiVersion = counterstrikesharp::kCoreAbiVersion;
+    if (hostAbiVersion != counterstrikesharp::kCoreAbiVersion) return nullptr;
     static counterstrikesharp::Core core;
     return &core;
 }
@@ -71,8 +76,23 @@ static ScriptCallback* on_activate_callback;
 static ScriptCallback* on_map_end_callback;
 static ScriptCallback* on_metamod_all_plugins_loaded_callback;
 
+bool Core::StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen)
+{
+#ifdef _WIN32
+    snprintf(error, maxlen, "Proxy Mode is not supported on Windows yet"); // shortcut: Linux only, until the Windows Proxy (ticket 13)
+    return false;
+#else
+    return Start(OwnHost(services), error, maxlen);
+#endif
+}
+
 bool Core::Start(IHost& host, char* error, size_t maxlen)
 {
+    if (m_running)
+    {
+        snprintf(error, maxlen, "CounterStrikeSharp is already running in this process (Proxy Mode and Plugin Mode at once?)");
+        return false;
+    }
     KHook::__exported__khook = host.KHookInstance();
     struct LoadGuard
     {
@@ -214,6 +234,7 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
             CSSHARP_CORE_WARN("{}, not registering core console commands", bindings::DescribeUnavailable(bindings::features::AddCommand));
 
         guard.succeeded = true;
+        m_running = true;
         return true;
     }
     catch (const std::exception& exception)
@@ -240,6 +261,7 @@ Core::Hook_StartupServer(INetworkServerService* hookThis, const GameSessionConfi
 }
 void Core::Stop()
 {
+    m_running = false;
     StopGamedataPoll();
     HookSet::ClearAll();
     globals::ShutdownHooks();

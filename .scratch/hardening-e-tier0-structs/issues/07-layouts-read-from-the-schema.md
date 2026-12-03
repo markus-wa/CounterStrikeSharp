@@ -14,15 +14,45 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks). E01 ticket 6
 
 **Blocked by:** None (can start immediately). In code it is independent of 02–04: different files, and E01 found the two halves independent. It comes after them by priority only, because a link failure stops the core before any layout check can run.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Tier:** 0 standalone · must
 
 **Size / risk:** M · low–med. The pawn component and VData derivations need live validation.
 
-- [ ] Doctest: layout Bindings derive from a fake schema; a missing class or field fails them with `LayoutMismatch` and disables exactly their Engine Features
-- [ ] Managed API.Tests: an Engine Feature disabled by `LayoutMismatch` reports that reason; entity, pawn and VData accessors use the derived values
-- [ ] Archive test: on the current build the derived values equal today's constants
-- [ ] Live: entity lookups by index and handle, `*Services.Pawn` and `GetVData` work; the pawn↔services round trip and the VData RTTI probe pass
-- [ ] `FailMode: crash` with a core layout Binding failed stops the server after the report
-- [ ] Windows builds and behaves as today
+- [x] Doctest: layout Bindings derive from a fake schema; a missing class or field fails them with `LayoutMismatch` and disables exactly their Engine Features
+- [x] Managed API.Tests: an Engine Feature disabled by `LayoutMismatch` reports that reason; entity, pawn and VData accessors use the derived values
+- [x] Archive test: on the current build the derived values equal today's constants (committed schema dump 1.41.9.3; 1.42.0.1 covered live)
+- [x] Live: entity lookups by index and handle, `*Services.Pawn` and `GetVData` work; the pawn↔services round trip and the VData RTTI probe pass
+- [x] `FailMode: crash` with a core layout Binding failed stops the server after the report
+- [x] Windows builds and behaves as today (CI build_windows; not run on a Windows server)
+
+## Comments
+
+- 2026-12-03 (agent): Implemented on `spec-e/07-layouts-read-from-the-schema` (base `hardening/spec-e` 88dd5b4f), draft PR markus-wa/CounterStrikeSharp#55, commit 5c8f2c7d.
+  - Layout Bindings (`BindingKind::Layout`, library `server`), derived at boot from the server schema by pure functions in `src/core/layouts.{h,cpp}`; failure → `FailureReason::LayoutMismatch` (managed `BindingFailureReason.LayoutMismatch = 13`).
+
+    | Binding | Derivation | 1.42.0.1 | Engine Feature |
+    |---|---|---|---|
+    | `sizeof(CEntityIdentity)` | class size | 0x70 | `cssharp.entity/lookup` |
+    | `CEntityIdentity::m_EHandle` | first field − 4, right after `m_pInstance`/`m_pClass` | 0x10 | `cssharp.entity/lookup` |
+    | `CEntityInstance::m_pEntity` | schema field (a SchemaField Binding after review) | 0x10 | `cssharp.entity/lookup` |
+    | `CPlayerPawnComponent::m_pPawn` | end of `m_pComponentGraphController`, 8-aligned, inside class | 0x38 | `cssharp.player/services-pawn` |
+    | `CBaseEntity::m_nSubclassID.m_pVData` | end of `m_nSubclassID` aligned to 8, filling the hole to the next field (relative) | 4 | `cssharp.entity/vdata` |
+
+  - Managed: `EntitySystem` (lookups, raw handle), `CEntityIdentity.EntityHandle`, `CPlayerPawnComponent.Pawn`, `CBaseEntity.GetVData` read the derived values and throw `EngineFeatureUnavailableException` when their feature is disabled; no managed layout constant remains. New public enum members (additive, ApiCompat clean): `BindingKind.Layout`, `BindingFailureReason.LayoutMismatch`, `EngineFeature.EntityLookup/PlayerServicesPawn/EntityVData`.
+  - Evidence: native doctest 193 pass (`layouts_test.cpp`: fake schema derivations, the 3 incidents, missing class/field → `LayoutMismatch` disabling exactly the dependent features); archive test on the committed schema dump derives 0x70/0x10/0x10/0x38/4; managed API.Tests 342 pass; live smoke (1.42.0.1) 267/0/4, `LayoutTests` 11/11, schema-read value == old constant for all 5; live field missing (`eng/e2e/cases/layouts.sh`): only `cssharp.player/services-pawn` disabled, server up; live `FailMode: crash`: report, then fatal line, exit 1 before plugins load; link guard 64 imports, none new; CI all green first try.
+  - Deviations:
+    - The archive test uses the committed schema dump (1.41.9.3): the cs2-builds archive has no schema dumps.
+    - Pawn↔services round trip and VData RTTI probe are live tests (NativeTestsPlugin `LayoutTests`), not boot checks; 08 promoted them to self-tests.
+    - Native keeps the SDK's compiled entity reads (`GetEntityInstance`, `GetEntityIndex`, `GetRefEHandle`); marked `shortcut:` in `engine_features.cpp`. Native derives and reports; managed consumes. Follow-up: ticket 11.
+- 2026-12-03 (agent, review round): PR markus-wa/CounterStrikeSharp#55, fix 57e07c7b. Merged into `hardening/spec-e` (merge 1aa7aa4f); spec PR #53 spec-e→spec-c.
+  - Fixed:
+    - `EngineFeature.EntityVdata` → `EntityVData` (generator part map; id `cssharp.entity/vdata` and value unchanged; never released).
+    - `CEntityInstance::m_pEntity` is a SchemaField Binding: it is a schema field, not a layout (GLOSSARY: a Layout Check is "outside the schema fields"). It fails as `SchemaFieldMissing` now.
+    - Identity-handle and VData derivations check both sides of their hole: `LayoutMismatch` if an unlisted member could sit there; the class end bounds the VData hole.
+    - `shortcut:` marked the three inferred layouts as live-confirmed until 08 (08 removed it). `GetBinding` is allocation-free for the per-use GetVData/Pawn path. Unused `GetBindingOffset` widening reverted.
+  - Checked OK: lock-free `EngineFeatures.Current`, the entity-layout cache, spec A/B/FailMode reuse (no parallel mechanism), Windows schema lookup, ApiCompat (additive only).
+  - Native compiled entity reads: 21 call sites in 8 files plus the SDK's entity2 sources, half in hooks where fail-soft needs a per-site decision. The `shortcut:` stays; new ticket 11.
+  - Engine Feature names `cssharp.entity/lookup`, `cssharp.player/services-pawn`, `cssharp.entity/vdata` merged as proposed (permanent once released).
+  - Verified at 57e07c7b: doctest pass (sniper), core build + link guard 64, managed 342, API Release build (ApiCompat) clean, live `layouts.sh` 3/3 (smoke 266/0/4, `LayoutTests` 10/10), CI all green incl. build_windows.

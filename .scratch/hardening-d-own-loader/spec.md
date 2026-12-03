@@ -26,7 +26,7 @@ Server operators, especially those running CS2Fixes, MultiAddonManager, sql_mm o
 CounterStrikeSharp gets a second way to load, **Proxy Mode**, next to today's **Plugin Mode**:
 
 - **Plugin Mode (default, unchanged):** Metamod loads the **Bootstrap** plugin (same `.vdf` as today). The Bootstrap loads the core on the Metamod host with Metamod's KHook. Behaviour, hook order and install are as today.
-- **Proxy Mode (opt-in):** the operator adds `Game csgo/addons/counterstrikesharp` to `gameinfo.gi`, after the Metamod line if Metamod is installed.
+- **Proxy Mode (opt-in):** the operator adds `Game csgo/addons/counterstrikesharp/proxy` to `gameinfo.gi`, below the Metamod line if Metamod is installed.
   - CounterStrikeSharp's **Proxy** `libserver.so` then becomes the game DLL: Metamod's loader picks it as its game DLL, or the engine loads it directly when Metamod is absent.
   - The Proxy loads the real server and the core on the own host with CounterStrikeSharp's own KHook.
   - If Metamod is present, the Bootstrap notices the running core and only hands over Metamod's API, so `MetaFactory` keeps working.
@@ -99,7 +99,7 @@ Linux first. Windows keeps Plugin Mode until the Windows Proxy follows, so it's 
 - The Metamod plugin binary the existing `.vdf` points at becomes the Bootstrap. The core becomes a separate library in the same `bin/<platform>/` directory.
 - The Bootstrap is the only code that includes Metamod headers. The core build drops the Metamod include dirs. The metamod-source submodule stays, for the Bootstrap.
 - **Bootstrap `Load()`:**
-  1. If a core is already running (the Proxy loaded it, detected through an exported C symbol on the already-loaded Proxy, e.g. `dlopen` with `RTLD_NOLOAD`), hand over `ISmmAPI` and Metamod's all-plugins-loaded and level events. Don't load a second core.
+  1. If the Proxy is loaded (`dlopen` with `RTLD_NOLOAD`, and its exported C symbol `CounterStrikeSharpProxyCore` exists), hand over `ISmmAPI` and Metamod's all-plugins-loaded and level events. Don't load a second core.
   2. Otherwise load the core and start it on the Metamod host.
 - **Bootstrap unload:**
   - In Proxy Mode, `meta unload` of the Bootstrap only withdraws the Metamod API: `MetaFactory` returns null again.
@@ -117,15 +117,15 @@ Linux first. Windows keeps Plugin Mode until the Windows Proxy follows, so it's 
 
 ### Proxy (Linux first)
 
-- **Location:** `csgo/addons/counterstrikesharp/bin/linuxsteamrt64/libserver.so`, next to the Bootstrap and the core. Metamod's loader then finds it as `<Game path>/bin/linuxsteamrt64/libserver.so`.
+- **Location (install layout A, decided by Markus 2026-12-03):** `csgo/addons/counterstrikesharp/proxy/bin/linuxsteamrt64/libserver.so` (Windows later: `csgo/addons/counterstrikesharp/proxy/bin/win64/server.dll`), in its own folder so the `Game` line's search path holds no other CounterStrikeSharp binary. The `gameinfo.gi` line is `Game csgo/addons/counterstrikesharp/proxy`, below Metamod's line when Metamod is installed. Metamod's loader then finds the Proxy as `<Game path>/bin/linuxsteamrt64/libserver.so`.
 - **Imports:** libc and libdl only, with no SDK and no tier0. Anything else is resolved via `dlsym`. (Windows: kernel32 only.)
 - **Paths:**
   - The real server is loaded by absolute path, derived from the Proxy's own location (`csgo/bin/linuxsteamrt64/libserver.so`), never from the working directory.
-  - The core is loaded by absolute path from the Proxy's directory.
+  - The core is loaded by absolute path, also derived from the Proxy's own location (`csgo/addons/counterstrikesharp/bin/linuxsteamrt64/`, next to the Bootstrap).
 - **`CreateInterface`:** exported, and passes every request through to the real server's `CreateInterface` unchanged. Interface pointers are never wrapped.
-- **Hooks:** `ISource2ServerConfig` slot 0 (Connect, which yields the engine factory) and `ISource2Server` slots 3 and 5 (Init, Shutdown). Patched by vtable swap *before* the interface pointer is returned, so that Metamod's loader thunk is outer and loads Metamod plugins before the core starts. A slot is restored only if it still holds the Proxy's own pointer. No byte signatures. A string anchor only if a needed entry point is unreachable through these slots.
+- **Hooks:** `ISource2ServerConfig` slot 0 (Connect, which yields the engine factory) and `ISource2Server` slots 3 and 4 (Init, Shutdown; slot 5 is PreShutdown). Patched by vtable swap *before* the interface pointer is returned, so that Metamod's loader thunk is outer and loads Metamod plugins before the core starts. A slot is restored only if it still holds the Proxy's own pointer. No byte signatures. A string anchor only if a needed entry point is unreachable through these slots.
 - **Core start:** in the Init thunk. Load the core, check its ABI version (a constant exported by both, bumped on any Proxy↔core contract change), start it on the own host, then call the real Init.
-- **Double-load guard:** the Proxy exports a C symbol the Bootstrap can find, and the core refuses a second start.
+- **Double-load guard:** the Proxy exports the C symbol `CounterStrikeSharpProxyCore`, and the core refuses a second start. Under Metamod the Bootstrap tests whether that export exists, not its value: Metamod's Init thunk is outer and loads Metamod plugins before the Proxy's Init thunk starts the core, so the value is still null during the Bootstrap's `Load()`.
 - **Failure:**
   - **Fail open (default):** if the core is missing, fails to load (missing import), has the wrong ABI version, or its start fails, the Proxy logs one loud line (stderr plus the server log via tier0 `Msg` if available), writes the reason to the status file, and keeps forwarding. The server runs without CounterStrikeSharp.
   - **`-css_fail_closed`:** the Proxy aborts server start with that reason instead. The parameter is read from the command line by the Proxy, which never parses config files. Plugin Mode ignores it.

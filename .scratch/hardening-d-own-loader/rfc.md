@@ -18,8 +18,8 @@ This adds an **opt-in** way for CounterStrikeSharp to load itself: a small proxy
 ## How it works
 
 ```
-gameinfo.gi (opt-in):           Game csgo/addons/metamod             <- optional
-                                Game csgo/addons/counterstrikesharp  <- the one new line
+gameinfo.gi (opt-in):           Game csgo/addons/metamod                   <- optional
+                                Game csgo/addons/counterstrikesharp/proxy  <- the one new line
                                 Game csgo
 
 engine → Metamod loader → CSSharp proxy libserver.so → real csgo libserver.so

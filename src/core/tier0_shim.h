@@ -59,10 +59,7 @@
     X(V_StringToVector4D, FALLBACK, "V_StringToVector4D")                                         \
     X(V_StringToVectorWS, FALLBACK, "V_StringToVectorWS")                                         \
     X(V_StringToQAngle, FALLBACK, "V_StringToQAngle")                                             \
-    X(V_StringToColor, FALLBACK, "V_StringToColor")                                               \
-    /* Engine bindings replace these in ticket 06. AG2 (Apr 2026) made the argument const. */     \
-    X(CAtomicMutex_AcquireLock, NONE, "_ZN12CAtomicMutex11AcquireLockEy")                         \
-    X(ThreadAtomicNotifyOne, NONE, "_Z21ThreadAtomicNotifyOnePKj", "_Z21ThreadAtomicNotifyOnePj")
+    X(V_StringToColor, FALLBACK, "V_StringToColor")
 
 // g_pMemAlloc is looked up before the table exists (the table allocates), by these names.
 #define CSSHARP_TIER0_MEMALLOC_NAMES "g_pMemAlloc"

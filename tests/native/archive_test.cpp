@@ -510,3 +510,39 @@ TEST_CASE("archive: IsMapValid stated one slot too low heals at +1 on 1.42.0.1; 
         if (binding.key == kIsMapValid) CHECK(binding.reason == bindings::FailureReason::FingerprintMismatch);
     }
 }
+
+namespace {
+const std::vector<std::string> kListenerBuilds{ "1.41.8.1", "1.41.8.2", "1.41.9.0", "1.41.9.1a", "1.41.9.1b",
+                                                "1.41.9.2", "1.41.9.6", "1.41.9.7", "1.42.0.1" };
+
+bool AllListenerBuildsArchived()
+{
+    return std::all_of(kListenerBuilds.begin(), kListenerBuilds.end(), [](const auto& b) {
+        return Archived(b.c_str());
+    });
+}
+} // namespace
+
+// The engine's own AddListenerEntity and RemoveListenerEntity, which the core calls instead of writing the listener
+// vector itself: each committed signature matches exactly once on every archived build.
+TEST_CASE("archive: the committed entity-listener signatures match exactly once on every archived build (local)" *
+          doctest::skip(!AllListenerBuildsArchived()))
+{
+    const auto* lifecycle = bindings::FindNativeEngineFeature(bindings::features::EntityLifecycleEvents);
+    REQUIRE(lifecycle != nullptr);
+    const auto gamedata = bindings::ParseGamedata(nlohmann::json::parse(CommittedGamedata().dump()), "linux");
+    for (const auto& build : kListenerBuilds)
+    {
+        CAPTURE(build);
+        const auto server = LoadedModule::FromArchive(DefaultArchiveRoot(), build, "server");
+        const auto report = bindings::BuiltinResolver(bindings::Platform::Linux)
+                                .Resolve(build, gamedata, { { "server", server.Image() } }, lifecycle->bindings);
+        for (const auto& binding : report.Bindings())
+        {
+            CAPTURE(binding.key);
+            CHECK(binding.Resolved());
+            CHECK(binding.matchCount == 1);
+        }
+        CHECK(bindings::EvaluateEngineFeature(report, *lifecycle).available);
+    }
+}

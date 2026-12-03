@@ -254,6 +254,32 @@ TEST_CASE("Breaking either take-damage Binding disables take-damage-hooks")
     CHECK(status.failedBinding->key == "CBaseEntity_IsPlayerPawn");
 }
 
+#ifndef _WIN32
+// A blanked Gamedata signature (Kill Switch) fails its Binding as disabled-by-gamedata: only lifecycle-events goes, every
+// other Engine Feature of the catalog stays available.
+TEST_CASE("Breaking an entity-listener Binding disables only lifecycle-events")
+{
+    const auto* lifecycle = FindNativeEngineFeature(features::EntityLifecycleEvents);
+    REQUIRE(lifecycle != nullptr);
+    CHECK(lifecycle->name == "cssharp.entity/lifecycle-events");
+    REQUIRE(lifecycle->bindings.size() == 2);
+    CHECK(lifecycle->bindings[0].key == "CGameEntitySystem_AddListenerEntity");
+    CHECK(lifecycle->bindings[1].key == "CGameEntitySystem_RemoveListenerEntity");
+
+    std::vector<BindingResult> results;
+    for (const auto& binding : CoreBindingDeclarations({}))
+        results.push_back(binding.key == "CGameEntitySystem_AddListenerEntity" ? Failed(binding.key, FailureReason::DisabledByGamedata)
+                                                                               : Resolved(binding.key));
+    const ResolutionReport killed("b", std::move(results));
+
+    for (const auto& feature : NativeEngineFeatures())
+    {
+        CAPTURE(feature.name);
+        CHECK(EvaluateEngineFeature(killed, feature).available == (feature.name != features::EntityLifecycleEvents));
+    }
+}
+#endif
+
 TEST_CASE("The catalog is consistent: unique feature names, namespaced, and core Bindings declared once each")
 {
     std::set<std::string> names;

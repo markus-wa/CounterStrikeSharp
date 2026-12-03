@@ -106,7 +106,6 @@ TEST_CASE("archive: tier0 rows without fallback resolve on every past tier0 that
             files.push_back(*tier0);
     if (files.empty()) return;
 
-    std::set<std::string> alternatives;
     for (const auto& file : files)
     {
         const auto exports = Exports(file);
@@ -119,12 +118,9 @@ TEST_CASE("archive: tier0 rows without fallback resolve on every past tier0 that
             const auto& row = tier0::Rows()[i];
             const std::string context = file.filename().string() + ": " + std::string(row.names[0]);
             INFO(context);
-            if (resolutions[i].outcome == tier0::Outcome::Alternative) alternatives.insert(row.names[0]);
             if (!row.hasFallback && resolutions[i].outcome == tier0::Outcome::Missing) CHECK(families.count(Family(row.names[0])) == 0);
         }
     }
-    if (Stubs().empty()) return;
-    CHECK(alternatives.count("_Z21ThreadAtomicNotifyOnePKj") == 1);
 }
 
 namespace {

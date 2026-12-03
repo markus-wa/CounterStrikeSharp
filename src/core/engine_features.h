@@ -45,6 +45,8 @@ inline constexpr std::string_view EntityAcceptInput = "cssharp.entity/accept-inp
 inline constexpr std::string_view EntityAddIoEvent = "cssharp.entity/add-io-event";
 inline constexpr std::string_view EntityEmitSound = "cssharp.entity/emit-sound";
 inline constexpr std::string_view EntityDispatchSpawn = "cssharp.entity/dispatch-spawn";
+// Entity listeners (OnEntityCreated, OnEntitySpawned, OnEntityDeleted, OnEntityParentChanged)
+inline constexpr std::string_view EntityLifecycleEvents = "cssharp.entity/lifecycle-events";
 // CEntityKeyValues (KeyValues3 built in our compiled layout), and spawning with them.
 inline constexpr std::string_view EntityKeyValues = "cssharp.entity/key-values";
 // Take damage

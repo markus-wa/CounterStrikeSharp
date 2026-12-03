@@ -40,6 +40,11 @@ internal static class ListenerEngineFeatures
         ["OnServerPreEntityThink"] = EngineFeatureNames.ServerGameSystemEvents,
         ["OnServerPostEntityThink"] = EngineFeatureNames.ServerGameSystemEvents,
         ["OnPlayerButtonsChanged"] = EngineFeatureNames.ServerGameSystemEvents,
+        // Entity listeners (added to the engine's listener vector at map start)
+        ["OnEntityCreated"] = EngineFeatureNames.EntityLifecycleEvents,
+        ["OnEntitySpawned"] = EngineFeatureNames.EntityLifecycleEvents,
+        ["OnEntityDeleted"] = EngineFeatureNames.EntityLifecycleEvents,
+        ["OnEntityParentChanged"] = EngineFeatureNames.EntityLifecycleEvents,
         // Take damage
         ["OnEntityTakeDamagePre"] = EngineFeatureNames.EntityTakeDamageHooks,
         ["OnEntityTakeDamagePost"] = EngineFeatureNames.EntityTakeDamageHooks,

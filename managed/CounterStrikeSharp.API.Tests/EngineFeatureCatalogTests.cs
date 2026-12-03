@@ -57,6 +57,7 @@ public class EngineFeatureCatalogTests : IDisposable
         ["cssharp.entity/add-io-event"] = ["CEntitySystem_AddEntityIOEvent"],
         ["cssharp.entity/emit-sound"] = ["CBaseEntity_EmitSoundFilter"],
         ["cssharp.entity/dispatch-spawn"] = ["CBaseEntity_DispatchSpawn"],
+        ["cssharp.entity/lifecycle-events"] = ["CGameEntitySystem_AddListenerEntity", "CGameEntitySystem_RemoveListenerEntity"],
         ["cssharp.entity/create"] = ["UTIL_CreateEntityByName"],
         ["cssharp.entity/remove"] = ["UTIL_Remove"],
         ["cssharp.entity/set-model"] = ["CBaseModelEntity_SetModel"],

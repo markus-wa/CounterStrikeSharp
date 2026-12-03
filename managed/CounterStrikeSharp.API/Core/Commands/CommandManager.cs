@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using CounterStrikeSharp.API.Core.Bindings;
 using CounterStrikeSharp.API.Core.Translations;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
@@ -63,6 +64,9 @@ public class CommandManager : ICommandManager
 
     private void HandleCommandInternal(int playerSlot, IntPtr commandInfo)
     {
+        if (!ListenerEngineFeatures.CanResolveCommandCaller(EngineFeatures.Current, playerSlot, "Commands run by players", _logger, this))
+            return;
+
         var caller = (playerSlot != -1) ? Utilities.GetPlayerFromSlot(playerSlot) : null;
         var info = new CommandInfo(commandInfo, caller);
 

@@ -25,6 +25,9 @@ using bindings::EntityLayout;
 std::optional<EntityLayout> CurrentLayout();
 
 // CurrentLayout(), or nullopt after warning once per hook (warned: the hook's own flag) that it skips what.
+// shortcut: the flag lives as long as the core image, which stays mapped across `meta unload` (its STB_GNU_UNIQUE symbols
+// make it NODELETE), so a reloaded core still without entity lookups skips silently (its startup report still names the
+// Engine Feature); reset the flags on load if the per-hook line is needed after a reload.
 std::optional<EntityLayout> LayoutForHook(bool& warned, std::string_view what);
 
 // The entity at an index, or with a handle; nullptr when there is none (or no entity system yet).

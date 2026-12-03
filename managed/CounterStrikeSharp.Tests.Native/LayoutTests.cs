@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -55,6 +56,60 @@ public class LayoutTests
         Assert.Equal(pawn.Handle, NativeAPI.GetEntityPointerFromRef(pawn.EntityHandle.Raw));
         Assert.True(NativeAPI.IsRefValidEntity(pawn.EntityHandle.Raw));
         Assert.Equal("player", NativeAPI.GetDesignerName(pawn.Handle));
+    }
+
+    // Native handles lower the serial of an identity flagged EF_IS_INVALID_EHANDLE (as the SDK's GetRefEHandle), managed
+    // ones do not. They agree on every live entity, and on each entity the entity listeners see while a bot joins and a
+    // prop is created, spawned and removed.
+    [Fact]
+    public async Task NativeAndManagedHandles_AgreeOnEveryEntity()
+    {
+        var report = EngineFeatures.Current.Report;
+        var instanceIdentity = (int)report.Find("CEntityInstance::m_pEntity")!.Offset;
+        var flagsOffset = (int)report.Find("CEntityIdentity::m_flags")!.Offset;
+        var mismatches = new List<string>();
+        int seen = 0, flagged = 0;
+
+        void Compare(string when, IntPtr entity)
+        {
+            if (entity == IntPtr.Zero) return;
+            seen++;
+            var identity = Marshal.ReadIntPtr(entity, instanceIdentity);
+            if (identity != IntPtr.Zero && (Marshal.ReadInt32(identity, flagsOffset) & 1) != 0) flagged++;
+            var native = NativeAPI.GetRefFromEntityPointer(entity);
+            var managed = EntitySystem.GetRawHandleFromEntityPointer(entity);
+            if (native != managed) mismatches.Add($"{when} {NativeAPI.GetDesignerName(entity)}: native 0x{native:X8}, managed 0x{managed:X8}");
+        }
+
+        var created = FunctionReference.Create((IntPtr entity) => Compare("created", entity));
+        var spawned = FunctionReference.Create((IntPtr entity) => Compare("spawned", entity));
+        var deleted = FunctionReference.Create((IntPtr entity) => Compare("deleted", entity));
+        try
+        {
+            NativeAPI.AddListener("OnEntityCreated", created);
+            NativeAPI.AddListener("OnEntitySpawned", spawned);
+            NativeAPI.AddListener("OnEntityDeleted", deleted);
+
+            await TestUtils.CreateTestPlayerAsync();
+            var prop = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic")!;
+            prop.DispatchSpawn();
+            var seenBeforeRemove = seen;
+            prop.Remove();
+            await TestUtils.WaitUntilAsync(() => seen > seenBeforeRemove, "OnEntityDeleted for the removed prop");
+
+            foreach (var entity in Utilities.GetAllEntities())
+                Compare("alive", entity.Handle);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener("OnEntityCreated", created);
+            NativeAPI.RemoveListener("OnEntitySpawned", spawned);
+            NativeAPI.RemoveListener("OnEntityDeleted", deleted);
+        }
+
+        Console.WriteLine($"[LayoutTests] handles compared: {seen}, identities flagged EF_IS_INVALID_EHANDLE: {flagged}, " +
+                          $"mismatches: {mismatches.Count}{string.Concat(mismatches.Take(10).Select(m => "\n  " + m))}");
+        Assert.Empty(mismatches);
     }
 
     // Passes either way: only while cssharp.entity/lookup is disabled (e2e layouts.sh fails its self-test), the entity

@@ -93,4 +93,14 @@ internal static class ListenerEngineFeatures
             "Command listener on console-issued commands", logger, registrant);
         return clientTyped && consoleIssued;
     }
+
+    /// <summary>
+    /// A command from a player (<paramref name="playerSlot"/> not -1) names its caller, a controller looked up through
+    /// <c>cssharp.entity/lookup</c>. While that is disabled the caller can't be built, and a null caller would make the
+    /// command look console-issued (no permission checks), so the handler (<paramref name="what"/>) skips the command:
+    /// logs once per handler kind and registrant and returns false. Commands from the console always run.
+    /// </summary>
+    public static bool CanResolveCommandCaller(EngineFeatureSet features, int playerSlot, string what, ILogger logger,
+        object? registrant = null) =>
+        playerSlot == -1 || features.CheckRegistration(EngineFeatureNames.EntityLookup, what, logger, registrant);
 }

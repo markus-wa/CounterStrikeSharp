@@ -104,4 +104,43 @@ public class ListenerEngineFeatureTests
         Assert.True(ListenerEngineFeatures.CheckRegistration(SetWithGameSystemEvents(resolved: false), "OnMapEnd", logger));
         Assert.Empty(logger.Entries);
     }
+
+    // A player's command needs its caller looked up: while cssharp.entity/lookup is disabled the handler skips it (warned
+    // once) instead of seeing a null caller, which would look console-issued. Console commands (slot -1) always run.
+    [Fact]
+    public void PlayerCommandOnDisabledEntityLookupIsSkippedWithOneWarning()
+    {
+        var report = new ResolutionReport("1.42.0.1/2000950",
+            [new BindingResult("sizeof(CEntityIdentity)", BindingKind.Layout, false, BindingFailureReason.LayoutMismatch, 0, 0, 0, "server")],
+            []);
+        var set = new EngineFeatureSet(report, [ManagedEngineFeatures.EntityLookup]);
+        var logger = new CapturingLogger();
+
+        Assert.True(ListenerEngineFeatures.CanResolveCommandCaller(set, -1, "Command listener on player commands", logger));
+        Assert.Empty(logger.Entries);
+
+        Assert.False(ListenerEngineFeatures.CanResolveCommandCaller(set, 3, "Command listener on player commands", logger));
+        Assert.False(ListenerEngineFeatures.CanResolveCommandCaller(set, 4, "Command listener on player commands", logger));
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.StartsWith("Command listener on player commands registered on cssharp.entity/lookup disabled (sizeof(CEntityIdentity): ",
+            entry.Message);
+    }
+
+    [Fact]
+    public void PlayerCommandOnAvailableEntityLookupRuns()
+    {
+        BindingResult[] bindings =
+        [
+            new("sizeof(CEntityIdentity)", BindingKind.Layout, true, BindingFailureReason.None, 0, 0, 0x70, "server"),
+            new("CEntityIdentity::m_EHandle", BindingKind.Layout, true, BindingFailureReason.None, 0, 0, 0x10, "server"),
+            new("CEntityInstance::m_pEntity", BindingKind.SchemaField, true, BindingFailureReason.None, 0, 0, 0x10, "server"),
+        ];
+        var set = new EngineFeatureSet(new ResolutionReport("1.42.0.1/2000950", bindings, []), [ManagedEngineFeatures.EntityLookup]);
+        var logger = new CapturingLogger();
+
+        Assert.True(ListenerEngineFeatures.CanResolveCommandCaller(set, 3, "Command listener on player commands", logger));
+        Assert.Empty(logger.Entries);
+    }
 }

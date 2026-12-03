@@ -16,6 +16,7 @@ run=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/run.sh
 plugin=managed/CounterStrikeSharp.Tests.LevelLifecycle/LevelLifecycleTestPlugin.csproj
 
 expected='OnMetamodAllPluginsLoaded
+OnAllPluginsLoaded
 OnMapStart de_dust2
 OnMapEnd
 OnMapStart de_inferno

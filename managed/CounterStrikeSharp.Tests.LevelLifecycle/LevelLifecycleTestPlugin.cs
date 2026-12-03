@@ -15,6 +15,7 @@ public class LevelLifecycleTestPlugin : BasePlugin
     public override void Load(bool hotReload)
     {
         RegisterListener<Listeners.OnMetamodAllPluginsLoaded>(() => Record("OnMetamodAllPluginsLoaded"));
+        RegisterListener<Listeners.OnAllPluginsLoaded>(() => Record("OnAllPluginsLoaded"));
         RegisterListener<Listeners.OnMapStart>(mapName => Record($"OnMapStart {mapName}"));
         RegisterListener<Listeners.OnMapEnd>(() => Record("OnMapEnd"));
         RegisterListener<Listeners.OnServerHibernationUpdate>(hibernating => Record($"OnServerHibernationUpdate {hibernating}"));

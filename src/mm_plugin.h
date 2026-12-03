@@ -44,7 +44,8 @@ class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener, p
     void OnLevelShutdown() override;
 
   public: // IHost
-    void* FindInterface(Factory factory, const char* name, bool anyVersion) override;
+    CreateInterfaceFn EngineFactory() override;
+    CreateInterfaceFn ServerFactory() override;
     KHook::IKHook* KHookInstance() override;
     void ConsolePrint(const char* message) override;
     const char* GameDirectory() override;

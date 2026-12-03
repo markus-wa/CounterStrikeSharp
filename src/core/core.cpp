@@ -85,12 +85,12 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
         CSSHARP_CORE_INFO("Initializing with command line: {}", CommandLine()->GetCmdLine());
         const char* basePath = CommandLine()->ParmValue(CUtlStringToken("+css_basepath"), "/addons/counterstrikesharp");
 
-        const auto find = [&]<class T>(T*& out, IHost::Factory factory, const char* name, bool anyVersion) {
-            out = static_cast<T*>(host.FindInterface(factory, name, anyVersion));
+        const auto find = [&]<class T>(T*& out, CreateInterfaceFn factory, const char* name, bool anyVersion) {
+            out = static_cast<T*>(FindInterface(factory, name, anyVersion));
             if (!out && error && maxlen) snprintf(error, maxlen, "Could not find interface: %s", name);
             return out != nullptr;
         };
-        constexpr auto Engine = IHost::Factory::Engine, Server = IHost::Factory::Server;
+        const CreateInterfaceFn Engine = host.EngineFactory(), Server = host.ServerFactory();
         constexpr bool current = false, any = true;
         if (!find(globals::engineServer2, Engine, SOURCE2ENGINETOSERVER_INTERFACE_VERSION, current) ||
             !find(globals::engine, Engine, INTERFACEVERSION_VENGINESERVER, current) ||

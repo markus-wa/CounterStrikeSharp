@@ -151,8 +151,14 @@ void* GetValveInterface(ScriptContext& scriptContext)
 {
     auto [interfaceType, interfaceName] = scriptContext.GetArguments<InterfaceType, const char*>();
 
+    if (interfaceType != Engine && interfaceType != Server)
+    {
+        scriptContext.ThrowNativeError("Invalid interface type");
+        return nullptr;
+    }
+
     auto foundInterface =
-        globals::host->FindInterface(interfaceType == Server ? IHost::Factory::Server : IHost::Factory::Engine, interfaceName, false);
+        FindInterface(interfaceType == Server ? globals::host->ServerFactory() : globals::host->EngineFactory(), interfaceName, false);
 
     if (foundInterface == nullptr)
     {

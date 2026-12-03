@@ -53,11 +53,9 @@ void CounterStrikeSharpMMPlugin::OnLevelInit(
 
 void CounterStrikeSharpMMPlugin::OnLevelShutdown() { m_core.OnLevelEnd(); }
 
-void* CounterStrikeSharpMMPlugin::FindInterface(Factory factory, const char* name, bool anyVersion)
-{
-    const CreateInterfaceFn fn = factory == Factory::Server ? g_SMAPI->GetServerFactory() : g_SMAPI->GetEngineFactory();
-    return g_SMAPI->VInterfaceMatch(fn, name, anyVersion ? 0 : -1);
-}
+CreateInterfaceFn CounterStrikeSharpMMPlugin::EngineFactory() { return g_SMAPI->GetEngineFactory(); }
+
+CreateInterfaceFn CounterStrikeSharpMMPlugin::ServerFactory() { return g_SMAPI->GetServerFactory(); }
 
 KHook::IKHook* CounterStrikeSharpMMPlugin::KHookInstance() { return KHook::__exported__khook; }
 

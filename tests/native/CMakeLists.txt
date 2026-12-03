@@ -36,6 +36,7 @@ set(CSSHARP_TESTED_SOURCES
     ${CSSHARP_ROOT}/src/core/http_client.cpp
     ${CSSHARP_ROOT}/src/core/sha256.cpp
     ${CSSHARP_ROOT}/src/core/gamedata_feed.cpp
+    ${CSSHARP_ROOT}/src/core/host.cpp
 )
 
 set(CSSHARP_TEST_SOURCES
@@ -57,6 +58,7 @@ set(CSSHARP_TEST_SOURCES
     kill_switch_test.cpp
     http_client_test.cpp
     gamedata_feed_test.cpp
+    host_test.cpp
 )
 
 # Vendored x86-64 decoder (plain files, no submodule); the plugin tree may have added it already.

@@ -15,7 +15,7 @@
 namespace counterstrikesharp {
 namespace utils {
 
-// The mod directory (game/csgo). On Linux as Metamod found it to load us, not IVEngineServer2::GetGameDir: this runs
+// The mod directory (game/csgo). On Linux as the Host reports it, not IVEngineServer2::GetGameDir: this runs
 // before Gamedata is read (it locates Gamedata), so that call could not go through a verified Slot Binding. Windows
 // has no Vtable Check and keeps the compiled engine call, as before Slot Bindings.
 static std::string gameDirectory;

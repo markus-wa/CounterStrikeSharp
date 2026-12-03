@@ -203,7 +203,7 @@ jobs:
           fail=0
           readelf -d "$bin/libserver.so" | grep NEEDED | grep -vE '\[(libc\.so\.6|libdl\.so\.2)\]' && fail=1
           nm -D --undefined-only "$bin/libserver.so" | grep -vE '@GLIBC_[0-9.]+$|^ +w ' && fail=1
-          nm -DC --defined-only "$bin/counterstrikesharp_core.so" | grep -Ei 'khook|safetyhook|zydis' && fail=1
+          nm -DC --defined-only "$bin/counterstrikesharp_core.so" | grep -Ei 'khook|safetyhook|zydis| CreateInterface$' && fail=1
           exit $fail
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

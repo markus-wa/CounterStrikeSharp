@@ -6,7 +6,7 @@
 #   eng/e2e/cases/proxy-mode.sh [run.sh options...]     e.g. --no-build
 #
 # boot:          the server boots, the core starts on the own host, the native test plugin loads and its smoke test
-#                command runs (timers need GameFrame ticks).
+#                command runs (timers need GameFrame ticks); at quit the Shutdown thunk stops the core.
 # core missing:  fails open: one line says why, the server runs on without CounterStrikeSharp.
 # wrong ABI:     a core of another ABI version (a stub) fails open the same way.
 # Exits non-zero if any case fails; each case's output dir is printed by run.sh.
@@ -20,6 +20,7 @@ fail_open='\[CounterStrikeSharp\] Proxy Mode: CounterStrikeSharp is not loaded, 
 echo "== proxy-mode: boot without Metamod"
 "$run" "$@" --gameinfo proxy \
     --expect-log '\[CounterStrikeSharp\] Proxy Mode: CounterStrikeSharp core started \(ABI version [0-9]+\)' \
+    --expect-log '\[CounterStrikeSharp\] Proxy Mode: CounterStrikeSharp core stopped' \
     --expect-no-log "$fail_open|\[META\]" \
     --check 'jq -e ".total > 0" "$E2E_RESULTS" >/dev/null' ||
     status=1

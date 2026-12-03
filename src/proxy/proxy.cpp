@@ -44,7 +44,7 @@ ICore* g_core;
 bool g_coreStartTried;
 SlotPatch g_connect, g_init, g_shutdown;
 
-// One line in the server console through tier0's Msg (loaded long before the game DLL), or on stderr without it.
+// One line on stderr and, through tier0's Msg (loaded long before the game DLL), in the server console and its log.
 void Log(const char* format, ...)
 {
     char line[1024];
@@ -57,9 +57,8 @@ void Log(const char* format, ...)
     using MsgFn = void (*)(const char* format, ...);
     void* tier0 = dlopen("libtier0.so", RTLD_NOW | RTLD_NOLOAD);
     const auto msg = tier0 ? reinterpret_cast<MsgFn>(dlsym(tier0, "Msg")) : nullptr;
+    fprintf(stderr, "%s\n", line);
     if (msg) msg("%s\n", line);
-    else
-        fprintf(stderr, "%s\n", line);
 }
 
 // Cuts the last `count` path components off path, in place. False when it has fewer.
@@ -191,15 +190,16 @@ int Init(void* self)
     const auto original = reinterpret_cast<int (*)(void*)>(g_init.original);
     Restore(g_init);
     // Once, also when the slot could not be restored (another hooker on top keeps calling this thunk).
-    if (!g_coreStartTried)
+    const bool first = !g_coreStartTried;
+    if (first)
     {
         g_coreStartTried = true;
         StartCore();
     }
     const int result = original(self);
-    // As Metamod notifies its plugins: after the server's Init succeeded.
+    // As Metamod notifies its plugins: after the server's Init succeeded, once.
     // shortcut: all-plugins-loaded fires here without Metamod; ticket 07 orders it against the Bootstrap's.
-    if (g_core && result == kInitOk) g_core->OnAllPluginsLoaded();
+    if (first && g_core && result == kInitOk) g_core->OnAllPluginsLoaded();
     return result;
 }
 
@@ -211,6 +211,7 @@ void Shutdown(void* self)
     {
         g_core->Stop();
         g_core = nullptr;
+        Log("Proxy Mode: CounterStrikeSharp core stopped");
     }
     original(self);
 }
@@ -239,6 +240,7 @@ PROXY_EXPORT void* CreateInterface(const char* name, int* returnCode)
     return iface;
 }
 
-// The double-load guard's marker, for a Bootstrap to find on the loaded Proxy: the core the Proxy runs, or null while it
-// runs none (not started yet, failed open, or stopped).
+// The double-load guard's marker: its presence on a loaded Proxy (dlopen RTLD_NOLOAD + dlsym) means Proxy Mode. Its value
+// is the core the Proxy runs, or null while it runs none: also while Metamod loads its plugins, since Metamod's loader
+// thunk is outer and runs them before this Init thunk, so a Bootstrap must test presence, not the value (ticket 06).
 PROXY_EXPORT ICore* CounterStrikeSharpProxyCore() { return g_core; }

@@ -170,6 +170,10 @@ if(LINUX)
     target_sources(counterstrikesharp_core PRIVATE src/core/own_host.cpp src/core/own_host.h src/core/own_khook.h)
     target_link_libraries(counterstrikesharp_core css_own_khook)
     target_link_options(counterstrikesharp_core PRIVATE -Wl,--exclude-libs,css_own_khook.a)
+    # Nor the SDK's CreateInterface and interfaces/mathlib globals: its exports are its entries (CounterStrikeSharpCore,
+    # InvokeNative) plus what it shares with tier0 (memoverride's operator new/delete, old-ABI std::string members). A
+    # version script hiding those too would change which definitions the core binds to, so they stay exported.
+    target_link_options(counterstrikesharp_core PRIVATE -Wl,--exclude-libs,interfaces.a:mathlib.a)
 
     # The Proxy (Proxy Mode): CounterStrikeSharp's libserver.so, loaded by the engine in place of the game DLL. Linked by
     # the C driver without the C++ runtime, so it imports only libc and libdl; --no-undefined fails the link otherwise.

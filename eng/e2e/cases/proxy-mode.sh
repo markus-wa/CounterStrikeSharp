@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end cases for Proxy Mode (spec D, tickets 05 and 06): gameinfo.gi lists `Game csgo/addons/counterstrikesharp`
-# above `Game csgo` (below `Game csgo/addons/metamod` under Metamod), and CounterStrikeSharp's Proxy
-# (bin/linuxsteamrt64/libserver.so) is the game DLL, or Metamod's.
+# End-to-end cases for Proxy Mode (spec D, tickets 05 and 06): gameinfo.gi lists
+# `Game csgo/addons/counterstrikesharp/proxy` above `Game csgo` (below `Game csgo/addons/metamod` under Metamod), and
+# CounterStrikeSharp's Proxy (proxy/bin/linuxsteamrt64/libserver.so) is the game DLL, or Metamod's.
 #
 #   eng/e2e/cases/proxy-mode.sh [run.sh options...]     e.g. --no-build
 #

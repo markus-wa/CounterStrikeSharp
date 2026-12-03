@@ -43,12 +43,13 @@
 #   --gameinfo MODE         How the server loads CounterStrikeSharp (default: plugin):
 #                             plugin  Plugin Mode: Metamod installed, `Game csgo/addons/metamod` above `Game csgo`
 #                             proxy   Proxy Mode without Metamod: no Metamod installed, only
-#                                     `Game csgo/addons/counterstrikesharp` above `Game csgo`
+#                                     `Game csgo/addons/counterstrikesharp/proxy` above `Game csgo`
 #                             proxy-metamod  Proxy Mode under Metamod: Metamod installed, `Game csgo/addons/metamod`,
-#                                     then `Game csgo/addons/counterstrikesharp`, above `Game csgo`
+#                                     then `Game csgo/addons/counterstrikesharp/proxy`, above `Game csgo`
 #                             proxy-unreachable  As proxy-metamod, but the CounterStrikeSharp line reaches the Proxy
-#                                     through a symlink one directory too deep (csgo/addons/unreachable/counterstrikesharp),
-#                                     so the Proxy cannot find the real server and Metamod falls back to Plugin Mode
+#                                     through a symlink one directory too deep
+#                                     (csgo/addons/unreachable/counterstrikesharp/proxy), so the Proxy cannot find the real
+#                                     server and Metamod falls back to Plugin Mode
 #
 # Run:
 #   --map NAME              Map to boot (default: de_dust2; competitive, warmup held).
@@ -271,9 +272,9 @@ build_all() {
     mkdir -p "$PKG.new"
     cp -a "$MIRROR/configs/addons" "$PKG.new/"
     local lib
-    for lib in counterstrikesharp.so counterstrikesharp_core.so libserver.so; do
-        install -D -m 755 "$NATIVE_BUILD/addons/counterstrikesharp/bin/linuxsteamrt64/$lib" \
-            "$PKG.new/addons/counterstrikesharp/bin/linuxsteamrt64/$lib"
+    for lib in bin/linuxsteamrt64/counterstrikesharp.so bin/linuxsteamrt64/counterstrikesharp_core.so \
+        proxy/bin/linuxsteamrt64/libserver.so; do
+        install -D -m 755 "$NATIVE_BUILD/addons/counterstrikesharp/$lib" "$PKG.new/addons/counterstrikesharp/$lib"
     done
     mkdir -p "$PKG.new/addons/counterstrikesharp/api" "$PKG.new/addons/counterstrikesharp/plugins/NativeTestsPlugin"
     cp -a "$MANAGED_BUILD/publish/CounterStrikeSharp.API/release/." "$PKG.new/addons/counterstrikesharp/api/"
@@ -401,19 +402,19 @@ case $gameinfo in
         ;;
     proxy)
         log "installing CounterStrikeSharp (Proxy Mode, no Metamod) and plugins"
-        gameinfo_lines=(csgo/addons/counterstrikesharp)
+        gameinfo_lines=(csgo/addons/counterstrikesharp/proxy)
         ;;
     proxy-metamod)
         log "installing Metamod ($MM_BUILD), CounterStrikeSharp (Proxy Mode) and plugins"
         cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
-        gameinfo_lines=(csgo/addons/metamod csgo/addons/counterstrikesharp)
+        gameinfo_lines=(csgo/addons/metamod csgo/addons/counterstrikesharp/proxy)
         ;;
     proxy-unreachable)
         log "installing Metamod ($MM_BUILD), CounterStrikeSharp (Proxy Mode, real server unreachable) and plugins"
         cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
         mkdir "$addons/unreachable"
         ln -s ../counterstrikesharp "$addons/unreachable/counterstrikesharp"
-        gameinfo_lines=(csgo/addons/metamod csgo/addons/unreachable/counterstrikesharp)
+        gameinfo_lines=(csgo/addons/metamod csgo/addons/unreachable/counterstrikesharp/proxy)
         ;;
     *) die "--gameinfo: unknown mode $gameinfo (plugin, proxy, proxy-metamod or proxy-unreachable)" ;;
 esac

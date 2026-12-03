@@ -83,18 +83,19 @@ static ICore* LoadCore(char* error, size_t maxlen)
     return GetCore(entry, error, maxlen);
 }
 
-// Proxy Mode: CounterStrikeSharp's Proxy (libserver.so next to this binary) is loaded as Metamod's game DLL, so it runs
-// the core on its own host. Tested by the presence of its marker export, not its value: Metamod's loader calls the
-// Proxy's Init (which starts the core) only after loading its plugins, so the Proxy runs no core yet during this Load.
+// Proxy Mode: CounterStrikeSharp's Proxy (proxy/bin/<platform>/libserver.so in this install) is loaded as Metamod's game
+// DLL, so it runs the core on its own host. Found by file, not by name: Metamod's loader names it by its `Game` path.
+// Tested by the presence of its marker export, not its value: Metamod's loader calls the Proxy's Init (which starts the
+// core) only after loading its plugins, so the Proxy runs no core yet during this Load.
 static bool ProxyLoaded()
 {
 #ifdef _WIN32
-    return false; // shortcut: no Windows Proxy yet, until ticket 13
+    return false; // shortcut: no Windows Proxy (proxy/bin/win64/server.dll) yet, until ticket 13
 #else
     Dl_info self{};
     if (!dladdr(reinterpret_cast<void*>(&ProxyLoaded), &self) || !self.dli_fname) return false;
     std::string path(self.dli_fname);
-    path.erase(path.find_last_of('/') + 1).append("libserver.so");
+    path.erase(path.find_last_of('/') + 1).append("../../proxy/bin/linuxsteamrt64/libserver.so");
     void* proxy = dlopen(path.c_str(), RTLD_NOW | RTLD_NOLOAD);
     if (!proxy) return false;
     const bool marked = dlsym(proxy, "CounterStrikeSharpProxyCore") != nullptr;

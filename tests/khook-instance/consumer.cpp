@@ -29,12 +29,12 @@ class Consumer
     KHook::Return<int> SlotPre(Target*, int)
     {
         Log(".slot.pre");
-        return {KHook::Action::Ignore, 0};
+        return { KHook::Action::Ignore, 0 };
     }
     KHook::Return<int> SlotPost(Target*, int)
     {
         Log(".slot.post");
-        return {KHook::Action::Ignore, 0};
+        return { KHook::Action::Ignore, 0 };
     }
 };
 
@@ -43,12 +43,12 @@ Consumer consumer;
 KHook::Return<int> FunctionPre(int)
 {
     consumer.Log(".function.pre");
-    return {KHook::Action::Ignore, 0};
+    return { KHook::Action::Ignore, 0 };
 }
 KHook::Return<int> FunctionPost(int)
 {
     consumer.Log(".function.post");
-    return {KHook::Action::Ignore, 0};
+    return { KHook::Action::Ignore, 0 };
 }
 
 counterstrikesharp::HookSet hooks;

@@ -28,7 +28,7 @@ add_library(mm_style_khook STATIC ${CSSHARP_KHOOK_DIR}/src/detour.cpp ${CSSHARP_
                                   ${CSSHARP_SAFETYHOOK_SOURCES})
 target_compile_definitions(mm_style_khook PRIVATE KHOOK_STANDALONE KHOOK_EXPORT)
 target_include_directories(mm_style_khook PRIVATE ${CSSHARP_KHOOK_DIR}/include ${CSSHARP_SAFETYHOOK_DIR}/include)
-target_link_libraries(mm_style_khook PRIVATE zydis)
+target_link_libraries(mm_style_khook PRIVATE zydis Threads::Threads)
 set_target_properties(mm_style_khook PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 
 # The core's compile flags (makefiles/linux.base.cmake).
@@ -52,6 +52,9 @@ core_like(consumer_core)
 target_compile_definitions(consumer_core PRIVATE CONSUMER_OWN_KHOOK)
 target_link_libraries(consumer_core PRIVATE css_own_khook)
 target_link_options(consumer_core PRIVATE -Wl,--exclude-libs,ALL)
+# No STB_GNU_UNIQUE symbols (Debug emits some), so the core-dlclose scenario really unloads it.
+target_compile_options(consumer_core PRIVATE $<$<CXX_COMPILER_ID:GNU>:-fno-gnu-unique>)
+target_compile_options(css_own_khook PRIVATE $<$<CXX_COMPILER_ID:GNU>:-fno-gnu-unique>)
 
 add_library(consumer_clash SHARED consumer.cpp naive_adapter.cpp)
 core_like(consumer_clash)
@@ -71,7 +74,10 @@ target_compile_definitions(khook_instance_tests PRIVATE
     CONSUMER_CORE_PATH="$<TARGET_FILE:consumer_core>"
     CONSUMER_CLASH_PATH="$<TARGET_FILE:consumer_clash>"
 )
-target_link_libraries(khook_instance_tests PRIVATE ${CMAKE_DL_LIBS})
+# libpthread loaded at startup, as in the game server: before glibc 2.34 (Steam Runtime sniper), libstdc++ binds
+# pthread_create weakly at startup, so KHook's worker threads in a dlopened library would call null otherwise.
+target_link_libraries(khook_instance_tests PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
+target_link_options(khook_instance_tests PRIVATE -Wl,--no-as-needed)
 add_dependencies(khook_instance_tests fake_metamod consumer_mm_plugin consumer_core consumer_clash)
 add_test(NAME khook_instance_tests COMMAND khook_instance_tests)
 

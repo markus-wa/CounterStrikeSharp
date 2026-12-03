@@ -28,7 +28,8 @@ target_include_directories(css_own_khook PRIVATE
     ${CSSHARP_KHOOK_DIR}/src
     ${CSSHARP_SAFETYHOOK_DIR}/include
 )
-target_link_libraries(css_own_khook PRIVATE zydis)
+find_package(Threads REQUIRED) # KHook's worker threads; glibc < 2.34 (Steam Runtime sniper) keeps them in libpthread
+target_link_libraries(css_own_khook PRIVATE zydis Threads::Threads)
 set_target_properties(css_own_khook PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     CXX_VISIBILITY_PRESET hidden

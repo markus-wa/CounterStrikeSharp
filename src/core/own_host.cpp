@@ -3,9 +3,11 @@
 #include <dlfcn.h>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 
 #include <engine2/iengineservicemgr.h>
+#include <filesystem/ifilesystem.h>
 
 #include "core/globals.h"
 #include "core/log.h"
@@ -141,7 +143,56 @@ class LevelEvents
     ILoopMode* m_loopMode = nullptr;
 };
 
+// The directory of the Proxy that started this core: the core is in <csgo>/addons/<name>/bin/linuxsteamrt64, the Proxy in
+// <csgo>/addons/<name>/proxy (the inverse of the Proxy's LoadServer).
+std::filesystem::path ProxyDirectory()
+{
+    Dl_info self{};
+    if (!dladdr(reinterpret_cast<void*>(&ProxyDirectory), &self) || !self.dli_fname) return {};
+    return std::filesystem::path(self.dli_fname).parent_path().parent_path().parent_path() / "proxy";
+}
+
 } // namespace
+
+void ResetOwnWritePath(const ProxyServices& services)
+{
+    IHost& host = OwnHost(services);
+    const auto print = [&](const std::string& message) {
+        host.ConsolePrint(("[CounterStrikeSharp] Proxy Mode: " + message + "\n").c_str());
+    };
+    // This exact version, not a newer one: the calls below are compiled against its vtable, as Metamod's are.
+    auto* fileSystem = static_cast<IFileSystem*>(services.engineFactory(FILESYSTEM_INTERFACE_VERSION, nullptr));
+    if (!fileSystem) return print("could not find " FILESYSTEM_INTERFACE_VERSION ", the default write path stays the Proxy's directory");
+
+    // Metamod's fix-up for its own `Game` line (core/provider/source2/provider_source2.cpp, Notify_DLLInit_Pre), with
+    // the same path IDs and calls, for the Proxy's directory. Under Metamod, Metamod's ran before this (its Init thunk is
+    // outer): with its own directory gone, it made the Proxy's the default write path.
+    constexpr const char* kPathIds[] = { "ADDONS",        "CONTENT",           "CONTENTADDONS",     "CONTENTROOT", "EXECUTABLE_PATH",
+                                         "GAME",          "GAMEBIN",           "GAMEROOT",          "MOD",         "PLATFORM",
+                                         "SHADER_SOURCE", "SHADER_SOURCE_MOD", "SHADER_SOURCE_ROOT" };
+    const std::filesystem::path proxy = ProxyDirectory();
+    bool removed = false;
+    for (const char* pathId : kPathIds)
+    {
+        CUtlVector<CUtlString> paths;
+        fileSystem->GetSearchPathsForPathID(pathId, GET_SEARCH_PATH_NO_PACK_FILES, paths);
+        FOR_EACH_VEC(paths, i)
+        {
+            std::error_code ignored;
+            if (std::filesystem::equivalent(paths[i].Get(), proxy, ignored))
+                removed |= fileSystem->RemoveSearchPath(paths[i].Get(), pathId);
+        }
+    }
+    if (!removed) return print("the Proxy's directory " + proxy.string() + " is no search path, the default write path stays as it is");
+
+    CBufferStringGrowable<MAX_PATH> game, written;
+    fileSystem->GetSearchPath("GAME", GET_SEARCH_PATH_NO_PACK_FILES, game, 1);
+    if (!game.Get()[0]) return print("no GAME search path is left, the default write path stays the Proxy's directory");
+    fileSystem->RemoveSearchPaths("DEFAULT_WRITE_PATH");
+    fileSystem->AddSearchPath(game.Get(), "DEFAULT_WRITE_PATH");
+    fileSystem->GetSearchPath("DEFAULT_WRITE_PATH", GET_SEARCH_PATH_NO_PACK_FILES, written, 1);
+    print(std::string("default write path: ") + written.Get());
+}
 
 void SetOwnHostMetamod(IHost* metamodHost) { g_metamodHost = metamodHost; }
 

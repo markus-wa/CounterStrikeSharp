@@ -86,6 +86,7 @@ bool Core::StartOnOwnHost(const ProxyServices& services, char* error, size_t max
     snprintf(error, maxlen, "Proxy Mode is not supported on Windows yet"); // shortcut: Linux only, until the Windows Proxy (ticket 13)
     return false;
 #else
+    ResetOwnWritePath(services);
     if (!Start(OwnHost(services), error, maxlen)) return false;
     HookOwnLevelEvents(*this);
     return true;

@@ -80,7 +80,7 @@ With Metamod, `SearchPaths` then starts like this:
 In Proxy Mode the console shows `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp core started`. Under Metamod, `meta list` still lists CounterStrikeSharp: that is the Bootstrap, which hands Metamod's API to CounterStrikeSharp.
 
 > [!NOTE]
-> Known issue: in Proxy Mode, with or without Metamod, the server writes files meant for `csgo/` into `csgo/addons/counterstrikesharp/proxy/` instead. SourceTV demos (`tv_record`) land there, and `writeid` fails with `Couldn't open cfg/banned_user.cfg`. If you rely on either, stay in Plugin Mode until this is fixed. Separately, `console.log` from `-condebug` is written to the directory of the first `Game` line: `csgo/addons/metamod/` whenever Metamod is installed (in Plugin Mode too), `csgo/addons/counterstrikesharp/proxy/` in Proxy Mode without Metamod.
+> Files the server writes (SourceTV demos, `writeid`'s `cfg/banned_user.cfg`) go to `csgo/` in both modes: the console line `[CounterStrikeSharp] Proxy Mode: default write path: .../csgo/` confirms it at startup. Only `console.log` from `-condebug` is written to the directory of the first `Game` line, because the server opens it before any add-on loads: `csgo/addons/metamod/` whenever Metamod is installed (in Plugin Mode too), `csgo/addons/counterstrikesharp/proxy/` in Proxy Mode without Metamod.
 
 ### Which mode am I in?
 

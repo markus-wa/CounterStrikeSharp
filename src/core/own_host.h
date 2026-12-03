@@ -10,6 +10,12 @@ namespace counterstrikesharp {
 // destroyed: the core keeps pointing at its host.
 IHost& OwnHost(const ProxyServices& services);
 
+// Undoes what the Proxy's `Game` line does to the engine's search paths, as Metamod does for its own line: the Proxy's
+// directory leaves every search path, and the default write path (SourceTV demos, writeid) becomes the first remaining
+// GAME path, csgo. Call once in Proxy Mode, before the core starts. Fails soft: one console line either way, and on a
+// failure the search paths stay as they are. console.log stays where -condebug opened it, before this (as with Metamod).
+void ResetOwnWritePath(const ProxyServices& services);
+
 // The Metamod host whose MetaFactory the own host answers with (ICore::AttachMetamod), or null.
 void SetOwnHostMetamod(IHost* metamodHost);
 

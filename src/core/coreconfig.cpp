@@ -34,8 +34,8 @@ ReadStringList(const nlohmann::json& config, const char* key, const char* what, 
     const auto value = config.find(key);
     if (value == config.end() || value->is_null()) return std::nullopt;
     if (value->is_array() && std::all_of(value->begin(), value->end(), [](const nlohmann::json& item) {
-            return item.is_string();
-        }))
+        return item.is_string();
+    }))
         return value->get<std::vector<std::string>>();
     CSSHARP_CORE_WARN("CoreConfig {} {} is not a list of {}, {}", key, value->dump(), what, fallback);
     return std::nullopt;

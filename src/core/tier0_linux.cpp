@@ -497,7 +497,7 @@ __attribute__((constructor(101))) void ResolveTier0()
         return tier0 != nullptr ? dlsym(tier0, name) : nullptr;
     };
 
-    auto** memAlloc = static_cast<IMemAlloc**>(tier0 != nullptr ? dlsym(tier0, "g_pMemAlloc") : nullptr);
+    auto** memAlloc = static_cast<IMemAlloc**>(lookup("g_pMemAlloc"));
     static RefusalAllocator refusal;
     g_pMemAlloc = memAlloc != nullptr ? *memAlloc : reinterpret_cast<IMemAlloc*>(&refusal);
 

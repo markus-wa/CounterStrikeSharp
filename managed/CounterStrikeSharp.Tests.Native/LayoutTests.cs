@@ -60,7 +60,7 @@ public class LayoutTests
 
     // Native handles lower the serial of an identity flagged EF_IS_INVALID_EHANDLE (as the SDK's GetRefEHandle), managed
     // ones do not. They agree on every live entity, and on each entity the entity listeners see while a bot joins and a
-    // prop is created, spawned and removed.
+    // prop is created, spawned and removed. Managed keeps ignoring m_flags while this holds.
     [Fact]
     public async Task NativeAndManagedHandles_AgreeOnEveryEntity()
     {
@@ -95,7 +95,9 @@ public class LayoutTests
             prop.DispatchSpawn();
             var seenBeforeRemove = seen;
             prop.Remove();
-            await TestUtils.WaitUntilAsync(() => seen > seenBeforeRemove, "OnEntityDeleted for the removed prop");
+            // The listeners only fire while cssharp.entity/lifecycle-events is available (e2e entity-lifecycle.sh kills it).
+            if (EngineFeatures.IsAvailable(EngineFeature.EntityLifecycleEvents))
+                await TestUtils.WaitUntilAsync(() => seen > seenBeforeRemove, "OnEntityDeleted for the removed prop");
 
             foreach (var entity in Utilities.GetAllEntities())
                 Compare("alive", entity.Handle);

@@ -6,6 +6,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 
 #ifndef _WIN32
 #include <dlfcn.h>
@@ -17,6 +18,7 @@
 #include "core/gameconfig.h"
 #include "core/globals.h"
 #include "core/log.h"
+#include "core/memory.h"
 #include "core/memory_module.h"
 #include "core/signature.h"
 #include "core/utils.h"
@@ -84,6 +86,30 @@ SchemaFieldLookup FindServerSchemaField(std::string_view className, std::string_
     return { SchemaFieldStatus::Found, lookup.key.offset };
 }
 
+// Schema classes for Layout Checks, from the same scope.
+std::optional<SchemaClassLayout> FindServerSchemaClass(std::string_view className)
+{
+    auto* scope = globals::schemaSystem->FindTypeScopeForModule(MODULE_PREFIX "server" MODULE_EXT);
+    if (scope == nullptr) return std::nullopt;
+    const auto* info = scope->FindDeclaredClass(std::string(className).c_str()).Get();
+    if (info == nullptr) return std::nullopt;
+
+    SchemaClassLayout layout{ info->m_nSizeOf, {} };
+    for (int i = 0; i < info->m_nNumFields; ++i)
+    {
+        const auto& field = info->m_pFields[i];
+        int size = 0;
+        uint8 alignment = 0;
+        if (field.m_pType == nullptr || !field.m_pType->GetSizeAndAlignment(size, alignment)) size = 0;
+        SchemaClassLayout::Field derived;
+        derived.name = field.m_pName;
+        derived.offset = field.m_nSingleInheritanceOffset;
+        derived.size = size;
+        layout.fields.push_back(std::move(derived));
+    }
+    return layout;
+}
+
 } // namespace
 
 BuildIdentity ReadBuildIdentity()
@@ -103,7 +129,11 @@ void ResolveCoreBindings()
     AddModule(images, "server", modules::server);
     AddModule(images, "vscript", modules::vscript);
     AddModule(images, "tier0", modules::tier0);
-    if (const auto server = images.find("server"); server != images.end()) server->second.findSchemaField = FindServerSchemaField;
+    if (const auto server = images.find("server"); server != images.end())
+    {
+        server->second.findSchemaField = FindServerSchemaField;
+        server->second.findSchemaClass = FindServerSchemaClass;
+    }
 
     // Every core Gamedata key, including those only managed code consumes (managed declares their Engine Features).
     const auto& gamedata = globals::gameConfig->GetGamedata();

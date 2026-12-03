@@ -139,6 +139,17 @@ BindingResult ResolveSchemaField(BindingResult result, const ModuleImages& modul
     return Failed(std::move(result), FailureReason::SchemaClassMissing);
 }
 
+BindingResult ResolveLayout(BindingResult result, const ModuleImages& modules)
+{
+    const auto module = modules.find(result.library);
+    const auto value = module != modules.end() ? DeriveLayout(result.key, module->second.findSchemaClass) : std::nullopt;
+    if (!value) return Failed(std::move(result), FailureReason::LayoutMismatch);
+    result.status = BindingStatus::Resolved;
+    result.reason = FailureReason::None;
+    result.offset = *value;
+    return result;
+}
+
 // Live fingerprints of one class's vtable, computed once per Resolve and shared by all its Slot Bindings.
 struct LiveVtable
 {
@@ -410,6 +421,9 @@ ResolutionReport BuiltinResolver::Resolve(std::string buildId,
             case BindingKind::SchemaField:
                 results.push_back(ResolveSchemaField(std::move(result), modules));
                 break;
+            case BindingKind::Layout:
+                results.push_back(ResolveLayout(std::move(result), modules));
+                break;
             case BindingKind::Slot:
                 results.push_back(CheckCompiledIndex(
                     ResolveSlot(std::move(result), declaration.headerIndex, gamedata, modules, m_platform, m_options.heal, liveVtables),
@@ -492,6 +506,8 @@ std::string DescribeFailure(const BindingResult& binding)
             return "compiled call's slot moved";
         case FailureReason::DisabledByGamedata:
             return "disabled by gamedata";
+        case FailureReason::LayoutMismatch:
+            return "layout mismatch";
     }
     return "unknown";
 }
@@ -592,6 +608,8 @@ const char* KindName(BindingKind kind)
             return "SchemaField";
         case BindingKind::Slot:
             return "Slot";
+        case BindingKind::Layout:
+            return "Layout";
     }
     return "Unknown";
 }
@@ -658,6 +676,8 @@ const char* ReasonName(FailureReason reason)
             return "CompiledSlotMoved";
         case FailureReason::DisabledByGamedata:
             return "DisabledByGamedata";
+        case FailureReason::LayoutMismatch:
+            return "LayoutMismatch";
     }
     return "Unknown";
 }

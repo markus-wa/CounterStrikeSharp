@@ -1,4 +1,5 @@
 using CounterStrikeSharp.API.Core.Bindings;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 
 namespace CounterStrikeSharp.API.Core;
@@ -22,6 +23,8 @@ public static class EngineFeatures
     {
         get
         {
+            // Entity lookups read it on every entity access: no lock once it is built.
+            if (Volatile.Read(ref _current) is { } current) return current;
             lock (Lock)
             {
                 return _current ??= new EngineFeatureSet(ResolutionReport.FromJson(NativeAPI.GetResolutionReport()),

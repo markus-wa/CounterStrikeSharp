@@ -129,7 +129,7 @@ void CCoreConfig::ReadOperatorSettings()
     GamedataFeedPollMinutes = 15;
     if (const auto poll = m_json.find("GamedataFeedPollMinutes"); poll != m_json.end() && !poll->is_null())
     {
-        if (poll->is_number_unsigned() && poll->get<std::uint64_t>() <= static_cast<std::uint64_t>(std::numeric_limits<int>::max()))
+        if (poll->is_number_unsigned() && poll->get<std::uint64_t>() <= static_cast<std::uint64_t>((std::numeric_limits<int>::max)()))
             GamedataFeedPollMinutes = poll->get<int>();
         else
             CSSHARP_CORE_WARN("CoreConfig GamedataFeedPollMinutes {} is not a whole number of minutes (0 or more), using 15", poll->dump());

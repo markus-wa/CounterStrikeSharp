@@ -175,15 +175,20 @@ if(LINUX)
     # version script hiding those too would change which definitions the core binds to, so they stay exported.
     target_link_options(counterstrikesharp_core PRIVATE -Wl,--exclude-libs,interfaces.a:mathlib.a)
 
-    # The Proxy (Proxy Mode): CounterStrikeSharp's libserver.so, loaded by the engine in place of the game DLL. Linked by
+    # The Proxy (Proxy Mode): CounterStrikeSharp's libserver.so, loaded by the engine in place of the game DLL from its own
+    # folder (proxy/bin/linuxsteamrt64, `Game csgo/addons/counterstrikesharp/proxy`), so that the engine's search of the
+    # `Game` folder's bin finds none of CounterStrikeSharp's other binaries. Linked by
     # the C driver without the C++ runtime, so it imports only libc and libdl; --no-undefined fails the link otherwise.
+    # -Bsymbolic: its own CreateInterface is its own, not the first in the global scope (libtier0 exports one too), so
+    # LoadServer's "it is the Proxy itself" check compares the right address.
     add_library(counterstrikesharp_proxy SHARED src/proxy/proxy.cpp src/proxy/slot_patch.h src/proxy/strip_components.h src/core/host.h)
     target_include_directories(counterstrikesharp_proxy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_options(counterstrikesharp_proxy PRIVATE -fno-exceptions -fno-rtti -fno-threadsafe-statics)
-    target_link_options(counterstrikesharp_proxy PRIVATE -Wl,--no-undefined -Wl,--as-needed)
+    target_link_options(counterstrikesharp_proxy PRIVATE -Wl,--no-undefined -Wl,--as-needed -Wl,-Bsymbolic)
     target_link_libraries(counterstrikesharp_proxy dl)
     set_target_properties(counterstrikesharp_proxy PROPERTIES
-        OUTPUT_NAME libserver PREFIX "" NO_SONAME ON LINKER_LANGUAGE C LIBRARY_OUTPUT_DIRECTORY "${CSSHARP_BIN_DIR}")
+        OUTPUT_NAME libserver PREFIX "" NO_SONAME ON LINKER_LANGUAGE C
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/proxy/bin/linuxsteamrt64")
 elseif(WIN32)
     include("makefiles/windows.base.cmake")
     set(CSSHARP_BIN_DIR "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/win64")

@@ -198,11 +198,12 @@ jobs:
         shell: bash
         run: |
           bin=build/addons/counterstrikesharp/bin/linuxsteamrt64
-          readelf -d "$bin/libserver.so" | grep NEEDED
-          nm -D --undefined-only "$bin/libserver.so"
+          proxy=build/addons/counterstrikesharp/proxy/bin/linuxsteamrt64/libserver.so
+          readelf -d "$proxy" | grep NEEDED
+          nm -D --undefined-only "$proxy"
           fail=0
-          readelf -d "$bin/libserver.so" | grep NEEDED | grep -vE '\[(libc\.so\.6|libdl\.so\.2)\]' && fail=1
-          nm -D --undefined-only "$bin/libserver.so" | grep -vE '@GLIBC_[0-9.]+$|^ +w ' && fail=1
+          readelf -d "$proxy" | grep NEEDED | grep -vE '\[(libc\.so\.6|libdl\.so\.2)\]' && fail=1
+          nm -D --undefined-only "$proxy" | grep -vE '@GLIBC_[0-9.]+$|^ +w ' && fail=1
           nm -DC --defined-only "$bin/counterstrikesharp_core.so" | grep -Ei 'khook|safetyhook|zydis| CreateInterface$' && fail=1
           exit $fail
 

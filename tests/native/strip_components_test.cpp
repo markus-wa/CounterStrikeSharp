@@ -16,16 +16,16 @@ std::string Strip(std::string path, int count, bool expected = true)
 
 TEST_CASE("StripComponents finds csgo/ from the Proxy, as the engine names it")
 {
-    const std::string proxy = "/srv/game/csgo/addons/counterstrikesharp/bin/linuxsteamrt64/libserver.so";
-    CHECK(Strip(proxy, 1) == "/srv/game/csgo/addons/counterstrikesharp/bin/linuxsteamrt64");
-    CHECK(Strip(proxy, 5) == "/srv/game/csgo");
+    const std::string proxy = "/srv/game/csgo/addons/counterstrikesharp/proxy/bin/linuxsteamrt64/libserver.so";
+    CHECK(Strip(proxy, 4) == "/srv/game/csgo/addons/counterstrikesharp");
+    CHECK(Strip(proxy, 6) == "/srv/game/csgo");
 }
 
 TEST_CASE("StripComponents takes repeated slashes as one separator, as Metamod's loader names the Proxy")
 {
-    const std::string proxy = "/srv/game/bin/linuxsteamrt64/../../csgo/addons/counterstrikesharp/bin/linuxsteamrt64//libserver.so";
-    CHECK(Strip(proxy, 1) == "/srv/game/bin/linuxsteamrt64/../../csgo/addons/counterstrikesharp/bin/linuxsteamrt64");
-    CHECK(Strip(proxy, 5) == "/srv/game/bin/linuxsteamrt64/../../csgo");
+    const std::string proxy = "/srv/game/bin/linuxsteamrt64/../../csgo/addons/counterstrikesharp/proxy/bin/linuxsteamrt64//libserver.so";
+    CHECK(Strip(proxy, 4) == "/srv/game/bin/linuxsteamrt64/../../csgo/addons/counterstrikesharp");
+    CHECK(Strip(proxy, 6) == "/srv/game/bin/linuxsteamrt64/../../csgo");
 }
 
 TEST_CASE("StripComponents refuses a path with too few components")

@@ -470,6 +470,42 @@ TEST_CASE("archive: tier0 own CBufferString behaves as the real one")
     }
 }
 
+TEST_CASE("archive: tier0 own and real code grow and free each other's CBufferString and CUtlString heap")
+{
+    if (RealTier0() == nullptr) return;
+    const auto insert = Real<const char* (*)(void*, int, const char*, int, bool)>("_ZN13CBufferString6InsertEiPKcib");
+    const auto purge = Real<void (*)(void*, int)>("_ZN13CBufferString5PurgeEi");
+    const auto setDirect = Real<void (*)(char**, const char*, int)>("_ZN10CUtlString9SetDirectEPKci");
+    const auto purgeString = Real<void (*)(char**)>("_ZN10CUtlString5PurgeEv");
+    const std::string text = "longer than the inline storage of a plain CBufferString";
+
+    for (const bool realAllocates : { true, false })
+    {
+        const std::string context = realAllocates ? "real allocates" : "own allocates";
+        INFO(context);
+        BufferStringN string(true, 8);
+        const auto end = [&] { return static_cast<int>(string.string.length & tier0own::BufferString::kLengthMask); };
+        const auto ownInsert = [&] { tier0own::BufferStringInsert(string.string, end(), text.c_str(), -1, kRealAllocator); };
+        const auto realInsert = [&] { insert(&string, end(), text.c_str(), -1, false); };
+        realAllocates ? realInsert() : ownInsert();
+        CHECK((string.string.length & tier0own::BufferString::kOwnsHeap) != 0);
+        CHECK((string.string.allocated & tier0own::BufferString::kInline) == 0);
+        realAllocates ? ownInsert() : realInsert();
+        CHECK(string.Text() == text + text);
+        realAllocates ? tier0own::BufferStringPurge(string.string, 0, kRealAllocator) : purge(&string, 0);
+        CHECK(string.string.length == 0);
+        CHECK((string.string.allocated & tier0own::BufferString::kInline) != 0);
+
+        char* utlString = nullptr;
+        realAllocates ? setDirect(&utlString, text.c_str(), static_cast<int>(text.size()))
+                      : tier0own::UtlStringSetDirect(utlString, text.c_str(), static_cast<int>(text.size()), kRealAllocator);
+        realAllocates ? tier0own::UtlStringSetDirect(utlString, "replaced", 8, kRealAllocator) : setDirect(&utlString, "replaced", 8);
+        CHECK(std::string(utlString) == "replaced");
+        realAllocates ? purgeString(&utlString) : tier0own::UtlStringPurge(utlString, kRealAllocator);
+        CHECK(utlString == nullptr);
+    }
+}
+
 TEST_CASE("archive: tier0 own CUtlBuffer::ParseToken tokenizes as the real one")
 {
     if (RealTier0() == nullptr) return;

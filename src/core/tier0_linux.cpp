@@ -213,7 +213,10 @@ CUtlBuffer::CUtlBuffer(int growSize, int initSize, BufferFlags_t nFlags)
     : m_Memory(growSize, initSize), m_Get(0), m_Put(0), m_Error(0), m_Flags(static_cast<unsigned char>(nFlags)), m_Reserved(0), m_nTab(0),
       m_nMaxPut(0), m_nOffset(0), m_GetOverflowFunc(&CUtlBuffer::GetOverflow), m_PutOverflowFunc(&CUtlBuffer::PutOverflow)
 {
-    if (IsReadOnly()) return;
+    // As tier0: an empty buffer (KeyValues3's m_BinaryData, which the engine fills) stays unallocated.
+    // shortcut: initSize > 0 sizes the memory as CUtlLeanVector does, where tier0 takes g_pMemAlloc->GetSize and sets
+    // the vector's count to it too; no caller passes one, mirror tier0 if one ever does.
+    if (initSize == 0 || IsReadOnly()) return;
     m_nMaxPut = -1;
     AddNullTermination();
 }

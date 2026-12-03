@@ -16,6 +16,7 @@
 
 #include "core/managers/entity_manager.h"
 #include "core/core_bindings.h"
+#include "core/core_self_tests.h"
 #include "core/function.h"
 #include "core/gameconfig.h"
 #include "core/globals.h"
@@ -114,6 +115,8 @@ void EntityManager::OnShutdown()
 
 void CEntityListener::OnEntitySpawned(CEntityInstance* pEntity)
 {
+    // Before plugins see it: a failed entity layout disables its Engine Features first.
+    bindings::RunEntitySelfTests(pEntity);
     auto callback = globals::entityManager.on_entity_spawned_callback;
 
     if (callback && callback->GetFunctionCount())

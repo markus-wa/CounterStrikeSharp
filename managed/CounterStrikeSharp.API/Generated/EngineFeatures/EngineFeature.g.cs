@@ -54,6 +54,9 @@ public enum EngineFeature
     /// <summary><c>cssharp.entity/emit-sound</c></summary>
     EntityEmitSound = -654186022,
 
+    /// <summary><c>cssharp.entity/key-values</c></summary>
+    EntityKeyValues = 1271655983,
+
     /// <summary><c>cssharp.entity/lookup</c></summary>
     EntityLookup = -462628767,
 
@@ -283,6 +286,9 @@ public static class EngineFeatureNames
     /// <summary><c>cssharp.entity/emit-sound</c></summary>
     public const string EntityEmitSound = "cssharp.entity/emit-sound";
 
+    /// <summary><c>cssharp.entity/key-values</c></summary>
+    public const string EntityKeyValues = "cssharp.entity/key-values";
+
     /// <summary><c>cssharp.entity/lookup</c></summary>
     public const string EntityLookup = "cssharp.entity/lookup";
 
@@ -483,6 +489,7 @@ public static class EngineFeatureNames
         EngineFeature.EntityCreate => EntityCreate,
         EngineFeature.EntityDispatchSpawn => EntityDispatchSpawn,
         EngineFeature.EntityEmitSound => EntityEmitSound,
+        EngineFeature.EntityKeyValues => EntityKeyValues,
         EngineFeature.EntityLookup => EntityLookup,
         EngineFeature.EntityOutputHooks => EntityOutputHooks,
         EngineFeature.EntityRemove => EntityRemove,

@@ -7,7 +7,8 @@ namespace CounterStrikeSharp.API.Core;
 /// <summary>
 /// Which Engine Features work on the running CS2 build (ADR-0002). Bindings are resolved once at boot; an Engine
 /// Feature is available exactly when all of its Bindings resolved and no Gamedata Kill Switch disables it (unless the
-/// operator forced it on). Ask by the stable string name (e.g. <c>cssharp.chat/say-hooks</c>) or by the generated
+/// operator forced it on). A Layout self-test that needs a running game (an entity, a ticking frame) may still disable
+/// one after startup. Ask by the stable string name (e.g. <c>cssharp.chat/say-hooks</c>) or by the generated
 /// <see cref="EngineFeature"/> enum.
 /// </summary>
 public static class EngineFeatures
@@ -16,8 +17,9 @@ public static class EngineFeatures
     private static EngineFeatureSet? _current;
 
     /// <summary>
-    /// The process-wide Engine Feature set, built once from the native Resolution Report on first use
-    /// (normally at startup, before plugins load). Tests install their own and <see cref="Reset"/> afterwards.
+    /// The process-wide Engine Feature set, built from the native Resolution Report on first use (normally at startup,
+    /// before plugins load) and rebuilt when native replaces it (<see cref="Replace"/>). Tests install their own and
+    /// <see cref="Reset"/> afterwards.
     /// </summary>
     internal static EngineFeatureSet Current
     {
@@ -84,6 +86,28 @@ public static class EngineFeatures
         logger.Log(current.AnyDisabled ? LogLevel.Warning : LogLevel.Information, "{StartupReport}",
             current.FormatStartupReport());
     }
+
+    /// <summary>
+    /// Replaces the set with one built from a report native replaced after startup (a Layout self-test that ran once the
+    /// game did, ADR-0007): logs every Engine Feature it disabled, in the startup report's wording, then applies the
+    /// operator's <see cref="FailMode"/> as at startup.
+    /// </summary>
+    internal static void Replace(EngineFeatureSet next, ILogger logger, FailMode failMode)
+    {
+        var previous = Current;
+        Current = next;
+        foreach (var status in next.GetAll().Where(s => !s.IsAvailable && previous.IsAvailable(s.Name)))
+        {
+            logger.LogWarning("{EngineFeatureStatus}", status);
+        }
+
+        ApplyFailMode(logger, failMode);
+    }
+
+    /// <summary>Native's <c>OnResolutionReportChanged</c>: <see cref="Replace"/> with native's new report.</summary>
+    internal static void OnResolutionReportChanged(ILogger logger, FailMode failMode) =>
+        Replace(new EngineFeatureSet(ResolutionReport.FromJson(NativeAPI.GetResolutionReport()), ManagedEngineFeatures.All), logger,
+            failMode);
 
     /// <summary>Stops the server (native). Tests replace it.</summary>
     internal static Action StopServer = NativeAPI.FailModeStopServer;

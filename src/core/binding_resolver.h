@@ -150,8 +150,11 @@ enum class BindingStatus : std::uint8_t
 {
     Resolved,
     Failed,
-    Unverified, // Slot Binding used at its Gamedata index without a Vtable Check (Windows, or no window in Gamedata)
+    // Used without its check: a Slot Binding at its Gamedata index without a Vtable Check (Windows, or no window in
+    // Gamedata); a Layout Binding whose self-test could not run (core/self_tests.h)
+    Unverified,
     Healed, // Slot Binding found at another index than Gamedata states (a Heal); see SlotEvidence
+    Pending, // Layout Binding in use whose self-test runs once the game has what it checks (core/self_tests.h)
 };
 
 // Closed set. Append only: values cross the native/managed boundary.
@@ -203,7 +206,8 @@ struct BindingResult
     std::string library{}; // module searched, if any
     std::optional<SlotEvidence> slot{}; // Slot only
 
-    // True when the Binding can be used: resolved, or (Slot Bindings) healed or unverified.
+    // True when the Binding can be used: resolved, or (Slot Bindings) healed or unverified, or (Layout Bindings) unverified
+    // or pending.
     [[nodiscard]] bool Resolved() const { return status != BindingStatus::Failed; }
 };
 
@@ -339,6 +343,7 @@ std::string DescribeUnavailable(const ResolutionReport& report, const EngineFeat
 // "Bindings for build 1.42.0.1/2000950: all 12 resolved"
 // "Bindings for build 1.42.0.1/2000950: all 12 resolved, 1 unverified"
 // "Bindings for build 1.42.0.1/2000950: all 12 resolved, 1 healed" (healed Bindings count as resolved)
+// "Bindings for build 1.42.0.1/2000950: all 12 resolved, 3 pending self-test" (pending Bindings count as resolved)
 // "Bindings for build 1.42.0.1/2000950: 1 of 12 failed: ISource2Server::GameFrame (fingerprint mismatch); healing off"
 std::string FormatBindingSummary(const ResolutionReport& report);
 
@@ -356,7 +361,7 @@ std::vector<std::string> FormatVtableSizeWarnings(const ResolutionReport& report
 // The report as one JSON document for managed (the GET_RESOLUTION_REPORT native):
 // { "buildId": "...", "healEnabled": true|false,
 //   "bindings": [ { "key", "kind": "Signature"|"Offset"|"RttiVtable"|"SchemaField"|"Slot"|"Layout", "resolved",
-//                   "status": "Resolved"|"Failed"|"Unverified"|"Healed", "reason": <FailureReason name>,
+//                   "status": "Resolved"|"Failed"|"Unverified"|"Healed"|"Pending", "reason": <FailureReason name>,
 //                   "matchCount", "address", "offset", "library",
 //                   "slot": { "class", "statedIndex", "match": "Window"|"OwnFingerprint"|"Heal"|"None", "vtableSize",
 //                             "recordedVtableSize": <n>|null,

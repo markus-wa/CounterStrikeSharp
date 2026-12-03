@@ -127,6 +127,36 @@ public class LayoutEngineFeatureTests : IDisposable
     }
 
     [Fact]
+    public void ThePendingAndNotSelfTestedLayoutsAreReadFromTheReportAndNamedInTheStartupReport()
+    {
+        // Shape written by bindings::ResolutionReportToJson (src/core/binding_resolver.h).
+        const string json = """
+            {"buildId":"1.42.0.1/2000950",
+             "bindings":[
+               {"key":"CPlayerPawnComponent::m_pPawn","kind":"Layout","resolved":true,"status":"Pending","reason":"None",
+                "matchCount":0,"address":0,"offset":56,"library":"server"},
+               {"key":"ConVarData","kind":"Layout","resolved":true,"status":"Unverified","reason":"None",
+                "matchCount":0,"address":0,"offset":0,"library":"tier0"},
+               {"key":"CBaseEntity::m_nSubclassID.m_pVData","kind":"Layout","resolved":true,"status":"Resolved","reason":"None",
+                "matchCount":0,"address":0,"offset":4,"library":"server"}],
+             "features":[]}
+            """;
+
+        var report = ResolutionReport.FromJson(json);
+        Assert.True(report.Find("CPlayerPawnComponent::m_pPawn") is { Pending: true, Resolved: true, Unverified: false });
+        Assert.True(report.Find("ConVarData") is { Unverified: true, Pending: false });
+        Assert.True(report.Find("CBaseEntity::m_nSubclassID.m_pVData") is { Pending: false, Unverified: false });
+
+        // Pending is usable: the Engine Feature stays available until the self-test says otherwise.
+        var features = new EngineFeatureSet(report, ManagedEngineFeatures.All);
+        Assert.True(features.IsAvailable(ManagedEngineFeatures.PlayerServicesPawn.Name));
+        var startup = features.FormatStartupReport();
+        Assert.Contains("\n  1 Layout Binding(s) not self-tested (see the Layout self-test log lines): ConVarData", startup);
+        Assert.Contains("\n  1 Layout self-test(s) pending, run once the game does: CPlayerPawnComponent::m_pPawn", startup);
+        Assert.DoesNotContain("Slot Binding(s) unverified", startup);
+    }
+
+    [Fact]
     public void ANewReportReplacesTheCachedEntityLayout()
     {
         Install(MovedLayouts);

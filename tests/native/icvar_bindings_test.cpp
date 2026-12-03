@@ -1,5 +1,6 @@
 // ICvar (CCvar in tier0): the console dispatch hook and every ICvar method CounterStrikeSharp calls, directly or
-// through the SDK's convar.cpp, are Slot Bindings backing one Engine Feature per plugin-visible API.
+// through the SDK's convar.cpp, are Slot Bindings backing one Engine Feature per plugin-visible API. Each of those also
+// needs the ConVarData Layout Binding (its self-test, core/self_tests.h).
 #include <doctest.h>
 
 #include <algorithm>
@@ -12,11 +13,12 @@
 
 #include "core/binding_resolver.h"
 #include "core/engine_features.h"
+#include "core/layouts.h"
 
 using namespace counterstrikesharp::bindings;
 
 namespace {
-// The spec's catalog rows for ICvar: Engine Feature -> its Slot Bindings, in declaration order.
+// The spec's catalog rows for ICvar: Engine Feature -> its Slot Bindings, in declaration order (then ConVarData).
 const std::map<std::string, std::vector<std::string>> kIcvarFeatures{
     { "cssharp.commands/console-dispatch", { "ICvar::DispatchConCommand" } },
     { "cssharp.commands/add-command",
@@ -72,6 +74,17 @@ BindingResult SlotResult(const std::string& key, BindingStatus status, FailureRe
     return result;
 }
 
+// The ConVarData layout, self-tested.
+ResolutionReport WithConVarLayout(std::vector<BindingResult> bindings)
+{
+    BindingResult layout;
+    layout.key = std::string(layouts::ConVars);
+    layout.kind = BindingKind::Layout;
+    layout.status = BindingStatus::Resolved;
+    bindings.push_back(layout);
+    return ResolutionReport("b", std::move(bindings));
+}
+
 // Every ICvar Slot Binding resolved, except failedKey.
 ResolutionReport ReportWithFailed(const std::string& failedKey)
 {
@@ -79,7 +92,7 @@ ResolutionReport ReportWithFailed(const std::string& failedKey)
     for (const auto& [key, index] : kIcvarSlots)
         bindings.push_back(key == failedKey ? SlotResult(key, BindingStatus::Failed, FailureReason::FingerprintMismatch)
                                             : SlotResult(key, BindingStatus::Resolved));
-    return ResolutionReport("b", std::move(bindings));
+    return WithConVarLayout(std::move(bindings));
 }
 } // namespace
 
@@ -93,10 +106,12 @@ TEST_CASE("The catalog declares one Engine Feature per ICvar-backed plugin API, 
         std::vector<std::string> declared;
         for (const auto& binding : feature->bindings)
         {
-            CHECK(binding.kind == BindingKind::Slot);
+            CHECK(binding.kind == (binding.key == layouts::ConVars ? BindingKind::Layout : BindingKind::Slot));
             declared.push_back(binding.key);
         }
-        CHECK(declared == keys);
+        auto expected = keys;
+        expected.emplace_back(layouts::ConVars);
+        CHECK(declared == expected);
     }
     CHECK(features::ConsoleDispatch == "cssharp.commands/console-dispatch");
 }
@@ -136,9 +151,9 @@ TEST_CASE("A failed ICvar Slot Binding disables exactly the Engine Features usin
 
 TEST_CASE("Healed and unverified ICvar Slot Bindings keep their Engine Features available")
 {
-    auto report = ResolutionReport("b", { SlotResult("ICvar::DispatchConCommand", BindingStatus::Healed) });
+    auto report = WithConVarLayout({ SlotResult("ICvar::DispatchConCommand", BindingStatus::Healed) });
     CHECK(EvaluateEngineFeature(report, *FindNativeEngineFeature(features::ConsoleDispatch)).available);
-    report = ResolutionReport("b", { SlotResult("ICvar::DispatchConCommand", BindingStatus::Unverified) });
+    report = WithConVarLayout({ SlotResult("ICvar::DispatchConCommand", BindingStatus::Unverified) });
     CHECK(EvaluateEngineFeature(report, *FindNativeEngineFeature(features::ConsoleDispatch)).available);
 }
 
@@ -177,10 +192,11 @@ TEST_CASE("On Windows the ICvar Slot Bindings are unverified with no index, so c
     for (const auto& [key, index] : kIcvarSlots)
         declarations.push_back({ key, BindingKind::Slot });
 
-    const auto report = BuiltinResolver(Platform::Windows).Resolve("b", gamedata, {}, declarations);
+    const auto report = WithConVarLayout(BuiltinResolver(Platform::Windows).Resolve("b", gamedata, {}, declarations).Bindings());
 
     for (const auto& binding : report.Bindings())
     {
+        if (binding.kind != BindingKind::Slot) continue;
         CAPTURE(binding.key);
         CHECK(binding.status == BindingStatus::Unverified);
         CHECK(binding.offset == -1);

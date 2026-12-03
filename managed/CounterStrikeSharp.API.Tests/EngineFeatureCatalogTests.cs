@@ -102,6 +102,8 @@ public class EngineFeatureCatalogTests : IDisposable
         ["cssharp.entity/lookup"] = ["sizeof(CEntityIdentity)", "CEntityIdentity::m_EHandle", "CEntityInstance::m_pEntity"],
         ["cssharp.player/services-pawn"] = ["CPlayerPawnComponent::m_pPawn"],
         ["cssharp.entity/vdata"] = ["CBaseEntity::m_nSubclassID.m_pVData"],
+        // Self-tested through an engine entry point (core/self_tests.h)
+        ["cssharp.entity/key-values"] = ["KeyValues3"],
     };
 
     public void Dispose() => EngineFeatures.Reset();

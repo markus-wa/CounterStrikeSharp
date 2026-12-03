@@ -61,7 +61,7 @@ echo "== fail-mode: FailMode crash, every ISource2Server Slot Binding healed"
 "$run" "$@" --no-build --no-smoke \
     --core-jq '.FailMode = "crash"' \
     --gamedata-jq "$shift_all" \
-    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, 10 healed(, [0-9]+ unverified)?$' \
+    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, 10 healed(, [0-9]+ unverified)?(, [0-9]+ pending self-test)?$' \
     --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
     --expect-no-log 'FailMode is crash' ||
     status=1

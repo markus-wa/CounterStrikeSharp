@@ -9,6 +9,12 @@
 #                  fails with layout mismatch, only cssharp.player/services-pawn is disabled, and the server stays up.
 # crash:           the same with FailMode crash: the startup report, then a fatal error naming the Engine Feature and
 #                  its Layout Binding, and the server exits with code 1 before any plugin loads.
+# self-tests:      every Layout self-test passes: schema system, ConVarData and KeyValues3 at load, the entity ones and
+#                  CGlobalVars once the game runs (the startup report lists those as pending).
+# self-test fails: CSSHARP_FAIL_SELF_TEST fails the VData self-test after it ran: only cssharp.entity/vdata is disabled,
+#                  late, and the server stays up.
+# late crash:      the same with FailMode crash: the startup report (all available), then the failed self-test (map
+#                  load spawns the first entity with VData), then the fatal error, and the server exits with code 1.
 # Exits non-zero if any case fails; each case's output dir is printed by run.sh.
 set -uo pipefail
 
@@ -18,12 +24,48 @@ layouts_passed='jq -e "[.tests[] | select(.name | startswith(\"NativeTestsPlugin
 rename_field='game/csgo/bin/linuxsteamrt64/libserver.so:m_pComponentGraphController:m_pComponentGraphControllex'
 pawn_disabled='^ +cssharp\.player/services-pawn disabled \(CPlayerPawnComponent::m_pPawn: layout mismatch\)'
 
+vdata='CBaseEntity::m_nSubclassID.m_pVData'
+vdata_disabled='cssharp\.entity/vdata disabled \(CBaseEntity::m_nSubclassID\.m_pVData: layout mismatch\)'
+vdata_failed='Layout self-test failed: CBaseEntity::m_nSubclassID\.m_pVData \(forced by CSSHARP_FAIL_SELF_TEST'
+
 status=0
 
 echo "== layouts: derived from the schema"
 "$run" "$@" \
     --check "$layouts_passed" ||
     status=1
+
+echo "== layouts: every Layout self-test passes"
+passed=()
+for key in 'SchemaClassInfoData_t' 'ConVarData' 'KeyValues3' 'CGlobalVars' 'sizeof\(CEntityIdentity\), CEntityIdentity::m_EHandle' \
+    'CPlayerPawnComponent::m_pPawn' 'CBaseEntity::m_nSubclassID\.m_pVData'; do
+    passed+=(--expect-log "Layout self-test passed: $key \(")
+done
+"$run" "$@" --no-build --no-smoke "${passed[@]}" \
+    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved(, [0-9]+ unverified)?, 7 pending self-test$' \
+    --expect-log '^ +5 Layout self-test\(s\) pending, run once the game does: ' \
+    --expect-no-log 'Layout self-test (failed|not run)' ||
+    status=1
+
+echo "== layouts: a failed Layout self-test disables only its Engine Feature, late"
+CSSHARP_FAIL_SELF_TEST=$vdata "$run" "$@" --no-build --no-smoke \
+    --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
+    --expect-log "$vdata_failed" \
+    --expect-log "$vdata_disabled" \
+    --check '[ "$(grep -cE "cssharp\.[a-z0-9./-]+ disabled \(" server-console.log)" = 1 ]' ||
+    status=1
+
+echo "== layouts: FailMode crash with a Layout self-test failed late"
+out=$(mktemp -d)
+CSSHARP_FAIL_SELF_TEST=$vdata "$run" "$@" --no-build --no-css-ready --out "$out" \
+    --core-jq '.FailMode = "crash"' \
+    --expect-log "$vdata_disabled" \
+    --expect-log 'FailMode is crash and 1 of [0-9]+ core Engine Features is disabled on build [^,]+, stopping the server:' \
+    --check 'awk "/Engine Features for build .*: all [0-9]+ available/ && !r { r = NR } /Layout self-test failed/ && !t { t = NR } /FailMode is crash and 1 of/ && !f { f = NR } END { exit !(r && t && f && r < t && t < f) }" server-console.log'
+rc=$?
+if [ "$rc" != 2 ] || ! grep -q '^server_exit_code: 1$' "$out/summary.txt"; then
+    echo "layouts: expected the server to exit with code 1 (run.sh exit $rc)"; status=1
+fi
 
 echo "== layouts: a schema field missing disables only its Engine Feature"
 "$run" "$@" --no-build --no-smoke \

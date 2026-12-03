@@ -18,6 +18,7 @@ class Core final : public ICore
 {
   public:
     bool Start(IHost& host, char* error, size_t maxlen) override;
+    bool StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen) override;
     void Stop() override;
 
     void OnLevelStart(const char* mapName) override;
@@ -37,6 +38,9 @@ class Core final : public ICore
 
     HookSet m_hooks;
     bool m_has_level_initialized = false;
+    // Between a successful Start and Stop. A second Start meanwhile (Plugin Mode's Bootstrap next to a core the Proxy
+    // runs) is refused: it would switch the KHook instance under live hooks.
+    bool m_running = false;
 };
 
 } // namespace counterstrikesharp

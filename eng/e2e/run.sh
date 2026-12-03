@@ -34,6 +34,12 @@
 #                           and install its output as plugins/<project name>. Repeatable.
 #   --remove-installed PATH Delete PATH (relative to addons/counterstrikesharp) after installing, e.g.
 #                           'api/CounterStrikeSharp.API.dll' to make .NET fail to start. Repeatable.
+#   --install FILE:PATH     Install FILE as PATH (relative to addons/counterstrikesharp) after installing, replacing
+#                           what is there, e.g. a stub core. Repeatable.
+#   --gameinfo MODE         How the server loads CounterStrikeSharp (default: plugin):
+#                             plugin  Plugin Mode: Metamod installed, `Game csgo/addons/metamod` above `Game csgo`
+#                             proxy   Proxy Mode without Metamod: no Metamod installed, only
+#                                     `Game csgo/addons/counterstrikesharp` above `Game csgo`
 #
 # Run:
 #   --map NAME              Map to boot (default: de_dust2; competitive, warmup held).
@@ -107,7 +113,8 @@ do_build=1 build_only=0 do_smoke=1 require_pass=0
 map=de_dust2 boot_timeout=180 smoke_timeout=900 settle=10 out=""
 gamedata_file=""
 gamedata_cache=""
-gamedata_jq=() core_jq=() server_patches=() plugins=() plugin_projects=() execs=() server_args=() removals=()
+gamedata_jq=() core_jq=() server_patches=() plugins=() plugin_projects=() execs=() server_args=() removals=() installs=()
+gameinfo=plugin
 # Boot is done when every one of these extended regexes matches a console line.
 ready=('Finished loading plugin Native Tests' 'Host activate: Loading \(')
 expect=() expect_not=() checks=()
@@ -128,6 +135,8 @@ while [ $# -gt 0 ]; do
         --plugin) plugins+=("$(realpath "$2")"); shift ;;
         --plugin-project) plugin_projects+=("$2"); shift ;;
         --remove-installed) removals+=("$2"); shift ;;
+        --install) installs+=("$2"); shift ;;
+        --gameinfo) gameinfo=$2; shift ;;
         --no-css-ready) ready=("${ready[@]:1}"); do_smoke=0 ;;
         --map) map=$2; shift ;;
         --server-arg) server_args+=("$2"); shift ;;
@@ -245,13 +254,13 @@ build_all() {
     local tests
     tests=$(build_managed_project "$REPO/managed/CounterStrikeSharp.Tests.Native/NativeTestsPlugin.csproj")
 
-    # Stage the package: configs, native binaries (Bootstrap and core), metamod vdf, API, native test plugin.
+    # Stage the package: configs, native binaries (Bootstrap, core and Proxy), metamod vdf, API, native test plugin.
     log "staging package in $PKG"
     rm -rf "$PKG.new"
     mkdir -p "$PKG.new"
     cp -a "$MIRROR/configs/addons" "$PKG.new/"
     local lib
-    for lib in counterstrikesharp.so counterstrikesharp_core.so; do
+    for lib in counterstrikesharp.so counterstrikesharp_core.so libserver.so; do
         install -D -m 755 "$NATIVE_BUILD/addons/counterstrikesharp/bin/linuxsteamrt64/$lib" \
             "$PKG.new/addons/counterstrikesharp/bin/linuxsteamrt64/$lib"
     done
@@ -371,10 +380,20 @@ open(dst, "wb").write(data.replace(old, new))
     log "patched $rel: $old -> $new"
 done
 
-log "installing Metamod ($MM_BUILD), CounterStrikeSharp and plugins"
 rm -rf "$addons"
 mkdir -p "$addons"
-cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
+case $gameinfo in
+    plugin)
+        log "installing Metamod ($MM_BUILD), CounterStrikeSharp and plugins"
+        cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
+        gameinfo_line='csgo/addons/metamod'
+        ;;
+    proxy)
+        log "installing CounterStrikeSharp (Proxy Mode, no Metamod) and plugins"
+        gameinfo_line='csgo/addons/counterstrikesharp'
+        ;;
+    *) die "--gameinfo: unknown mode $gameinfo (plugin or proxy)" ;;
+esac
 cp -a "$PKG/addons/." "$addons/"
 cp -a --reflink=auto "$E2E_HOME/dotnet-$DOTNET_VERSION" "$addons/counterstrikesharp/dotnet"
 rm -f "$addons/counterstrikesharp/dotnet/.extracted"
@@ -390,6 +409,13 @@ for r in "${removals[@]}"; do
     [ -e "$addons/counterstrikesharp/$r" ] || die "--remove-installed: not installed: $r"
     rm -rf "${addons:?}/counterstrikesharp/$r"
     log "removed installed $r"
+done
+for i in "${installs[@]}"; do
+    src=${i%%:*} rel=${i#*:}
+    case $rel in /* | *..* | "") die "--install: path must be relative to addons/counterstrikesharp: $i" ;; esac
+    [ -f "$src" ] || die "--install: no file $src"
+    install -D -m 755 "$src" "$addons/counterstrikesharp/$rel"
+    log "installed $src as $rel"
 done
 
 css_cfg=$addons/counterstrikesharp/configs
@@ -409,11 +435,11 @@ done
 cp "$gd" "$out/gamedata.installed.json"
 cp "$PKG/BUILD" "$out/BUILD"
 
-# gameinfo.gi: load Metamod first. Regenerated from the pristine copy each run.
+# gameinfo.gi: the mode's line above `Game csgo`. Regenerated from the pristine copy each run.
 gi_tmp=$(mktemp)
-awk '!done && /^[ \t]*Game[ \t]+csgo[ \t\r]*$/ { print "\t\t\tGame\tcsgo/addons/metamod\r"; done=1 } { print }' \
+awk -v line="$gameinfo_line" '!done && /^[ \t]*Game[ \t]+csgo[ \t\r]*$/ { print "\t\t\tGame\t" line "\r"; done=1 } { print }' \
     "$SERVER_SRC/game/csgo/gameinfo.gi" >"$gi_tmp"
-grep -q 'csgo/addons/metamod' "$gi_tmp" || die "could not patch gameinfo.gi"
+grep -q "$gameinfo_line" "$gi_tmp" || die "could not patch gameinfo.gi"
 replace_file "$game/csgo/gameinfo.gi" "$gi_tmp"
 rm -f "$gi_tmp"
 

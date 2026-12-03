@@ -80,7 +80,7 @@ static ICore* LoadCore(char* error, size_t maxlen)
         snprintf(error, maxlen, "The CounterStrikeSharp core library has no CounterStrikeSharpCore export");
         return nullptr;
     }
-    return entry();
+    return GetCore(entry, error, maxlen);
 }
 
 bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, size_t maxlen, bool late)

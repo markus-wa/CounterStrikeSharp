@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdio>
 
 namespace KHook {
 class IKHook;
@@ -37,12 +38,28 @@ class IHost
 // same interfaces, except that a name without a 3-digit version is tried only as is (Metamod's search never ends there).
 void* FindInterface(CreateInterfaceFn factory, const char* name, bool anyVersion);
 
+// The version of the contract in this header (IHost, ICore, ProxyServices, the core's entry): the Bootstrap, the Proxy and
+// the core each build it in, and a host only drives a core of its own version, so that a mixed install fails with a clear
+// reason instead of crashing. Bump it on any change to these types.
+constexpr int kCoreAbiVersion = 1;
+
+// What the Proxy hands the core in Proxy Mode, from which the core builds the own host (core/own_host.cpp).
+struct ProxyServices
+{
+    CreateInterfaceFn engineFactory; // the factory the engine passed to ISource2ServerConfig::Connect
+    CreateInterfaceFn serverFactory; // the real server's CreateInterface
+    const char* gameDirectory; // the mod directory (game/csgo), absolute
+};
+
 // The core library (counterstrikesharp_core.so/.dll) as its Host drives it.
 class ICore
 {
   public:
-    // False, with the reason in error, when CounterStrikeSharp cannot run; the host then gives up loading it.
+    // False, with the reason in error, when CounterStrikeSharp cannot run (also while it already runs: one core per
+    // process); the host then gives up loading it.
     virtual bool Start(IHost& host, char* error, size_t maxlen) = 0;
+    // Start, on the own host built from the Proxy's services (Proxy Mode).
+    virtual bool StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen) = 0;
     virtual void Stop() = 0;
 
     virtual void OnLevelStart(const char* mapName) = 0;
@@ -54,7 +71,22 @@ class ICore
 };
 
 // The core library's entry, its export CounterStrikeSharpCore (core/core.cpp), which a Host looks up after loading the
-// library. (Its other export, InvokeNative, is the managed API's.)
-using CoreEntryFn = ICore* (*)();
+// library. (Its other export, InvokeNative, is the managed API's.) It writes the core's kCoreAbiVersion to coreAbiVersion
+// and returns null when hostAbiVersion is another. This signature never changes, so that any host can tell any core's
+// version.
+using CoreEntryFn = ICore* (*)(int hostAbiVersion, int* coreAbiVersion);
+
+// The core from its entry, or null with the reason in error when the core's ABI version is not this binary's. Checked on
+// both sides: the entry refuses a host of another version, and this refuses a core of another one (also one older than
+// this check, which writes no version).
+inline ICore* GetCore(CoreEntryFn entry, char* error, size_t maxlen)
+{
+    int coreAbiVersion = 0;
+    ICore* core = entry(kCoreAbiVersion, &coreAbiVersion);
+    if (core && coreAbiVersion == kCoreAbiVersion) return core;
+    snprintf(error, maxlen, "the CounterStrikeSharp core has ABI version %d, this binary needs %d (mixed install?)", coreAbiVersion,
+             kCoreAbiVersion);
+    return nullptr;
+}
 
 } // namespace counterstrikesharp

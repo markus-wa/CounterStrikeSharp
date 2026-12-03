@@ -64,3 +64,67 @@ TEST_CASE("FindInterface tries a name without a 3-digit version only as is")
         CHECK(asked == std::vector<std::string>{ name });
     }
 }
+
+namespace {
+using counterstrikesharp::ICore;
+using counterstrikesharp::kCoreAbiVersion;
+
+struct FakeCore final : ICore
+{
+    bool Start(counterstrikesharp::IHost&, char*, size_t) override { return true; }
+    bool StartOnOwnHost(const counterstrikesharp::ProxyServices&, char*, size_t) override { return true; }
+    void Stop() override {}
+    void OnLevelStart(const char*) override {}
+    void OnLevelEnd() override {}
+    void OnAllPluginsLoaded() override {}
+} fakeCore;
+
+int coreVersion;
+int hostVersionSeen;
+
+// A core of version coreVersion, with the entry's contract (core/core.cpp CounterStrikeSharpCore).
+ICore* CoreEntry(int hostAbiVersion, int* coreAbiVersion)
+{
+    hostVersionSeen = hostAbiVersion;
+    *coreAbiVersion = coreVersion;
+    return hostAbiVersion == coreVersion ? &fakeCore : nullptr;
+}
+
+// A core from before the version check: ignores the arguments, writes no version.
+ICore* UncheckedEntry(int, int*) { return &fakeCore; }
+
+// A core that accepts any host (a later, laxer entry): the host still refuses it.
+ICore* LaxEntry(int, int* coreAbiVersion)
+{
+    *coreAbiVersion = coreVersion;
+    return &fakeCore;
+}
+} // namespace
+
+TEST_CASE("GetCore takes a core of this ABI version")
+{
+    char error[256] = "";
+    coreVersion = kCoreAbiVersion;
+    CHECK(counterstrikesharp::GetCore(CoreEntry, error, sizeof(error)) == &fakeCore);
+    CHECK(hostVersionSeen == kCoreAbiVersion);
+    CHECK(std::string(error).empty());
+}
+
+TEST_CASE("GetCore refuses a core of another ABI version, naming both")
+{
+    char error[256] = "";
+    coreVersion = kCoreAbiVersion + 1;
+    CHECK(counterstrikesharp::GetCore(CoreEntry, error, sizeof(error)) == nullptr);
+    const std::string expected =
+        "ABI version " + std::to_string(kCoreAbiVersion + 1) + ", this binary needs " + std::to_string(kCoreAbiVersion);
+    CHECK(std::string(error).find(expected) != std::string::npos);
+
+    CHECK(counterstrikesharp::GetCore(LaxEntry, error, sizeof(error)) == nullptr);
+}
+
+TEST_CASE("GetCore refuses a core that reports no ABI version")
+{
+    char error[256] = "";
+    CHECK(counterstrikesharp::GetCore(UncheckedEntry, error, sizeof(error)) == nullptr);
+    CHECK(std::string(error).find("ABI version 0") != std::string::npos);
+}

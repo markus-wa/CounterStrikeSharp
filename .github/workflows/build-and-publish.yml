@@ -186,6 +186,26 @@ jobs:
           cd build-tests
           ctest --output-on-failure
 
+      - name: KHook instance tests
+        run: |
+          cmake -S tests/khook-instance -B build-khook -G Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+          cmake --build build-khook -- -j16
+          ctest --test-dir build-khook --output-on-failure
+
+      # The Proxy must load whatever tier0 or C++ runtime a game update ships; the core must never export its own KHook,
+      # which Metamod's KHook could bind to.
+      - name: Proxy imports only libc and libdl, core exports no KHook
+        shell: bash
+        run: |
+          bin=build/addons/counterstrikesharp/bin/linuxsteamrt64
+          readelf -d "$bin/libserver.so" | grep NEEDED
+          nm -D --undefined-only "$bin/libserver.so"
+          fail=0
+          readelf -d "$bin/libserver.so" | grep NEEDED | grep -vE '\[(libc\.so\.6|libdl\.so\.2)\]' && fail=1
+          nm -D --undefined-only "$bin/libserver.so" | grep -vE '@GLIBC_[0-9.]+$|^ +w ' && fail=1
+          nm -DC --defined-only "$bin/counterstrikesharp_core.so" | grep -Ei 'khook|safetyhook|zydis| CreateInterface$' && fail=1
+          exit $fail
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: bundled-gamedata

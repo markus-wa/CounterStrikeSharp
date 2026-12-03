@@ -113,6 +113,12 @@ quit_ok() {
     fi
     fail "server exit code $code at quit"
 }
+# The boot checker (ticket 09) reports the mode in its line: plugin ($2 = plugin) or Proxy Mode under Metamod (proxy).
+mode() {
+    local re='mode=proxy metamod=yes gameinfo=below_metamod'
+    [ "$2" = plugin ] && re='mode=plugin metamod=yes gameinfo=absent'
+    grep -qE "Loader status: $re " "$1/server-console.log" || fail "no loader status line with $re"
+}
 stopped() { grep -q 'Proxy Mode: CounterStrikeSharp core stopped' "$1/server-console.log" || fail "core never stopped"; }
 
 # Expected hook order for probe $4: whose hooks are outer on ClientCommand ($2) and on the GameFrame after it ($3),
@@ -139,6 +145,7 @@ map_ok() {
 check_plugin() {
     local d=$1
     probes_ok "$d" 4
+    mode "$d" plugin
     order "$d" mm mm boot
     map_ok "$d" mm mm
     in_order "$d" '\[Coexist\] probe block:' "\[MMFixture\] ClientCommand pre $cmd block" \
@@ -150,6 +157,7 @@ check_plugin() {
 
 check_proxy() {
     local d=$1
+    mode "$d" proxy
     probes_ok "$d" 3
     order "$d" css css boot
     map_ok "$d" css css
@@ -161,6 +169,7 @@ check_proxy() {
 
 check_proxy_unload() {
     local d=$1
+    mode "$d" proxy
     probes_ok "$d" 3
     order "$d" css css boot
     in_order "$d" '\[MMFixture\] Unload' '\[Coexist\] probe mm-unloaded:' '\[Coexist\] probe mm-unloaded done' \
@@ -175,6 +184,7 @@ check_proxy_unload() {
 # fixture, after the core started, so the fixture's hooks are outer there.
 check_proxy_late() {
     local d=$1
+    mode "$d" proxy
     probes_ok "$d" 2
     in_order "$d" 'Proxy Mode: CounterStrikeSharp core started' '\[MMFixture\] Load \(late 1\)'
     order "$d" css mm boot
@@ -204,6 +214,7 @@ listed() {
 }
 check_third_plugin() {
     probes_ok "$1" 2
+    mode "$1" plugin
     listed "$1"
     quit_ok "$1"
 }
@@ -211,6 +222,7 @@ check_third_proxy() {
     local d=$1 unloads=1
     [[ " ${names[*]} " = *" CS2Fixes "* ]] && unloads=2
     probes_ok "$d" $((unloads + 2))
+    mode "$d" proxy
     listed "$d"
     order "$d" css css boot
     map_ok "$d" css css

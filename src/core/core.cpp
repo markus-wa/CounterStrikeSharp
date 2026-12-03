@@ -99,7 +99,7 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
 {
     if (m_running)
     {
-        snprintf(error, maxlen, "CounterStrikeSharp is already running in this process (Proxy Mode and Plugin Mode at once?)");
+        snprintf(error, maxlen, "CounterStrikeSharp is already running in this process (Proxy and Plugin Mode at once, or loaded again?)");
         return false;
     }
     KHook::__exported__khook = host.KHookInstance();
@@ -270,8 +270,20 @@ Core::Hook_StartupServer(INetworkServerService* hookThis, const GameSessionConfi
     on_activate_callback->Execute();
     return { KHook::Action::Ignore };
 }
+
+bool Core::CanStop(char* error, size_t maxlen)
+{
+    // The game system is registered from Start until the engine shuts it down with the server (CGameSystem::Shutdown).
+    // shortcut: with cssharp.server/game-system-events disabled there is none, so `meta unload` stops the core as before
+    // (and freezes inside the console command's own DispatchConCommand hook); refuse on another signal once one exists.
+    if (!CGameSystem::sm_Factory) return true;
+    snprintf(error, maxlen, "CounterStrikeSharp cannot be unloaded while the server runs; restart the server instead");
+    return false;
+}
+
 void Core::Stop()
 {
+    CSSHARP_CORE_INFO("Stopping CounterStrikeSharp");
     m_running = false;
     StopGamedataPoll();
     HookSet::ClearAll();

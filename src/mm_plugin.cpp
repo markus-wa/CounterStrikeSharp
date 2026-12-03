@@ -132,9 +132,16 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
 bool CounterStrikeSharpMMPlugin::Unload(char* error, size_t maxlen)
 {
     // In Proxy Mode the core runs on: MetaFactory finds nothing until a Bootstrap hands Metamod's API over again.
-    if (m_proxyMode) m_core->AttachMetamod(nullptr);
-    else
-        m_core->Stop();
+    if (m_proxyMode)
+    {
+        m_core->AttachMetamod(nullptr);
+        return true;
+    }
+    // Refused while the server runs: `meta unload` keeps CounterStrikeSharp loaded. `meta force_unload` drops it anyway,
+    // and Metamod then removes every hook of the core's KHook instance (Metamod's per-plugin one): the core is left
+    // without hooks until the server restarts.
+    if (!m_core->CanStop(error, maxlen)) return false;
+    m_core->Stop();
     return true;
 }
 

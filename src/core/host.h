@@ -52,7 +52,7 @@ void* FindInterface(CreateInterfaceFn factory, const char* name, bool anyVersion
 // The version of the contract in this header (IHost, ICore, ProxyServices, the core's entry): the Bootstrap, the Proxy and
 // the core each build it in, and a host only drives a core of its own version, so that a mixed install fails with a clear
 // reason instead of crashing. Bump it on any change to these types.
-constexpr int kCoreAbiVersion = 3;
+constexpr int kCoreAbiVersion = 4;
 
 // What the Proxy hands the core in Proxy Mode, from which the core builds the own host (core/own_host.cpp).
 struct ProxyServices
@@ -71,6 +71,10 @@ class ICore
     virtual bool Start(IHost& host, char* error, size_t maxlen) = 0;
     // Start, on the own host built from the Proxy's services (Proxy Mode).
     virtual bool StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen) = 0;
+    // Whether Stop is safe now: false, with the reason in error, while the server runs. The engine keeps calling the
+    // core's game system, which cannot be removed, and .NET cannot start again in the same process. Metamod unloads its
+    // plugins after the server's Shutdown, and by then the engine has shut the game system down.
+    virtual bool CanStop(char* error, size_t maxlen) = 0;
     virtual void Stop() = 0;
 
     // Proxy Mode under Metamod: the Bootstrap hands over Metamod's API as its Metamod host, whose MetaFactory the own

@@ -19,6 +19,7 @@ class Core final : public ICore
   public:
     bool Start(IHost& host, char* error, size_t maxlen) override;
     bool StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen) override;
+    bool CanStop(char* error, size_t maxlen) override;
     void Stop() override;
     void AttachMetamod(IHost* metamodHost) override;
 

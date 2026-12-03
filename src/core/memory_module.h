@@ -143,6 +143,7 @@ class CModule
     std::string m_pszModule{};
     std::string m_pszPath{};
     void* m_base{}; // Windows only
+    std::size_t m_size{}; // Windows only: SizeOfImage
 
   private:
     bool m_bInitialized{};

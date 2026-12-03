@@ -526,7 +526,6 @@ TEST_CASE("archive: every Gamedata signature resolves on the module files' prist
     ArchivedBuild build(root, "1.42.0.1");
     bindings::ModuleImages loaded, pristine;
     std::vector<std::vector<std::uint8_t>> files;
-    files.reserve(3); // the pristine images point into these
     for (const std::string library : { "server", "engine", "tier0" })
     {
         const auto path = FindArchivedModule(root, "1.42.0.1", library);

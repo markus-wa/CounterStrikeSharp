@@ -14,10 +14,13 @@
 #include <winternl.h>
 #else
 #include <elf.h>
+#include <fcntl.h>
 #include <link.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
-#include "core/gameconfig.h"
 #include "core/memory.h"
 #include "core/signature.h"
 #include "dbg.h"
@@ -125,6 +128,7 @@ CModule::CModule(std::string_view path, std::uint64_t base)
     m_pszModule = path.substr(path.find_last_of('/') + 1);
     m_pszPath = path;
     m_baseAddress = base;
+    m_size = nt_header->OptionalHeader.SizeOfImage;
 
     auto section = IMAGE_FIRST_SECTION(nt_header);
 
@@ -523,6 +527,10 @@ void* CModule::FindSignature(const char* signature)
         if (const auto* match = FindPattern(segment.data, segment.size, pattern))
             return reinterpret_cast<void*>(segment.address + static_cast<std::uintptr_t>(match - segment.data));
     }
+#ifdef _WIN32
+    // As before, Windows also finds plugin signatures anywhere else in the loaded image (data sections, headers).
+    if (const auto* match = FindPattern(static_cast<const std::uint8_t*>(m_base), m_size, pattern)) return const_cast<std::uint8_t*>(match);
+#endif
     return nullptr;
 }
 

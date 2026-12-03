@@ -59,6 +59,9 @@ jobs:
           repository: ${{ vars.GAMEDATA_REPO || 'markus-wa/cssharp-gamedata' }}
           ref: ${{ vars.GAMEDATA_REF || 'main' }}
           path: gamedata-repo
+          # The data repo is private: the workflow token can't read it. Unset, the secret is empty and checkout uses the
+          # token as before.
+          ssh-key: ${{ secrets.GAMEDATA_DEPLOY_KEY }}
           persist-credentials: false
 
       - name: Test

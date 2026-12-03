@@ -23,6 +23,9 @@ set(SOURCE_FILES
     libraries/hl2sdk-cs2/tier0_perproject/keyvalues3.cpp
     src/mm_plugin.cpp
     src/mm_plugin.h
+    src/core/core.cpp
+    src/core/core.h
+    src/core/host.h
     libraries/hl2sdk-cs2/entity2/entityidentity.cpp
     libraries/hl2sdk-cs2/entity2/entitysystem.cpp
     libraries/hl2sdk-cs2/entity2/entitykeyvalues.cpp

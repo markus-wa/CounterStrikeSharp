@@ -14,6 +14,7 @@
  *  along with CounterStrikeSharp.  If not, see <https://www.gnu.org/licenses/>. *
  */
 
+#include <core/host.h>
 #include <scripting/autonative.h>
 #include <scripting/script_engine.h>
 
@@ -22,7 +23,7 @@ namespace counterstrikesharp {
 static void* MetaFactory(ScriptContext& script_context)
 {
     auto interfaceName = script_context.GetArgument<const char*>(0);
-    void* ptr = globals::ismm->MetaFactory(interfaceName, nullptr, nullptr);
+    void* ptr = globals::host->MetaFactory(interfaceName);
     return ptr;
 }
 

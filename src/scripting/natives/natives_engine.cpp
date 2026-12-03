@@ -21,7 +21,7 @@
 #include <filesystem/ifilesystem.h>
 #include <public/worldsize.h>
 
-#include "mm_plugin.h"
+#include "core/host.h"
 #include "core/core_bindings.h"
 #include "core/timer_system.h"
 #include "core/utils.h"
@@ -151,17 +151,8 @@ void* GetValveInterface(ScriptContext& scriptContext)
 {
     auto [interfaceType, interfaceName] = scriptContext.GetArguments<InterfaceType, const char*>();
 
-    CreateInterfaceFn factoryFn;
-    if (interfaceType == Server)
-    {
-        factoryFn = globals::ismm->GetServerFactory();
-    }
-    else if (interfaceType == Engine)
-    {
-        factoryFn = globals::ismm->GetEngineFactory();
-    }
-
-    auto foundInterface = globals::ismm->VInterfaceMatch(factoryFn, interfaceName);
+    auto foundInterface =
+        globals::host->FindInterface(interfaceType == Server ? IHost::Factory::Server : IHost::Factory::Engine, interfaceName, false);
 
     if (foundInterface == nullptr)
     {
@@ -197,7 +188,7 @@ void PrintToServerConsole(ScriptContext& scriptContext)
 {
     auto message = scriptContext.GetArgument<const char*>(0);
 
-    META_CONPRINT(message);
+    globals::host->ConsolePrint(message);
 }
 
 void DisconnectClient(ScriptContext& scriptContext)

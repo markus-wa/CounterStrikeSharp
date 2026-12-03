@@ -1,4 +1,3 @@
-#include "mm_plugin.h"
 #include "core/globals.h"
 #include "core/managers/player_manager.h"
 #include "core/tick_scheduler.h"
@@ -7,8 +6,6 @@
 #include "scripting/callback_manager.h"
 #include "scripting/dotnet_host.h"
 #include "timer_system.h"
-
-#include <ISmmPlugin.h>
 
 #include "log.h"
 #include "utils/virtual.h"
@@ -67,8 +64,7 @@ CDotNetManager dotnetManager;
 ICvar* cvars = nullptr;
 ISource2Server* server = nullptr;
 CGlobalEntityList* globalEntityList = nullptr;
-CounterStrikeSharpMMPlugin* mmPlugin = nullptr;
-ISmmAPI* ismm = nullptr;
+IHost* host = nullptr;
 CGameEntitySystem* entitySystem = nullptr;
 CCoreConfig* coreConfig = nullptr;
 CGameConfig* gameConfig = nullptr;

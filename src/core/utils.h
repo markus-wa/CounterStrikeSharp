@@ -10,6 +10,7 @@
 #endif
 
 #include "core/globals.h"
+#include "core/host.h"
 
 namespace counterstrikesharp {
 namespace utils {
@@ -27,7 +28,7 @@ inline std::string GameDirectory()
         globals::engine->GetGameDir(gamePath);
         gameDirectory = std::string(gamePath.Get());
 #else
-        gameDirectory = std::string(globals::ismm->GetBaseDir());
+        gameDirectory = std::string(globals::host->GameDirectory());
 #endif
     }
 

@@ -124,34 +124,42 @@ bool LoadServer()
     return true;
 }
 
-// Whether the server was launched with -css_fail_closed. Read from the process's own command line, as the Proxy imports
-// nothing from tier0 (its CommandLine()) and parses no config files.
-bool FailClosed()
+// Feeds the process's own command line to matcher, as the Proxy imports nothing from tier0 (its CommandLine()) and
+// parses no config files. False with errno when it cannot be read.
+bool ReadArguments(ArgumentMatcher& matcher)
 {
     FILE* file = fopen("/proc/self/cmdline", "re");
-    if (!file)
-    {
-        Log("Proxy Mode: could not read /proc/self/cmdline (%s), -css_fail_closed is not checked", strerror(errno));
-        return false;
-    }
-    ArgumentMatcher matcher("-css_fail_closed");
+    if (!file) return false;
     for (int c; (c = getc(file)) != EOF;)
         matcher.Feed(static_cast<char>(c));
     fclose(file);
-    return matcher.Found();
+    return true;
 }
 
-// The boot checker's line and status file (core/loader_status.h) for a core that does not run. What the core would add
-// (Metamod loaded, the gameinfo.gi line) stays unknown: the Proxy parses no files.
+// Whether the server was launched with -css_fail_closed.
+bool FailClosed()
+{
+    ArgumentMatcher matcher("-css_fail_closed");
+    if (ReadArguments(matcher)) return matcher.Found();
+    Log("Proxy Mode: could not read /proc/self/cmdline (%s), -css_fail_closed is not checked", strerror(errno));
+    return false;
+}
+
+// The boot checker's line and status file (core/loader_status.h) for a core that does not run, in the core's root
+// directory (<csgo>/addons/counterstrikesharp, or +css_basepath's), so there is one status file. What the core would
+// add (Metamod loaded, the gameinfo.gi line) stays unknown: the Proxy parses no files.
 void ReportFailure(const char* reason)
 {
     const LoaderStatus status{ "none", -1, GameinfoLine::Unknown, reason, kCoreAbiVersion, g_coreAbiVersion };
-    char line[1024], root[PATH_MAX];
+    char line[1024], basePath[PATH_MAX] = "/addons/counterstrikesharp", root[PATH_MAX];
     FormatLoaderStatus(status, line, sizeof(line));
     Log("%s", line);
-    // The addon dir: g_coreDirectory is <addon dir>/bin/linuxsteamrt64.
-    snprintf(root, sizeof(root), "%s", g_coreDirectory);
-    if (!StripComponents(root, 2) || !WriteLoaderStatus(root, status)) Log("Proxy Mode: could not write %s/%s", root, kLoaderStatusFile);
+    ArgumentMatcher matcher("+css_basepath", basePath, sizeof(basePath));
+    ReadArguments(matcher);
+    if (snprintf(root, sizeof(root), "%s%s%s", g_gameDirectory, basePath[0] == '/' ? "" : "/", basePath) >=
+            static_cast<int>(sizeof(root)) ||
+        !WriteLoaderStatus(root, status))
+        Log("Proxy Mode: could not write %s/%s", root, kLoaderStatusFile);
 }
 
 // CounterStrikeSharp will not run: by default the server runs on without it (fail open). With -css_fail_closed (a

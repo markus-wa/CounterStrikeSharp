@@ -78,7 +78,7 @@
 # Output:
 #   --out DIR               Output dir (default: $CSS_E2E_HOME/runs/<timestamp>). Holds the logs and,
 #                           when the server wrote them, the Gamedata cache as gamedata-cache/ and the loader
-#                           status as loader.json.
+#                           status as loader.json (its path under csgo/addons in loader-status-paths.txt).
 #
 # Exit codes: 0 ok, 1 setup/build error, 2 boot failure (exit or timeout before load),
 #             3 server died after load, 4 smoke test timed out, 5 checks failed.
@@ -622,7 +622,11 @@ cp "$native_log" "$out/counterstrikesharp-native.log" 2>/dev/null || true
 # As the server left it, to compare with gamedata.installed.json (the runtime never writes Gamedata).
 cp "$gd" "$out/gamedata.after-run.json" 2>/dev/null || true
 [ -d "$(dirname "$gd")/cache" ] && cp -r "$(dirname "$gd")/cache" "$out/gamedata-cache"
-cp "$addons/counterstrikesharp/status/loader.json" "$out/" 2>/dev/null || true
+# The loader status, wherever CounterStrikeSharp's root is (+css_basepath moves it); loader-status-paths.txt lists every
+# status/loader.json under csgo/addons, so a case can check there is one.
+(cd "$addons" && find . -path '*/status/loader.json' | sed 's|^\./||') >"$out/loader-status-paths.txt"
+loader_status=$(head -n1 "$out/loader-status-paths.txt")
+[ -n "$loader_status" ] && cp "$addons/$loader_status" "$out/loader.json"
 if [ -d "$addons/counterstrikesharp/logs" ]; then
     cp -a "$addons/counterstrikesharp/logs" "$out/css-logs"
 fi

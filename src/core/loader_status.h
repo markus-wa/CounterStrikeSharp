@@ -1,7 +1,7 @@
 #pragma once
 
 // The boot checker's facts (spec D, Boot checker and status): how CounterStrikeSharp was loaded and why, as one log line
-// and the status file <addon dir>/status/loader.json. The core reports them at start, the Proxy when it cannot start the
+// and the status file <root>/status/loader.json. The core reports them at start, the Proxy when it cannot start the
 // core. Read-only towards the install: nothing here writes gameinfo.gi.
 //
 // libc only, header only: the Proxy includes it (core/host.h's constraints).
@@ -167,16 +167,21 @@ inline void FormatLoaderStatus(const LoaderStatus& status, char* buffer, size_t 
              gameinfo ? gameinfo : "unknown", status.proxyAbiVersion, status.coreAbiVersion, status.reason);
 }
 
-// The status file, relative to CounterStrikeSharp's root (addon) directory.
+// The status file, relative to CounterStrikeSharp's root directory (addons/counterstrikesharp, or +css_basepath's).
 constexpr const char* kLoaderStatusFile = "status/loader.json";
 
-// Replaces <root>/status/loader.json, creating status/, with status as one JSON object: unknowns and zero versions as
-// null, plus `time`, when it was written (Unix seconds; older than the server's start means the boot reported nothing).
-// False when it cannot be written.
-// shortcut: written in place, not atomically; write a temporary file and rename when readers poll it during boot.
+// Replaces <root>/status/loader.json, creating status/, with status as one JSON object (the contract for panels):
+//   mode               "plugin", "proxy", or "none" (the Proxy could not start the core)
+//   metamod_loaded     true, false, or null (unknown: written by the Proxy)
+//   gameinfo_line      "absent", "no_metamod_line", "above_metamod", "below_metamod", or null (not read)
+//   reason             why, as in the log line
+//   proxy_abi_version  null when no Proxy runs the core
+//   core_abi_version   null when no core answered
+//   time               when it was written (Unix seconds; older than the server's start means this boot reported nothing)
+// Written to loader.json.tmp and renamed over it, so a reader never sees a partial file. False when it cannot be written.
 inline bool WriteLoaderStatus(const char* root, const LoaderStatus& status)
 {
-    char path[4096]; // PATH_MAX, which Windows lacks
+    char path[4096], temporary[4096]; // PATH_MAX, which Windows lacks
     if (snprintf(path, sizeof(path), "%s/status", root) >= static_cast<int>(sizeof(path))) return false;
 #ifdef _WIN32
     const int made = _mkdir(path);
@@ -184,8 +189,10 @@ inline bool WriteLoaderStatus(const char* root, const LoaderStatus& status)
     const int made = mkdir(path, 0755);
 #endif
     if (made != 0 && errno != EEXIST) return false;
-    if (snprintf(path, sizeof(path), "%s/%s", root, kLoaderStatusFile) >= static_cast<int>(sizeof(path))) return false;
-    FILE* file = fopen(path, "w");
+    if (snprintf(path, sizeof(path), "%s/%s", root, kLoaderStatusFile) >= static_cast<int>(sizeof(path)) ||
+        snprintf(temporary, sizeof(temporary), "%s.tmp", path) >= static_cast<int>(sizeof(temporary)))
+        return false;
+    FILE* file = fopen(temporary, "w");
     if (!file) return false;
     const auto number = [file](int value) {
         value ? fprintf(file, "%d", value) : fputs("null", file);
@@ -210,7 +217,17 @@ inline bool WriteLoaderStatus(const char* root, const LoaderStatus& status)
     fputs(",\"core_abi_version\":", file);
     number(status.coreAbiVersion);
     fprintf(file, ",\"time\":%lld}\n", static_cast<long long>(time(nullptr)));
-    return fclose(file) == 0;
+    if (fclose(file) != 0)
+    {
+        remove(temporary);
+        return false;
+    }
+#ifdef _WIN32
+    // shortcut: Windows' rename does not replace, so a reader can miss the file for a moment; use MoveFileEx with
+    // MOVEFILE_REPLACE_EXISTING when Windows panels poll it during boot.
+    remove(path);
+#endif
+    return rename(temporary, path) == 0;
 }
 
 } // namespace counterstrikesharp

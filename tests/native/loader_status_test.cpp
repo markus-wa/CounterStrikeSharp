@@ -12,12 +12,16 @@
 using namespace counterstrikesharp;
 
 namespace {
-// The SearchPaths block of CS2's gameinfo.gi (CRLF, tabs), with extra lines above `Game csgo` as an operator adds them.
+// CS2's gameinfo.gi cut down (CRLF, tabs, Game_LowViolence, `game` keys outside SearchPaths), with extra lines above
+// `Game csgo` as an operator adds them.
 std::string Gameinfo(const std::string& extra)
 {
-    return "\"GameInfo\"\r\n{\r\n\tFileSystem\r\n\t{\r\n\t\tSearchPaths\r\n\t\t{\r\n"
+    return "\"GameInfo\"\r\n{\r\n\tgame \t\t\"Counter-Strike 2\"\r\n\tFileSystem\r\n\t{\r\n\t\tSearchPaths\r\n\t\t{\r\n"
            "\t\t\tGame_LowViolence\tcsgo_lv // Perfect World content override\r\n\r\n" +
-           extra + "\t\t\tGame\tcsgo\r\n\t\t\tGame\tcore\r\n\r\n\t\t\tMod\t\tcsgo\r\n\t\t}\r\n\t}\r\n}\r\n";
+           extra +
+           "\t\t\tGame\tcsgo\r\n\t\t\tGame\tcore\r\n\r\n\t\t\tMod\t\tcsgo\r\n\t\t}\r\n\t}\r\n"
+           "\tMaterialSystem2\r\n\t{\r\n\t\tRenderModes\r\n\t\t{\r\n\t\t\t\"game\" \"Default\"\r\n\t\t\t\"game\" \"GBuffer\" // For "
+           "Particle Shadows\r\n\t\t}\r\n\t}\r\n}\r\n";
 }
 
 const std::string css = "\t\t\tGame\tcsgo/addons/counterstrikesharp/proxy\r\n";
@@ -104,6 +108,7 @@ TEST_CASE("WriteLoaderStatus: <root>/status/loader.json is JSON, unknowns null")
     CHECK(json["metamod_loaded"].is_null());
     CHECK(json["gameinfo_line"].is_null());
     CHECK(json["core_abi_version"] == 999);
+    CHECK_FALSE(std::filesystem::exists(root / "status" / "loader.json.tmp")); // renamed over loader.json
 
     std::filesystem::remove_all(root);
     CHECK_FALSE(WriteLoaderStatus(root.string().c_str(), { "plugin", 1, GameinfoLine::Absent, "r", 0, 2 })); // no root

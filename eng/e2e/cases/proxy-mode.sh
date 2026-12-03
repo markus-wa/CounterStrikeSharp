@@ -15,7 +15,8 @@
 #                  Proxy, Metamod not loaded, MetaFactory finds nothing. With -css_fail_closed the same boot works: the
 #                  parameter changes nothing while the core starts.
 # core missing:    fails open: one line says why, the server runs on without CounterStrikeSharp.
-# wrong ABI:       a core of another ABI version (a stub) fails open the same way.
+# wrong ABI:       a core of another ABI version (a stub) fails open the same way; launched with +css_basepath, the
+#                  Proxy writes the status file into that root, as the core would.
 # fail closed:     with -css_fail_closed, a missing core or one of another ABI version stops the server instead, before
 #                  it loads a map: one line says why, exit code 1.
 # Under Metamod (also loads the Metamod plugin releases extracted in the dirs CSS_E2E_MM_ADDONS lists, space-separated,
@@ -31,8 +32,9 @@
 # Wrong order:     the CounterStrikeSharp line above Metamod's: the Proxy runs the core, Metamod never loads, and the
 #                  boot checker warns.
 # Every case checks the boot checker's line and status file (status/loader.json, ticket 09): the mode, whether Metamod
-# is loaded and where the CounterStrikeSharp line sits relative to Metamod's; Plugin Mode without the line logs exactly
-# one, informational, status line. A Proxy that fails (open or closed) reports mode none.
+# is loaded and where the CounterStrikeSharp line sits relative to Metamod's, and that there is one status file; Plugin
+# Mode without the line logs exactly one, informational, status line. A Proxy that fails (open or closed) reports mode
+# none.
 # Exits non-zero if any case fails; each case's output dir is printed by run.sh.
 set -uo pipefail
 
@@ -53,7 +55,8 @@ loader() {
     case $2 in yes) metamod=true ;; no) metamod=false ;; esac
     [ "$3" = unknown ] || gameinfo="\"$3\""
     loader_checks=(--expect-log "Loader status: mode=$1 metamod=$2 gameinfo=$3 proxy_abi=[0-9]+ core_abi=[0-9]+: "
-        --check "jq -e '.mode == \"$1\" and .metamod_loaded == $metamod and .gameinfo_line == $gameinfo' loader.json >/dev/null")
+        --check "jq -e '.mode == \"$1\" and .metamod_loaded == $metamod and .gameinfo_line == $gameinfo' loader.json >/dev/null"
+        --check '[ "$(wc -l <loader-status-paths.txt)" = 1 ]')
     if [ "$3" = above_metamod ]; then loader_checks+=(--expect-log "$order_warning")
     else loader_checks+=(--expect-no-log "$order_warning"); fi
 }
@@ -129,10 +132,13 @@ printf '%s\n' '__attribute__((visibility("default"))) void* CounterStrikeSharpCo
     >"$stub_dir/core.c"
 cc -shared -fPIC -o "$stub_dir/counterstrikesharp_core.so" "$stub_dir/core.c" || exit 1
 
-echo "== proxy-mode: core of another ABI version"
+echo "== proxy-mode: core of another ABI version, +css_basepath"
 loader none unknown unknown
 "$run" "$@" --no-build --gameinfo proxy --no-css-ready "${loader_checks[@]}" \
     --check 'jq -e ".core_abi_version == 999" loader.json >/dev/null' \
+    --server-arg +css_basepath --server-arg addons/counterstrikesharp/instance2 \
+    --install "$stub_dir/core.c:instance2/core.c" \
+    --check '[ "$(cat loader-status-paths.txt)" = counterstrikesharp/instance2/status/loader.json ]' \
     --install "$stub_dir/counterstrikesharp_core.so:bin/linuxsteamrt64/counterstrikesharp_core.so" \
     --expect-log "${fail_open}the CounterStrikeSharp core has ABI version 999, this binary needs [0-9]+" \
     --expect-no-log 'core started|Loading \.NET runtime' ||

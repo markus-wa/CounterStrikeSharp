@@ -210,16 +210,24 @@ void RunBootSelfTests(ICvar* cvar)
     firstGlobals.reset();
     framesWithoutTick = 0;
 
+    const auto notRunWithout = [](std::span<const std::string_view> keys, std::string_view feature) {
+        const SelfTestResult notRun{ SelfTestOutcome::NotRun, std::string(feature) + " is disabled" };
+        CSSHARP_CORE_INFO("{}", FormatSelfTest(keys, notRun));
+        ApplyCoreSelfTest(keys, notRun.outcome);
+    };
+
     if (IsEngineFeatureAvailable(features::ConVarFind))
         RunLate(kConVarKeys, [cvar] {
             return CheckEngineConVarData(cvar);
         });
     else
-    {
-        const SelfTestResult notRun{ SelfTestOutcome::NotRun, std::string(features::ConVarFind) + " is disabled" };
-        CSSHARP_CORE_INFO("{}", FormatSelfTest(kConVarKeys, notRun));
-        ApplyCoreSelfTest(kConVarKeys, notRun.outcome);
-    }
+        notRunWithout(kConVarKeys, features::ConVarFind);
+
+    // The entity self-tests run on spawned entities, which the core only sees through its entity listener.
+    if (!IsEngineFeatureAvailable(features::EntityLifecycleEvents))
+        for (const auto keys : { std::span<const std::string_view>(kIdentityKeys), std::span<const std::string_view>(kPawnKeys),
+                                 std::span<const std::string_view>(kVDataKeys) })
+            notRunWithout(keys, features::EntityLifecycleEvents);
 
     // Not tier0 imports (eng/tier0/link-guard.sh): the engine's entry points, looked up in the loaded libtier0.so as the
     // tier0 shim does (the core has no NEEDED entry on it, so RTLD_DEFAULT need not see it).

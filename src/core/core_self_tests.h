@@ -3,7 +3,8 @@
 // Runs the Layout self-tests (core/self_tests.h) on the engine's data, each once per load at the earliest point it can:
 // - schema system: in ResolveCoreBindings, before anything reads the schema;
 // - ConVarData and KeyValues3: at load, once the verified ICvar exists and before any ConVar or command is registered;
-// - entity identity, pawn component and VData: on the first spawned entity that shows each, before plugins see it;
+// - entity identity, pawn component and VData: on the first spawned entity that shows each, before plugins see it (not
+//   run while cssharp.entity/lifecycle-events is disabled: the core then sees no spawned entity);
 // - CGlobalVars: on the first simulating frame after the tick count advanced.
 // No entity exists and no frame has run at load, so the last three report late: their Layout Bindings are pending
 // until then. On Windows (no fork) none runs: they are reported "not checked on Windows".

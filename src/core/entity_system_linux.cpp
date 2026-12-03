@@ -73,9 +73,11 @@ CEntityClass* CEntitySystem::FindClassByName(const char* szClassName)
 }
 
 // For CEntityKeyValues::GetEHandle of a name. The SDK looks an exact name up in the engine's name index by its pooled
-// string; this compares names on the active entities instead, as the SDK does for a wildcard.
-// shortcut: with several entities of one name this may pick another of them than the SDK (which takes the most recently
-// named); look the name up through an engine binding if a plugin depends on which one.
+// string; this compares names (ignoring case, as the pool does) on the active entities instead, as the SDK does for a
+// wildcard. Of several entities with one name the engine's index gives the most recently named; the active list starts
+// at the most recently added entity, so this finds the same one (live test NameLookupFindsTheMostRecentlyNamedEntity...).
+// shortcut: an entity renamed after a newer one took the name is found after it, not before; look the name up through
+// an engine binding if a plugin depends on that. O(active entities) per lookup, fine for GetEHandle's rare calls.
 CEntityHandle CEntitySystem::FindFirstEntityHandleByName(const char* szName, WorldGroupId_t hWorldGroupId)
 {
     if (!szName || !*szName) return CEntityHandle();

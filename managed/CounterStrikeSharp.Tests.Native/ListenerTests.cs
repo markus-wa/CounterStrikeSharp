@@ -124,6 +124,40 @@ public class ListenerTests
         }
     }
 
+    // Of several entities with one name, the engine's name index finds the most recently named one, ignoring case.
+    [Fact]
+    public async Task NameLookupFindsTheMostRecentlyNamedEntityIgnoringCase()
+    {
+        var name = $"css_itest_dup_{Guid.NewGuid():N}";
+        var spawned = new List<IntPtr>();
+        var spawnCallback = FunctionReference.Create((IntPtr entityPtr) => { spawned.Add(entityPtr); });
+        var entities = new List<CBaseModelEntity>();
+        try
+        {
+            NativeAPI.AddListener("OnEntitySpawned", spawnCallback);
+            for (var i = 0; i < 2; i++)
+            {
+                var ent = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic")!;
+                entities.Add(ent);
+                using var kv = new CEntityKeyValues();
+                kv.SetString("targetname", name);
+                ent.DispatchSpawn(kv);
+                await WaitUntilAsync(() => spawned.Contains(ent.Handle), $"OnEntitySpawned for entity {i}");
+            }
+
+            using var lookup = new CEntityKeyValues();
+            lookup.SetString("target", name);
+            Assert.Equal(entities[1].EntityHandle.Raw, lookup.GetEHandle("target").Raw);
+            lookup.SetString("upper", name.ToUpperInvariant());
+            Assert.Equal(entities[1].EntityHandle.Raw, lookup.GetEHandle("upper").Raw);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener("OnEntitySpawned", spawnCallback);
+            foreach (var ent in entities) ent.Remove();
+        }
+    }
+
     [Fact(Skip = "Damage func broken")]
     public async Task TakeDamageListenersAreFired()
     {

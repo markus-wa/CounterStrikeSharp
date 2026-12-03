@@ -431,6 +431,50 @@ public class RealConVarTests : IDisposable
     }
 
     [Fact]
+    public async Task StringChangesReachTheChangeListener()
+    {
+        var conVar = new ConVar<string>(NewName(), "String test", "initial");
+        _created.Add(conVar);
+        const string fromConsole = "a value longer than a CBufferString's inline storage";
+        var seen = new List<string>();
+        var callback = FunctionReference.Create((ushort changedIndex) =>
+        {
+            if (changedIndex == conVar.AccessIndex) seen.Add(conVar.Value);
+        });
+
+        try
+        {
+            NativeAPI.AddListener("OnConVarChanged", callback);
+            await ExecuteCommandAsync($"{conVar.Name} \"{fromConsole}\"");
+            conVar.Value = "x y";
+            await WaitOneFrame();
+
+            Assert.Equal(new[] { fromConsole, "x y" }, seen);
+            Assert.Equal("x y", ConVar<string>.Find(conVar.Name)!.Value);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener("OnConVarChanged", callback);
+        }
+    }
+
+    [Fact]
+    public async Task FakeStringConVarIsSetFromConsole()
+    {
+        // shortcut: the fake ConVar's command stays registered on the test plugin (unique name), as BasePlugin cannot
+        // remove a fake ConVar's command; remove it here if that API ever exists.
+        var holder = new FakeConVars(NewName());
+        NativeTestsPlugin.Instance.RegisterFakeConVars(holder);
+        string? changed = null;
+        holder.Value.ValueChanged += (_, value) => changed = value;
+
+        await ExecuteCommandAsync($"{holder.Value.Name} \"a b c\"");
+
+        Assert.Equal("a b c", holder.Value.Value);
+        Assert.Equal("a b c", changed);
+    }
+
+    [Fact]
     public async Task OnConVarChangedSupportsNestedConVarChanges()
     {
         var outer = Create(0, -100, 100);
@@ -567,6 +611,11 @@ public class RealConVarTests : IDisposable
     {
         public readonly ConVar<int> Value = value;
         public readonly string Unrelated = "Ignored by ConVar registration";
+    }
+
+    private sealed class FakeConVars(string name)
+    {
+        public readonly FakeConVar<string> Value = new(name, "Fake string test", "initial");
     }
 
     private static class StaticConVars

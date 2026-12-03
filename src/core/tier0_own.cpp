@@ -21,7 +21,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #include <initializer_list>
+#include <string>
 #include <utility>
 
 namespace counterstrikesharp::tier0own {
@@ -253,6 +255,264 @@ int CalcNewAllocationCount(int allocationCount, int growSize, int newSize, int b
     while (count < newSize)
         count *= 2;
     return count > 0x7fffffff ? newSize : static_cast<int>(count);
+}
+
+void UtlStringPurge(char*& string, const Allocator& allocator)
+{
+    if (string != nullptr) allocator.free(string);
+    string = nullptr;
+}
+
+void UtlStringSetDirect(char*& string, const char* value, int length, const Allocator& allocator)
+{
+    if (value == nullptr || length <= 0) return UtlStringPurge(string, allocator);
+    if (value == string) return;
+    char* old = string;
+    string = static_cast<char*>(allocator.alloc(length + 1));
+    std::memcpy(string, value, length);
+    string[length] = '\0';
+    if (old != nullptr) allocator.free(old);
+}
+
+void UtlStringTrimLeft(char*& string, const char* targets, const Allocator& allocator)
+{
+    if (string == nullptr) return;
+    const std::size_t trimmed = std::strspn(string, targets);
+    if (trimmed == 0) return;
+    const std::size_t rest = std::strlen(string + trimmed);
+    if (rest == 0) return UtlStringPurge(string, allocator);
+    std::memmove(string, string + trimmed, rest + 1);
+}
+
+namespace {
+using BS = BufferString;
+
+int Length(const BS& string) { return static_cast<int>(string.length & BS::kLengthMask); }
+int Capacity(const BS& string) { return static_cast<int>(string.allocated & BS::kLengthMask); }
+
+// The characters: inline past the two counts (raw, as a CBufferStringN's storage continues after local), or the heap.
+char* Base(BS& string)
+{
+    if (string.allocated & BS::kInline) return reinterpret_cast<char*>(&string) + offsetof(BS, local);
+    return Capacity(string) != 0 ? string.heap : nullptr;
+}
+
+// tier0's CBufferString::GetAllocChars: the heap capacity for length chars, rounded up to a chunk that grows with the
+// length; past 2047 chars the capacity doubles until it fits, plus 512.
+int AllocChars(int capacity, int length)
+{
+    for (const auto& [limit, chunk] : { std::pair{ 0xff, 16 }, { 0x1ff, 32 }, { 0x2ff, 64 }, { 0x3ff, 128 }, { 0x7ff, 256 } })
+        if (length <= limit) return (length + (capacity >= 9 ? chunk / 2 - 1 : 1) + chunk - 1) & ~(chunk - 1);
+    long long grown = std::max(capacity, 1);
+    while (length > grown)
+    {
+        if (grown > 0x1ffffffe) return BS::kLengthMask;
+        grown *= 2;
+    }
+    return BS::kLengthMask - grown > 512 ? static_cast<int>(grown + 512) : static_cast<int>(BS::kLengthMask);
+}
+
+// Makes room for length chars and the terminator on the heap when it does not fit and heap allocation is allowed;
+// keeps the capacity otherwise. The capacity is what was asked of the allocator, where tier0 takes the block's usable
+// size when larger: only how soon it reallocates differs.
+char* Reserve(BS& string, int length, const Allocator& allocator)
+{
+    const int capacity = Capacity(string);
+    if (length < capacity || (string.allocated & BS::kHeapAllowed) == 0) return Base(string);
+    const int grown = AllocChars(capacity, length);
+    char* heap;
+    if (string.length & BS::kOwnsHeap) heap = static_cast<char*>(allocator.realloc(string.heap, grown));
+    else
+    {
+        heap = static_cast<char*>(allocator.alloc(grown));
+        // Inline or someone else's: copy what is there (local overlaps heap, so before setting it).
+        const char* old = Base(string);
+        if (old != nullptr) std::memcpy(heap, old, Length(string) + 1);
+        else
+            heap[0] = '\0';
+    }
+    string.heap = heap;
+    string.length |= BS::kOwnsHeap;
+    string.allocated = (string.allocated & BS::kHeapAllowed) | static_cast<std::uint32_t>(grown);
+    return heap;
+}
+} // namespace
+
+const char* BufferStringInsert(BS& string, int index, const char* text, int count, const Allocator& allocator)
+{
+    if (text == nullptr) count = 0;
+    else if (count < 0)
+        count = static_cast<int>(std::strlen(text));
+    const int length = Length(string);
+    char* base = Reserve(string, length + count, allocator);
+    if (base == nullptr)
+    {
+        if (count > 0) string.length |= BS::kOverflowed;
+        return "";
+    }
+    const int newLength = std::min(length + count, Capacity(string) - 1);
+    if (newLength < length + count) string.length |= BS::kOverflowed;
+    if (index + count < newLength) std::memmove(base + index + count, base + index, newLength - index - count);
+    if (newLength > index) std::memcpy(base + index, text, std::min(count, newLength - index));
+    base[newLength] = '\0';
+    string.length = (string.length & ~BS::kLengthMask) | static_cast<std::uint32_t>(newLength);
+    return base;
+}
+
+int BufferStringFormatV(BS& string, bool append, const char* format, va_list args, const Allocator& allocator)
+{
+    // Cleared first, as tier0 does (an argument pointing into the string reads it empty), then formatted aside, so that
+    // growth cannot move what an argument points to.
+    if (!append)
+    {
+        if (char* base = Base(string)) base[0] = '\0';
+        string.length &= ~BS::kLengthMask;
+    }
+    va_list measure;
+    va_copy(measure, args);
+    const int count = std::vsnprintf(nullptr, 0, format, measure);
+    va_end(measure);
+    std::string text(count > 0 ? count : 0, '\0');
+    if (count > 0) std::vsnprintf(text.data(), text.size() + 1, format, args);
+    if (count < 0)
+    {
+        string.length |= BS::kOverflowed;
+        return 0;
+    }
+    BufferStringInsert(string, Length(string), text.data(), count, allocator);
+    return Length(string);
+}
+
+void BufferStringPurge(BS& string, int preserveBytes, const Allocator& allocator)
+{
+    std::uint32_t capacity = static_cast<std::uint32_t>(preserveBytes) + sizeof(string.local);
+    if (string.allocated & BS::kInline) capacity = std::max(capacity, string.allocated & BS::kLengthMask);
+    if ((string.length & BS::kOwnsHeap) && string.heap != nullptr) allocator.free(string.heap);
+    string.heap = nullptr;
+    string.length = 0;
+    string.allocated = (string.allocated & BS::kHeapAllowed) | BS::kInline | (capacity & BS::kLengthMask);
+}
+
+int ParseToken(const char* data, int end, int& get, bool& overflowed, const char* breaks, char* token, int maxLength, bool parseComments)
+{
+    // tier0's GetChar: the next char, or 0 and overflowed past the end.
+    const auto next = [&]() -> char {
+        if (overflowed || get >= end)
+        {
+            overflowed = true;
+            return '\0';
+        }
+        return data[get++];
+    };
+    const auto isBreak = [&](char c) {
+        return breaks[static_cast<unsigned char>(c)] != 0;
+    };
+
+    token[0] = '\0';
+    for (;;)
+    {
+        if (overflowed) return -1;
+        // tier0's EatWhiteSpace: '\t' to '\r' and space, whatever the locale.
+        while (get < end && (data[get] == ' ' || (data[get] >= '\t' && data[get] <= '\r')))
+            get++;
+        if (get >= end) overflowed = true;
+        if (!parseComments || overflowed || get + 2 > end || data[get] != '/' || data[get + 1] != '/') break;
+        get += 2;
+        for (char c = next(); !overflowed && c != '\n'; c = next())
+        {
+        }
+    }
+
+    char c = next();
+    if (c == '\0') return -1;
+
+    int length = 0;
+    if (c == '"')
+    {
+        while (!overflowed)
+        {
+            c = next();
+            if (c == '"' || c == '\0') break;
+            token[length] = c;
+            if (++length == maxLength)
+            {
+                token[length - 1] = '\0';
+                return maxLength;
+            }
+        }
+        token[length] = '\0';
+        return length;
+    }
+
+    if (isBreak(c))
+    {
+        token[0] = maxLength > 1 ? c : '\0';
+        token[maxLength > 1 ? 1 : 0] = '\0';
+        return 1;
+    }
+
+    for (;;)
+    {
+        token[length] = c;
+        if (++length == maxLength)
+        {
+            token[length - 1] = '\0';
+            return maxLength;
+        }
+        c = next();
+        if (overflowed) break;
+        // Control characters and space end a word, NUL and bytes past 0x7f do not.
+        const auto byte = static_cast<unsigned char>(c);
+        if (isBreak(c) || c == '"' || (byte >= 1 && byte <= ' ') || byte == 0x7f)
+        {
+            get--;
+            break;
+        }
+    }
+    token[length] = '\0';
+    return length;
+}
+
+namespace {
+// tier0's V_stristr_fast: the first occurrence of an ASCII-caseless match.
+char* FindCaseless(char* text, const char* pattern)
+{
+    const auto lower = [](char c) {
+        return std::tolower(static_cast<unsigned char>(c));
+    };
+    for (; *text != '\0'; text++)
+    {
+        std::size_t i = 0;
+        while (pattern[i] != '\0' && lower(text[i]) == lower(pattern[i]))
+            i++;
+        if (pattern[i] == '\0') return text;
+    }
+    return nullptr;
+}
+} // namespace
+
+std::vector<char*> Split(char* text, const char* const* separators, int count, bool includeEmpty)
+{
+    std::vector<char*> pieces;
+    for (char* current = text;;)
+    {
+        char* first = nullptr;
+        std::size_t firstLength = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (separators[i][0] == '\0') continue;
+            char* found = FindCaseless(current, separators[i]);
+            if (found != nullptr && (first == nullptr || found < first))
+            {
+                first = found;
+                firstLength = std::strlen(separators[i]);
+            }
+        }
+        if (first != nullptr) *first = '\0';
+        if (includeEmpty || *current != '\0') pieces.push_back(current);
+        if (first == nullptr) return pieces;
+        current = first + firstLength;
+    }
 }
 
 } // namespace counterstrikesharp::tier0own

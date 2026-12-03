@@ -8,6 +8,8 @@
 #include <elf.h>
 
 #include <cmath>
+#include <cstdarg>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -123,8 +125,6 @@ TEST_CASE("archive: tier0 rows without fallback resolve on every past tier0 that
     }
     if (Stubs().empty()) return;
     CHECK(alternatives.count("_Z21ThreadAtomicNotifyOnePKj") == 1);
-    CHECK(alternatives.count("_ZN10CUtlBufferC1EiiNS_13BufferFlags_tE") == 1);
-    CHECK(alternatives.count("_ZN10CUtlBufferC1EPKviNS_13BufferFlags_tE") == 1);
 }
 
 namespace {
@@ -378,4 +378,207 @@ TEST_CASE("archive: tier0 own float formatting, wildcards and vector growth matc
                     INFO(context);
                     CHECK(growth(allocated, grow, size, bytes) == tier0own::CalcNewAllocationCount(allocated, grow, size, bytes));
                 }
+}
+
+namespace {
+// The real tier0's g_pMemAlloc, so that own and real code share one heap.
+void** RealMemAlloc() { return *static_cast<void***>(dlsym(RealTier0(), "g_pMemAlloc")); }
+
+template <int slot, typename F> F MemAllocSlot() { return reinterpret_cast<F>((*reinterpret_cast<void***>(RealMemAlloc()))[slot]); }
+
+const tier0own::Allocator kRealAllocator{
+    [](std::size_t size) { return MemAllocSlot<2, void* (*)(void*, std::size_t)>()(RealMemAlloc(), size); },
+    [](void* memory, std::size_t size) { return MemAllocSlot<3, void* (*)(void*, void*, std::size_t)>()(RealMemAlloc(), memory, size); },
+    [](void* memory) { MemAllocSlot<4, void (*)(void*, void*)>()(RealMemAlloc(), memory); },
+};
+
+// A CBufferStringN<8 + 56> (or a plain CBufferString, which uses only the first 8 characters).
+struct BufferStringN
+{
+    BufferStringN(bool heapAllowed, std::uint32_t size)
+    {
+        string.length = 0;
+        string.allocated = (heapAllowed ? tier0own::BufferString::kHeapAllowed : 0) | tier0own::BufferString::kInline | size;
+        string.heap = nullptr;
+    }
+    std::string Text() const
+    {
+        if (string.allocated & tier0own::BufferString::kInline) return reinterpret_cast<const char*>(this) + offsetof(tier0own::BufferString, local);
+        return (string.allocated & tier0own::BufferString::kLengthMask) != 0 ? string.heap : "";
+    }
+    tier0own::BufferString string;
+    char storage[56] = {};
+};
+
+int OwnFormat(tier0own::BufferString& string, bool append, const char* format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    const int length = tier0own::BufferStringFormatV(string, append, format, args, kRealAllocator);
+    va_end(args);
+    return length;
+}
+} // namespace
+
+TEST_CASE("archive: tier0 own CBufferString behaves as the real one")
+{
+    if (RealTier0() == nullptr) return;
+    using Format = int (*)(void*, const char*, ...);
+    const auto format = Real<Format>("_ZN13CBufferString6FormatEPKcz");
+    const auto append = Real<Format>("_ZN13CBufferString12AppendFormatEPKcz");
+    const auto insert = Real<const char* (*)(void*, int, const char*, int, bool)>("_ZN13CBufferString6InsertEiPKcib");
+    const auto purge = Real<void (*)(void*, int)>("_ZN13CBufferString5PurgeEi");
+
+    for (const auto& [heapAllowed, size] : { std::pair{ true, 8u }, { false, 8u }, { true, 64u }, { false, 24u } })
+    {
+        BufferStringN real(heapAllowed, size), own(heapAllowed, size);
+        int step = 0;
+        const auto same = [&](int realResult, int ownResult) {
+            const std::string context = std::string(heapAllowed ? "heap " : "no heap ") + std::to_string(size) + ", step " + std::to_string(step++);
+            INFO(context);
+            CHECK(realResult == ownResult);
+            CHECK(real.Text() == own.Text());
+            CHECK((real.string.length & ~tier0own::BufferString::kLengthMask) == (own.string.length & ~tier0own::BufferString::kLengthMask));
+            CHECK((real.string.length & tier0own::BufferString::kLengthMask) == (own.string.length & tier0own::BufferString::kLengthMask));
+            CHECK((real.string.allocated & ~tier0own::BufferString::kLengthMask) == (own.string.allocated & ~tier0own::BufferString::kLengthMask));
+            CHECK((real.string.allocated & tier0own::BufferString::kLengthMask) == (own.string.allocated & tier0own::BufferString::kLengthMask));
+        };
+        const auto both = [&](auto&& onReal, auto&& onOwn) { same(onReal(), onOwn()); };
+        const auto formatBoth = [&](bool appending, const char* f, auto... args) {
+            both([&] { return (appending ? append : format)(&real, f, args...); },
+                 [&] { return OwnFormat(own.string, appending, f, args...); });
+        };
+        const auto insertBoth = [&](int index, const char* text, int count) {
+            both([&] { return static_cast<int>(std::strlen(insert(&real, index, text, count, false))); },
+                 [&] { return static_cast<int>(std::strlen(tier0own::BufferStringInsert(own.string, index, text, count, kRealAllocator))); });
+        };
+        formatBoth(false, "%d", 1234567);
+        formatBoth(true, " %s=%.1f", "speed", 5.5);
+        formatBoth(false, "<%s>", "x");
+        insertBoth(0, "[", 1);
+        insertBoth(2, "a longer middle part, past any inline storage of 64 characters at all", -1);
+        insertBoth(0, nullptr, 5);
+        insertBoth(3, "abcdef", 2);
+        formatBoth(true, "%s", "");
+        // An empty result with room for over 449 chars, or without heap allocation, leaves tier0's length at the capacity
+        // minus one (it reserves the room before formatting and does not undo that for nothing formatted). Own code keeps
+        // the length right.
+        if (heapAllowed) formatBoth(false, "");
+        both([&] { purge(&real, static_cast<int>(size) - 8); return 0; }, [&] { tier0own::BufferStringPurge(own.string, static_cast<int>(size) - 8, kRealAllocator); return 0; });
+        formatBoth(true, "%08x|%s", 0xbeefu, "after purge");
+        both([&] { purge(&real, 0); return 0; }, [&] { tier0own::BufferStringPurge(own.string, 0, kRealAllocator); return 0; });
+    }
+}
+
+TEST_CASE("archive: tier0 own CUtlBuffer::ParseToken tokenizes as the real one")
+{
+    if (RealTier0() == nullptr) return;
+    const auto construct = Real<void (*)(void*, const void*, int, int)>("_ZN10CUtlBufferC1EPKviNS_13BufferFlags_tE");
+    const auto parse = Real<int (*)(void*, const char*, char*, int, bool)>("_ZN10CUtlBuffer10ParseTokenEPK14characterset_tPcib");
+    constexpr int kTextReadOnly = 0x1 | 0x8;
+
+    for (const char* breakChars : { "{}()':", "" })
+    {
+        char breaks[256] = {};
+        for (const char* c = breakChars; *c != '\0'; c++)
+            breaks[static_cast<unsigned char>(*c)] = 1;
+        for (const std::string& command : std::vector<std::string>{ "css_test 1 2 3", "css_test \"a b\" c", "say \"unterminated quote", "  name\"quoted\"tail  ",
+                                           "ent_fire a:b(c)", "echo hi // a comment\nnext", "// only a comment", "a//b", "a / b",
+                                           "\"\" x", "", "   ", "x", "\t\r\nx\n", "say \"\xc3\xa4\xc3\xb6 \xe2\x82\xac\" \xc3\xa9t\xc3\xa9",
+                                           "{\"k\" 'v'}", "abcdefgh \"ijklmn\" opq", "tail\"", std::string("nul\0inside", 10),
+                                           std::string("\0lead", 5), std::string("\"a\0b\" c", 7), "a\vb\fc", "\x01x\x7f y", "\"x\"\"y\"" })
+            for (const int maxLength : { 512, 5, 1 })
+            {
+                const std::string context = "\"" + command + "\" breaks \"" + breakChars + "\" max " + std::to_string(maxLength);
+                INFO(context);
+                alignas(16) unsigned char buffer[0x80] = {};
+                construct(buffer, command.data(), static_cast<int>(command.size()), kTextReadOnly);
+                auto& realGet = *reinterpret_cast<int*>(buffer + 0x10);
+                const auto& realError = *reinterpret_cast<unsigned char*>(buffer + 0x18);
+                int get = 0;
+                bool overflowed = false;
+                for (int i = 0; i < 16 && realError == 0; i++)
+                {
+                    char realToken[512] = {}, ownToken[512] = {};
+                    const int realLength = parse(buffer, breaks, realToken, maxLength, true);
+                    const int ownLength =
+                        tier0own::ParseToken(command.data(), static_cast<int>(command.size()), get, overflowed, breaks, ownToken, maxLength, true);
+                    CHECK(realLength == ownLength);
+                    CHECK(std::string(realToken) == std::string(ownToken));
+                    CHECK(realGet == get);
+                    CHECK((realError != 0) == overflowed);
+                    if (realLength < 0) break;
+                }
+            }
+    }
+}
+
+TEST_CASE("archive: tier0 own CSplitString::Split splits as the real one")
+{
+    if (RealTier0() == nullptr) return;
+    // CSplitString: CUtlVector<char*> (count, then CUtlMemory: elements, allocated, grow size), its buffer and size.
+    struct SplitString
+    {
+        int count;
+        char** elements;
+        int allocated;
+        int growSize;
+        char* buffer;
+        int bufferSize;
+    };
+    const auto split = Real<void (*)(void*, const char*, int, const char**, int, bool)>("_ZN12CSplitString5SplitEPKciPS1_ib");
+
+    for (const std::string& text : std::vector<std::string>{ "60 120 0.05", " 1  2 3 ", "", " ", "a-;b;c-d", "a,b;c", "a,,b", "abc", "x;", ";x", "aAbB" })
+        for (std::vector<const char*> separators :
+             { std::vector<const char*>{ " " }, { ";", "-;" }, { "-;", ";" }, { ";", "," }, { "b" }, { "B" }, { "", ";" } })
+            for (const bool includeEmpty : { false, true })
+                for (const int size : { -1, 2 })
+                {
+                    std::string context = "\"" + text + "\" by";
+                    for (const char* separator : separators)
+                        context += std::string(" \"") + separator + "\"";
+                    context += (includeEmpty ? " with empty" : "") + std::string(", size ") + std::to_string(size);
+                    INFO(context);
+                    if (size > static_cast<int>(text.size())) continue;
+                    SplitString real{};
+                    split(&real, text.c_str(), size, separators.data(), static_cast<int>(separators.size()), includeEmpty);
+                    std::vector<std::string> realPieces(real.elements, real.elements + real.count);
+
+                    std::string copy = size < 0 ? text : text.substr(0, size);
+                    std::vector<std::string> ownPieces;
+                    for (const char* piece : tier0own::Split(copy.data(), separators.data(), static_cast<int>(separators.size()), includeEmpty))
+                        ownPieces.emplace_back(piece);
+                    CHECK(realPieces == ownPieces);
+                }
+}
+
+TEST_CASE("archive: tier0 own CUtlString members behave as the real ones")
+{
+    if (RealTier0() == nullptr) return;
+    const auto setDirect = Real<void (*)(char**, const char*, int)>("_ZN10CUtlString9SetDirectEPKci");
+    const auto trimLeft = Real<void (*)(char**, const char*)>("_ZN10CUtlString8TrimLeftEPKc");
+    const auto purge = Real<void (*)(char**)>("_ZN10CUtlString5PurgeEv");
+    for (const char* value : { "hello world", " \t\r\nvalue ", "", "x" })
+        for (const int length : { -1, 0, 1, 5 })
+            for (const char* targets : { "\t\r\n ", "aeluv ", "" })
+            {
+                const std::string context = std::string("\"") + value + "\" " + std::to_string(length) + " trim \"" + targets + "\"";
+                INFO(context);
+                const int count = std::min(length, static_cast<int>(std::strlen(value)));
+                char* real = nullptr;
+                char* own = nullptr;
+                setDirect(&real, value, count);
+                tier0own::UtlStringSetDirect(own, value, count, kRealAllocator);
+                CHECK((real == nullptr) == (own == nullptr));
+                if (real != nullptr && own != nullptr) CHECK(std::string(real) == std::string(own));
+                setDirect(&real, real, count);
+                tier0own::UtlStringSetDirect(own, own, count, kRealAllocator);
+                trimLeft(&real, targets);
+                tier0own::UtlStringTrimLeft(own, targets, kRealAllocator);
+                CHECK((real == nullptr) == (own == nullptr));
+                if (real != nullptr && own != nullptr) CHECK(std::string(real) == std::string(own));
+                purge(&real);
+                tier0own::UtlStringPurge(own, kRealAllocator);
+                CHECK(real == nullptr);
+            }
 }

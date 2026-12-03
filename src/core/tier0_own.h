@@ -16,13 +16,19 @@
 
 #pragma once
 
-// Own code behind the tier0 shim's fallbacks (core/tier0_shim.h) whose behaviour is more than a libc call: parsing and
-// formatting the way tier0's V_* functions do, wildcard names and CUtlVector growth. Used only when libtier0.so no
-// longer exports the function; tests/native compares them with a real libtier0.so. Pure (no SDK types).
-// shortcut: parse errors are not logged (tier0 logs "Error parsing string ..."), and the error listener and the assert
-// and warning flags are ignored; log them if a fallback ever carries a release.
+// Own code for tier0 (core/tier0_shim.h) whose behaviour is more than a libc call. Pure (no SDK types): tests/native
+// compares it with a real libtier0.so, and core/tier0_linux.cpp binds it to the SDK's declarations.
+//  - The fallbacks of the shim's table: parsing and formatting the way tier0's V_* functions do, wildcard names and
+//    CUtlVector growth. Used only when libtier0.so no longer exports the function.
+//    shortcut: parse errors are not logged (tier0 logs "Error parsing string ..."), and the error listener and the
+//    assert and warning flags are ignored; log them if a fallback ever carries a release.
+//  - The members of CUtlString, CBufferString, CUtlBuffer and CSplitString the core uses, always own code. Their memory
+//    crosses the engine boundary (ConVar values and callbacks), so they allocate only through tier0's g_pMemAlloc.
 
+#include <cstdarg>
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace counterstrikesharp::tier0own {
 
@@ -63,5 +69,59 @@ int CompareNameWithWildcards(const char* pattern, const char* compareTo, bool ca
 // A CUtlVector's new capacity for newSize elements: growSize steps; else, from empty, newSize but at least 32 bytes'
 // worth, and doubling after that.
 int CalcNewAllocationCount(int allocationCount, int growSize, int newSize, int bytesItem);
+
+// tier0's allocator (g_pMemAlloc's Alloc, Realloc and Free): the engine frees what the members below allocate and the
+// other way round.
+struct Allocator
+{
+    void* (*alloc)(std::size_t size);
+    void* (*realloc)(void* memory, std::size_t size);
+    void (*free)(void* memory);
+};
+
+// CUtlString is one heap pointer, null when empty.
+// SetDirect: the first length chars of value; null value or length <= 0 purges; value being the string keeps it.
+void UtlStringSetDirect(char*& string, const char* value, int length, const Allocator& allocator);
+void UtlStringPurge(char*& string, const Allocator& allocator);
+// Drops the leading characters that are in targets; purges when none are left.
+void UtlStringTrimLeft(char*& string, const char* targets, const Allocator& allocator);
+
+// CBufferString's layout (tier0/buffer_string.h). The top two bits of length and allocated are flags. The characters
+// are inline (the 8 bytes here, plus what a CBufferStringN adds after them) or on the heap.
+struct BufferString
+{
+    static constexpr std::uint32_t kLengthMask = (1u << 30) - 1;
+    static constexpr std::uint32_t kOverflowed = 1u << 30; // length: a write did not fit and heap allocation is off
+    static constexpr std::uint32_t kOwnsHeap = 1u << 31; // length: heap is ours to free
+    static constexpr std::uint32_t kInline = 1u << 30; // allocated
+    static constexpr std::uint32_t kHeapAllowed = 1u << 31; // allocated
+
+    std::uint32_t length;
+    std::uint32_t allocated;
+    union
+    {
+        char* heap;
+        char local[8];
+    };
+};
+
+// Inserts count chars of text (strlen when negative, none when null) at index (<= the length). Grows on the heap when
+// allowed, else truncates and sets kOverflowed. Returns the string.
+const char* BufferStringInsert(BufferString& string, int index, const char* text, int count, const Allocator& allocator);
+// printf into the string, replacing it (cleared first) or appended. Returns the new length, 0 when the format fails (kOverflowed set).
+int BufferStringFormatV(BufferString& string, bool append, const char* format, va_list args, const Allocator& allocator);
+// Frees an owned heap buffer and empties the string to inline storage of preserveBytes + 8 (at least what it had inline).
+void BufferStringPurge(BufferString& string, int preserveBytes, const Allocator& allocator);
+
+// CUtlBuffer::ParseToken on a text buffer's bytes [0, end), reading from get: skips whitespace (and // comments with
+// parseComments), then reads a quoted string, one char of breaks (256 flags), or a word up to whitespace, a quote or a
+// break. Returns its length, maxLength when it did not fit (token truncated), or -1 at the end. Reading past end sets
+// overflowed, as tier0 sets the buffer's get-overflow error.
+int ParseToken(const char* data, int end, int& get, bool& overflowed, const char* breaks, char* token, int maxLength, bool parseComments);
+
+// CSplitString::Split: cuts text in place at each separator (ASCII case ignored; the earliest match wins, the first
+// separator on a tie),
+// returning the pieces; empty pieces only with includeEmpty.
+std::vector<char*> Split(char* text, const char* const* separators, int count, bool includeEmpty);
 
 } // namespace counterstrikesharp::tier0own

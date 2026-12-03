@@ -39,6 +39,27 @@ public class EntityKeyValuesTests
     }
 
     [Fact]
+    public void ReadsVectorsAndColorsFromStrings()
+    {
+        // A string read as an array goes through the core's own CSplitString (KeyValues3::ReadArray*).
+        using var kv = new CEntityKeyValues();
+        kv.SetString("size_params", "60 120 0.05");
+        kv.SetString("spaced", "  1  2 3 ");
+        kv.SetString("short", "1 2");
+        kv.SetString("color", "255 128 64 32");
+        kv.SetString("opaque", "1 2 3");
+
+        var size = kv.GetVector("size_params");
+        Assert.Equal(new[] { 60.0f, 120.0f, 0.05f }, new[] { size.X, size.Y, size.Z });
+        var spaced = kv.GetVector("spaced");
+        Assert.Equal(new[] { 1.0f, 2.0f, 3.0f }, new[] { spaced.X, spaced.Y, spaced.Z });
+        var tooShort = kv.GetVector("short");
+        Assert.Equal(new[] { 0.0f, 0.0f, 0.0f }, new[] { tooShort.X, tooShort.Y, tooShort.Z });
+        Assert.Equal(Color.FromArgb(32, 255, 128, 64), kv.GetColor("color"));
+        Assert.Equal(Color.FromArgb(255, 1, 2, 3), kv.GetColor("opaque"));
+    }
+
+    [Fact]
     public async Task CanSpawnEntityWithKeyValues()
     {
         var light = Utilities.CreateEntityByName<CBarnLight>("light_barn")!;

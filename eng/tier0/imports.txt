@@ -1,5 +1,5 @@
 # tier0 symbols the core still imports (eng/tier0/link-guard.sh). Only ever delete lines: a symbol the core needs
-# is defined in-tree instead (spec E: tier0 resolved at runtime).
+# is defined in-tree instead, or resolved from libtier0.so at runtime.
 CommandLine
 GetCPUInformation
 LOG_CONSOLE

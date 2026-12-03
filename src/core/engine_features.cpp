@@ -91,6 +91,10 @@ const std::vector<EngineFeatureDeclaration> kEngineFeatures{
       { Signature("CGameEntitySystem_AddListenerEntity"), Signature("CGameEntitySystem_RemoveListenerEntity") } },
 #endif
     { std::string(features::EntityKeyValues), { Layout(layouts::KeyValues, "tier0") } },
+    // Native and managed entity lookups: the identity layouts read from the schema, and the schema fields around them.
+    { std::string(features::EntityLookup),
+      { Layout(layouts::EntityIdentitySize), Layout(layouts::EntityIdentityHandle), SchemaField("CEntityInstance", "m_pEntity"),
+        SchemaField("CEntityIdentity", "m_flags"), SchemaField("CEntityIdentity", "m_designerName") } },
     // Take damage
     { std::string(features::EntityTakeDamageHooks),
       { Signature("CBaseEntity_TakeDamageOld"), ClassSlot(slots::CBaseEntity_IsPlayerPawn) } },
@@ -180,14 +184,13 @@ const std::vector<BindingDeclaration> kCompiledInterfaceSlots{
     Slot(slots::CSchemaSystem_FindTypeScopeForModule),
 };
 
-// Layouts read from the schema, and the schema field entity lookups need with them. Only managed helpers read them
-// (entity lookups, *Services.Pawn, GetVData), so managed declares their Engine Features. The schema system's own
-// layout belongs to no Engine Feature: its self-test failing fails every schema-read Binding instead. shortcut: native code still
-// reads the identity handle, m_pEntity and the identity size through the SDK's compiled CEntityIdentity/CEntityInstance
-// (GetEntityInstance, GetEntityIndex, GetRefEHandle); move those to the derived values when a layout change reaches them.
+// The other layouts read from the schema. Only managed helpers read them (*Services.Pawn, GetVData), so managed declares
+// their Engine Features. The schema system's own layout belongs to no Engine Feature: its self-test failing fails every
+// schema-read Binding instead.
 const std::vector<BindingDeclaration> kLayouts{
-    Layout(layouts::EntityIdentitySize), Layout(layouts::EntityIdentityHandle), SchemaField("CEntityInstance", "m_pEntity"),
-    Layout(layouts::PawnComponentPawn),  Layout(layouts::SubclassVData),        Layout(layouts::SchemaSystem),
+    Layout(layouts::PawnComponentPawn),
+    Layout(layouts::SubclassVData),
+    Layout(layouts::SchemaSystem),
 };
 
 bool Declared(const std::vector<BindingDeclaration>& bindings, std::string_view key)

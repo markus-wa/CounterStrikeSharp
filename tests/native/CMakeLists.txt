@@ -30,6 +30,7 @@ set(CSSHARP_TESTED_SOURCES
     ${CSSHARP_ROOT}/src/core/signature.cpp
     ${CSSHARP_ROOT}/src/core/binding_resolver.cpp
     ${CSSHARP_ROOT}/src/core/layouts.cpp
+    ${CSSHARP_ROOT}/src/core/entity_layout.cpp
     ${CSSHARP_ROOT}/src/core/self_tests.cpp
     ${CSSHARP_ROOT}/src/core/engine_features.cpp
     ${CSSHARP_ROOT}/src/core/rtti_vtable.cpp
@@ -66,6 +67,7 @@ set(CSSHARP_TEST_SOURCES
     tier0_shim_test.cpp
     tier0_utl_test.cpp
     layouts_test.cpp
+    entity_layout_test.cpp
     self_tests_test.cpp
 )
 

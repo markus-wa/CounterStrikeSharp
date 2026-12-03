@@ -19,6 +19,7 @@
 #include <string_view>
 
 #include "core/binding_resolver.h"
+#include "core/entity_layout.h"
 #include "core/layouts.h"
 
 namespace counterstrikesharp::bindings {
@@ -73,12 +74,6 @@ CheckSchemaSystem(const SchemaClassFinder& findClass,
 // The entity identity layout, on one live entity whose index is not a multiple of 512 (index 0 would not show the
 // stride): the identity it points at (instanceIdentity, a schema field) points back at it, and sits in its chunk of
 // identityChunks at its handle's index times the identity size.
-struct EntityLayout
-{
-    std::int64_t identitySize = 0;
-    std::int64_t handleOffset = 0;
-    std::int64_t instanceIdentity = 0;
-};
 SelfTestResult CheckEntityIdentity(const void* instance, const void* const* identityChunks, const EntityLayout& layout);
 
 // CPlayerPawnComponent's pawn pointer, on one live pawn: each of its services (pointers at serviceFields, schema fields;

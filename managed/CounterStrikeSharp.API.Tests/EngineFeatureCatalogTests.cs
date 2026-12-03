@@ -100,7 +100,11 @@ public class EngineFeatureCatalogTests : IDisposable
         ["cssharp.server/global-vars"] = ["INetworkServerService::GetIGameServer", "INetworkGameServer::GetGlobals"],
         ["cssharp.network/user-messages"] = ["IGameEventSystem::PostEventAbstract", "IGameEventSystem::PostEventAbstract_Filter"],
         // Layouts read from the schema (Layout Checks)
-        ["cssharp.entity/lookup"] = ["sizeof(CEntityIdentity)", "CEntityIdentity::m_EHandle", "CEntityInstance::m_pEntity"],
+        ["cssharp.entity/lookup"] =
+        [
+            "sizeof(CEntityIdentity)", "CEntityIdentity::m_EHandle", "CEntityInstance::m_pEntity", "CEntityIdentity::m_flags",
+            "CEntityIdentity::m_designerName"
+        ],
         ["cssharp.player/services-pawn"] = ["CPlayerPawnComponent::m_pPawn"],
         ["cssharp.entity/vdata"] = ["CBaseEntity::m_nSubclassID.m_pVData"],
         // Self-tested through an engine entry point (core/self_tests.h)

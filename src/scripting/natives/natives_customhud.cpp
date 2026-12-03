@@ -27,6 +27,18 @@ static CCSCustomHudLayout* GetCustomHudLayout(ScriptContext& scriptContext)
     return pCustomHudLayout;
 }
 
+// The controller argument's player slot, -1 (the global layout state) for none; nullopt after raising the native error
+// while cssharp.entity/lookup is disabled.
+static std::optional<int> GetPlayerSlot(ScriptContext& scriptContext, int argument)
+{
+    auto pController = scriptContext.GetArgument<CEntityInstance*>(argument);
+    if (!pController) return -1;
+
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return std::nullopt;
+    return entities::HandleOf(*layout, pController).GetEntryIndex() - 1;
+}
+
 void SetHasClass(ScriptContext& scriptContext)
 {
     auto pCustomHudLayout = GetCustomHudLayout(scriptContext);
@@ -44,12 +56,13 @@ void SetHasClassForPlayer(ScriptContext& scriptContext)
     auto pCustomHudLayout = GetCustomHudLayout(scriptContext);
     if (!pCustomHudLayout) return;
 
-    auto pController = scriptContext.GetArgument<CCSPlayerController*>(1);
+    const auto playerSlot = GetPlayerSlot(scriptContext, 1);
+    if (!playerSlot) return;
     auto szPanelId = scriptContext.GetArgument<const char*>(2);
     auto szClassName = scriptContext.GetArgument<const char*>(3);
     auto bHasClass = scriptContext.GetArgument<bool>(4);
 
-    pCustomHudLayout->SetHasClass(szPanelId, szClassName, bHasClass, pController);
+    pCustomHudLayout->SetHasClass(szPanelId, szClassName, bHasClass, *playerSlot);
 }
 
 void SetDialogVariableString(ScriptContext& scriptContext)
@@ -73,12 +86,13 @@ void SetDialogVariableStringForPlayer(ScriptContext& scriptContext)
     auto pCustomHudLayout = GetCustomHudLayout(scriptContext);
     if (!pCustomHudLayout) return;
 
-    auto pController = scriptContext.GetArgument<CCSPlayerController*>(1);
+    const auto playerSlot = GetPlayerSlot(scriptContext, 1);
+    if (!playerSlot) return;
     auto szPanelId = scriptContext.GetArgument<const char*>(2);
     auto szVariableName = scriptContext.GetArgument<const char*>(3);
     auto szValue = scriptContext.GetArgument<const char*>(4);
 
-    pCustomHudLayout->SetDialogVariableString(szPanelId, szVariableName, szValue, pController);
+    pCustomHudLayout->SetDialogVariableString(szPanelId, szVariableName, szValue, *playerSlot);
 }
 
 void SetInputCaptureEnabled(ScriptContext& scriptContext)
@@ -86,10 +100,11 @@ void SetInputCaptureEnabled(ScriptContext& scriptContext)
     auto pCustomHudLayout = GetCustomHudLayout(scriptContext);
     if (!pCustomHudLayout) return;
 
-    auto pController = scriptContext.GetArgument<CCSPlayerController*>(1);
+    const auto playerSlot = GetPlayerSlot(scriptContext, 1);
+    if (!playerSlot) return;
     auto bEnable = scriptContext.GetArgument<bool>(2);
 
-    pCustomHudLayout->SetInputCaptureEnabled(bEnable, pController);
+    pCustomHudLayout->SetInputCaptureEnabled(bEnable, *playerSlot);
 }
 
 bool IsInputCaptureEnabled(ScriptContext& scriptContext)
@@ -97,9 +112,10 @@ bool IsInputCaptureEnabled(ScriptContext& scriptContext)
     auto pCustomHudLayout = GetCustomHudLayout(scriptContext);
     if (!pCustomHudLayout) return false;
 
-    auto pController = scriptContext.GetArgument<CCSPlayerController*>(1);
+    const auto playerSlot = GetPlayerSlot(scriptContext, 1);
+    if (!playerSlot) return false;
 
-    return pCustomHudLayout->IsInputCaptureEnabled(pController);
+    return pCustomHudLayout->IsInputCaptureEnabled(*playerSlot);
 }
 
 REGISTER_NATIVES(customhud, {

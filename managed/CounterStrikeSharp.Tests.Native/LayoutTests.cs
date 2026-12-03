@@ -48,6 +48,29 @@ public class LayoutTests
         Assert.Equal(pawn.Handle, EntitySystem.GetEntityByHandle(pawn.EntityHandle));
         Assert.Equal(pawn.EntityHandle.Raw, EntitySystem.GetRawHandleFromEntityPointer(pawn.Handle));
         Assert.Equal(pawn.Handle, player.PlayerPawn.Value!.Handle);
+
+        // The natives read through the same layouts (core/entity_lookup.h).
+        Assert.Equal(pawn.Handle, NativeAPI.GetEntityFromIndex((int)pawn.Index));
+        Assert.Equal(pawn.EntityHandle.Raw, NativeAPI.GetRefFromEntityPointer(pawn.Handle));
+        Assert.Equal(pawn.Handle, NativeAPI.GetEntityPointerFromRef(pawn.EntityHandle.Raw));
+        Assert.True(NativeAPI.IsRefValidEntity(pawn.EntityHandle.Raw));
+        Assert.Equal("player", NativeAPI.GetDesignerName(pawn.Handle));
+    }
+
+    // Passes either way: only while cssharp.entity/lookup is disabled (e2e layouts.sh fails its self-test), the entity
+    // natives throw, naming it.
+    [Fact]
+    public void EntityNatives_ThrowOnlyWhileEntityLookupIsDisabled()
+    {
+        if (EngineFeatures.IsAvailable(EngineFeature.EntityLookup))
+        {
+            Assert.NotEqual(IntPtr.Zero, NativeAPI.GetEntityFromIndex(0));
+            return;
+        }
+
+        var exception = Assert.Throws<NativeException>(() => NativeAPI.GetEntityFromIndex(0));
+        Assert.StartsWith("Engine Feature cssharp.entity/lookup is disabled (", exception.Message);
+        Console.WriteLine($"[LayoutTests] GetEntityFromIndex threw {exception.GetType().Name}: {exception.Message}");
     }
 
     // The pawn's services point back at the pawn (CPlayerPawnComponent::m_pPawn).

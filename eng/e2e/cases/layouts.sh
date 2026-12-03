@@ -15,18 +15,27 @@
 #                  late, and the server stays up.
 # late crash:      the same with FailMode crash: the startup report (all available), then the failed self-test (map
 #                  load spawns the first entity with VData), then the fatal error, and the server exits with code 1.
+# lookup fails:    CSSHARP_FAIL_SELF_TEST fails the entity identity self-test: only cssharp.entity/lookup is disabled,
+#                  late; the smoke suite runs against it (entity natives throw the typed message, a hook that reads
+#                  entities warns once and skips) and the server stays up.
+# lookup crash:    the same with FailMode crash: the fatal error after the failed self-test, server exit code 1.
 # Exits non-zero if any case fails; each case's output dir is printed by run.sh.
 set -uo pipefail
 
 run=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/run.sh
 
-layouts_passed='jq -e "[.tests[] | select(.name | startswith(\"NativeTestsPlugin.LayoutTests.\"))] | length == 10 and all(.outcome == \"passed\")" "$E2E_RESULTS"'
+layouts_passed='jq -e "[.tests[] | select(.name | startswith(\"NativeTestsPlugin.LayoutTests.\"))] | length == 11 and all(.outcome == \"passed\")" "$E2E_RESULTS"'
 rename_field='game/csgo/bin/linuxsteamrt64/libserver.so:m_pComponentGraphController:m_pComponentGraphControllex'
 pawn_disabled='^ +cssharp\.player/services-pawn disabled \(CPlayerPawnComponent::m_pPawn: layout mismatch\)'
 
 vdata='CBaseEntity::m_nSubclassID.m_pVData'
 vdata_disabled='cssharp\.entity/vdata disabled \(CBaseEntity::m_nSubclassID\.m_pVData: layout mismatch\)'
 vdata_failed='Layout self-test failed: CBaseEntity::m_nSubclassID\.m_pVData \(forced by CSSHARP_FAIL_SELF_TEST'
+
+identity='sizeof(CEntityIdentity)'
+identity_failed='Layout self-test failed: sizeof\(CEntityIdentity\), CEntityIdentity::m_EHandle \(forced by CSSHARP_FAIL_SELF_TEST'
+lookup_disabled='cssharp\.entity/lookup disabled \(sizeof\(CEntityIdentity\): layout mismatch\)'
+natives_throw='jq -e "[.tests[] | select(.name == \"NativeTestsPlugin.LayoutTests.EntityNatives_ThrowOnlyWhileEntityLookupIsDisabled\")] | length == 1 and all(.outcome == \"passed\")" "$E2E_RESULTS"'
 
 status=0
 
@@ -62,6 +71,28 @@ CSSHARP_FAIL_SELF_TEST=$vdata "$run" "$@" --no-build --no-css-ready --out "$out"
     --expect-log "$vdata_disabled" \
     --expect-log 'FailMode is crash and 1 of [0-9]+ core Engine Features is disabled on build [^,]+, stopping the server:' \
     --check 'awk "/Engine Features for build .*: all [0-9]+ available/ && !r { r = NR } /Layout self-test failed/ && !t { t = NR } /FailMode is crash and 1 of/ && !f { f = NR } END { exit !(r && t && f && r < t && t < f) }" server-console.log'
+rc=$?
+if [ "$rc" != 2 ] || ! grep -q '^server_exit_code: 1$' "$out/summary.txt"; then
+    echo "layouts: expected the server to exit with code 1 (run.sh exit $rc)"; status=1
+fi
+
+echo "== layouts: a failed entity identity self-test disables only entity lookups: natives throw, hooks skip once"
+CSSHARP_FAIL_SELF_TEST=$identity "$run" "$@" --no-build \
+    --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
+    --expect-log "$identity_failed" \
+    --expect-log "$lookup_disabled" \
+    --check '[ "$(grep -cE "cssharp\.[a-z0-9./-]+ disabled \(" server-console.log)" = 1 ]' \
+    --check '[ "$(grep -cE "Engine Feature cssharp\.entity/lookup is disabled \(sizeof\(CEntityIdentity\): layout mismatch\), skipping player button events" server-console.log)" = 1 ]' \
+    --check "$natives_throw" ||
+    status=1
+
+echo "== layouts: FailMode crash with the entity identity self-test failed"
+out=$(mktemp -d)
+CSSHARP_FAIL_SELF_TEST=$identity "$run" "$@" --no-build --no-css-ready --out "$out" \
+    --core-jq '.FailMode = "crash"' \
+    --expect-log "$identity_failed" \
+    --expect-log "$lookup_disabled" \
+    --expect-log 'FailMode is crash and 1 of [0-9]+ core Engine Features is disabled on build [^,]+, stopping the server:'
 rc=$?
 if [ "$rc" != 2 ] || ! grep -q '^server_exit_code: 1$' "$out/summary.txt"; then
     echo "layouts: expected the server to exit with code 1 (run.sh exit $rc)"; status=1

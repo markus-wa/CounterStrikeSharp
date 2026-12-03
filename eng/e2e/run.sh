@@ -77,7 +77,8 @@
 #
 # Output:
 #   --out DIR               Output dir (default: $CSS_E2E_HOME/runs/<timestamp>). Holds the logs and,
-#                           when the server wrote them, the Gamedata cache as gamedata-cache/ and loader-status.json.
+#                           when the server wrote them, the Gamedata cache as gamedata-cache/ and the loader
+#                           status as loader.json.
 #
 # Exit codes: 0 ok, 1 setup/build error, 2 boot failure (exit or timeout before load),
 #             3 server died after load, 4 smoke test timed out, 5 checks failed.
@@ -621,7 +622,7 @@ cp "$native_log" "$out/counterstrikesharp-native.log" 2>/dev/null || true
 # As the server left it, to compare with gamedata.installed.json (the runtime never writes Gamedata).
 cp "$gd" "$out/gamedata.after-run.json" 2>/dev/null || true
 [ -d "$(dirname "$gd")/cache" ] && cp -r "$(dirname "$gd")/cache" "$out/gamedata-cache"
-cp "$addons/counterstrikesharp/loader-status.json" "$out/" 2>/dev/null || true
+cp "$addons/counterstrikesharp/status/loader.json" "$out/" 2>/dev/null || true
 if [ -d "$addons/counterstrikesharp/logs" ]; then
     cp -a "$addons/counterstrikesharp/logs" "$out/css-logs"
 fi

@@ -76,15 +76,18 @@ TEST_CASE("FormatLoaderStatus: one line")
     CHECK(std::string(line) == "Loader status: mode=proxy metamod=no gameinfo=no_metamod_line proxy_abi=2 core_abi=2: why");
 }
 
-TEST_CASE("WriteLoaderStatus: the status file is JSON, unknowns null")
+TEST_CASE("WriteLoaderStatus: <root>/status/loader.json is JSON, unknowns null")
 {
-    const auto path = std::filesystem::temp_directory_path() / "css-loader-status-test.json";
+    const auto root = std::filesystem::temp_directory_path() / "css-loader-status-test";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directory(root);
     const auto read = [&] {
-        std::ifstream file(path);
+        std::ifstream file(root / "status" / "loader.json");
         return nlohmann::json::parse(file);
     };
 
-    REQUIRE(WriteLoaderStatus(path.string().c_str(), { "plugin", 1, GameinfoLine::BelowMetamod, "a \"quoted\\\" \n reason", 0, 2 }));
+    // Creates status/.
+    REQUIRE(WriteLoaderStatus(root.string().c_str(), { "plugin", 1, GameinfoLine::BelowMetamod, "a \"quoted\\\" \n reason", 0, 2 }));
     auto json = read();
     CHECK(json["mode"] == "plugin");
     CHECK(json["metamod_loaded"] == true);
@@ -94,12 +97,14 @@ TEST_CASE("WriteLoaderStatus: the status file is JSON, unknowns null")
     CHECK(json["core_abi_version"] == 2);
     CHECK(json["time"].get<long long>() > 0);
 
-    REQUIRE(WriteLoaderStatus(path.string().c_str(), { "none", -1, GameinfoLine::Unknown, "r", 2, 999 }));
+    // status/ exists already: the file is replaced.
+    REQUIRE(WriteLoaderStatus(root.string().c_str(), { "none", -1, GameinfoLine::Unknown, "r", 2, 999 }));
     json = read();
+    CHECK(json["mode"] == "none");
     CHECK(json["metamod_loaded"].is_null());
     CHECK(json["gameinfo_line"].is_null());
     CHECK(json["core_abi_version"] == 999);
 
-    std::filesystem::remove(path);
-    CHECK_FALSE(WriteLoaderStatus((path / "missing-dir" / "x.json").string().c_str(), { "plugin", 1, GameinfoLine::Absent, "r", 0, 2 }));
+    std::filesystem::remove_all(root);
+    CHECK_FALSE(WriteLoaderStatus(root.string().c_str(), { "plugin", 1, GameinfoLine::Absent, "r", 0, 2 })); // no root
 }

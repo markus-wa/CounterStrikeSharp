@@ -294,12 +294,13 @@ namespace CounterStrikeSharp.API
 
         /// <summary>
         /// metamod method 'MetaFactory' to get the pointer of api interface exposed by metamod plugins.
-        /// Returns null when the interface cannot be found.
+        /// Returns null when the interface cannot be found, and always while Metamod's API is not reachable
+        /// (<see cref="Server.IsMetamodLoaded"/> is false).
         /// </summary>
         /// <param name="interfaceName">The interface name of metamod api, can be found in their api header file</param>
         public static IntPtr? MetaFactory(string interfaceName)
         {
-            IntPtr ptr = NativeAPI.MetaFactory(interfaceName);
+            IntPtr ptr = FindMetaInterface(interfaceName);
             if (ptr == 0)
             {
                 return null;
@@ -307,5 +308,7 @@ namespace CounterStrikeSharp.API
 
             return ptr;
         }
+
+        internal static Func<string, IntPtr> FindMetaInterface = NativeAPI.MetaFactory;
     }
 }

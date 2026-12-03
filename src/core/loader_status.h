@@ -1,15 +1,21 @@
 #pragma once
 
 // The boot checker's facts (spec D, Boot checker and status): how CounterStrikeSharp was loaded and why, as one log line
-// and the status file <addon dir>/loader-status.json. The core reports them at start, the Proxy when it cannot start the
+// and the status file <addon dir>/status/loader.json. The core reports them at start, the Proxy when it cannot start the
 // core. Read-only towards the install: nothing here writes gameinfo.gi.
 //
 // libc only, header only: the Proxy includes it (core/host.h's constraints).
 #include <ctype.h>
+#include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 
 namespace counterstrikesharp {
 
@@ -161,12 +167,24 @@ inline void FormatLoaderStatus(const LoaderStatus& status, char* buffer, size_t 
              gameinfo ? gameinfo : "unknown", status.proxyAbiVersion, status.coreAbiVersion, status.reason);
 }
 
-// Replaces the status file at path with status as one JSON object, unknowns and zero versions as null, plus `time`, when
-// it was written (Unix seconds; older than the server's start means the boot reported nothing). False when it cannot be
-// written.
+// The status file, relative to CounterStrikeSharp's root (addon) directory.
+constexpr const char* kLoaderStatusFile = "status/loader.json";
+
+// Replaces <root>/status/loader.json, creating status/, with status as one JSON object: unknowns and zero versions as
+// null, plus `time`, when it was written (Unix seconds; older than the server's start means the boot reported nothing).
+// False when it cannot be written.
 // shortcut: written in place, not atomically; write a temporary file and rename when readers poll it during boot.
-inline bool WriteLoaderStatus(const char* path, const LoaderStatus& status)
+inline bool WriteLoaderStatus(const char* root, const LoaderStatus& status)
 {
+    char path[4096]; // PATH_MAX, which Windows lacks
+    if (snprintf(path, sizeof(path), "%s/status", root) >= static_cast<int>(sizeof(path))) return false;
+#ifdef _WIN32
+    const int made = _mkdir(path);
+#else
+    const int made = mkdir(path, 0755);
+#endif
+    if (made != 0 && errno != EEXIST) return false;
+    if (snprintf(path, sizeof(path), "%s/%s", root, kLoaderStatusFile) >= static_cast<int>(sizeof(path))) return false;
     FILE* file = fopen(path, "w");
     if (!file) return false;
     const auto number = [file](int value) {

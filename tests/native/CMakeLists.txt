@@ -61,6 +61,7 @@ set(CSSHARP_TEST_SOURCES
     host_test.cpp
     slot_patch_test.cpp
     strip_components_test.cpp
+    argument_matcher_test.cpp
     loader_status_test.cpp
 )
 

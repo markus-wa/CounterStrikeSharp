@@ -78,6 +78,7 @@ namespace counterstrikesharp {
 static ScriptCallback* on_activate_callback;
 static ScriptCallback* on_map_end_callback;
 static ScriptCallback* on_metamod_all_plugins_loaded_callback;
+static ScriptCallback* on_all_plugins_loaded_callback;
 
 bool Core::StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen)
 {
@@ -85,25 +86,23 @@ bool Core::StartOnOwnHost(const ProxyServices& services, char* error, size_t max
     snprintf(error, maxlen, "Proxy Mode is not supported on Windows yet"); // shortcut: Linux only, until the Windows Proxy (ticket 13)
     return false;
 #else
-    return StartOn(OwnHost(services), true, error, maxlen);
+    return Start(OwnHost(services), error, maxlen);
 #endif
 }
 
 void Core::AttachMetamod(IHost* metamodHost)
 {
-    m_metamodAttached = metamodHost != nullptr;
-    m_allPluginsLoaded.SetMetamodAttached(m_metamodAttached);
+    m_allPluginsLoaded.SetMetamodAttached(metamodHost != nullptr);
 #ifndef _WIN32 // the own host is Linux only, and so is the Proxy that makes the Bootstrap call this
     SetOwnHostMetamod(metamodHost);
 #endif
 }
 
-bool Core::Start(IHost& host, char* error, size_t maxlen) { return StartOn(host, false, error, maxlen); }
-
 // The boot checker: how the core was loaded and why, as one log line (a warning too on a wrong gameinfo.gi line order)
 // and the status file. Reads gameinfo.gi, never writes it.
-static void ReportLoaderStatus(bool proxyMode, bool metamodLoaded)
+static void ReportLoaderStatus(IHost& host)
 {
+    const bool proxyMode = host.Mode() == HostMode::Proxy, metamodLoaded = host.IsMetamodLoaded();
     std::ifstream file(utils::GameDirectory() + "/gameinfo.gi", std::ios::binary);
     std::stringstream text;
     text << file.rdbuf();
@@ -115,11 +114,11 @@ static void ReportLoaderStatus(bool proxyMode, bool metamodLoaded)
     FormatLoaderStatus(status, message, sizeof(message));
     CSSHARP_CORE_INFO("{}", message);
     if (const char* warning = LoaderWarning(line)) CSSHARP_CORE_WARN("{}", warning);
-    const std::string path = utils::GetRootDirectory() + "/loader-status.json";
-    if (!WriteLoaderStatus(path.c_str(), status)) CSSHARP_CORE_WARN("Could not write {}", path);
+    const std::string root = utils::GetRootDirectory();
+    if (!WriteLoaderStatus(root.c_str(), status)) CSSHARP_CORE_WARN("Could not write {}/{}", root, kLoaderStatusFile);
 }
 
-bool Core::StartOn(IHost& host, bool proxyMode, char* error, size_t maxlen)
+bool Core::Start(IHost& host, char* error, size_t maxlen)
 {
     if (m_running)
     {
@@ -180,8 +179,8 @@ bool Core::StartOn(IHost& host, bool proxyMode, char* error, size_t maxlen)
             return false;
         }
         CSSHARP_CORE_INFO("Current root directory: {}", utils::GetRootDirectory());
-        // Plugin Mode runs under Metamod; in Proxy Mode a Bootstrap hands Metamod's API over before this start.
-        ReportLoaderStatus(proxyMode, !proxyMode || m_metamodAttached);
+        // In Proxy Mode under Metamod, the Bootstrap has handed Metamod's API over before this start.
+        ReportLoaderStatus(host);
 
         auto coreconfig_path = std::string(utils::ConfigsDirectory() + "/core");
         globals::coreConfig = new CCoreConfig(coreconfig_path);
@@ -216,6 +215,7 @@ bool Core::StartOn(IHost& host, bool proxyMode, char* error, size_t maxlen)
         on_activate_callback = globals::callbackManager.CreateCallback("OnMapStart");
         on_map_end_callback = globals::callbackManager.CreateCallback("OnMapEnd");
         on_metamod_all_plugins_loaded_callback = globals::callbackManager.CreateCallback("OnMetamodAllPluginsLoaded");
+        on_all_plugins_loaded_callback = globals::callbackManager.CreateCallback("OnAllPluginsLoaded");
         StartGamedataPoll();
 
         // By the slot index the boot Vtable Check verified. Disabled game-frame: no ticks, timers or frame tasks; the
@@ -309,6 +309,7 @@ void Core::Stop()
     globals::callbackManager.ReleaseCallback(on_activate_callback);
     globals::callbackManager.ReleaseCallback(on_map_end_callback);
     globals::callbackManager.ReleaseCallback(on_metamod_all_plugins_loaded_callback);
+    globals::callbackManager.ReleaseCallback(on_all_plugins_loaded_callback);
 }
 
 void Core::OnAllPluginsLoaded()
@@ -318,8 +319,12 @@ void Core::OnAllPluginsLoaded()
     /* This is where we'd do stuff that relies on the mod or other plugins
      * being initialized (for example, cvars added and events registered).
      */
-    on_metamod_all_plugins_loaded_callback->ScriptContext().Reset();
-    on_metamod_all_plugins_loaded_callback->Execute();
+    // The managed OnMetamodAllPluginsLoaded listener and its alias OnAllPluginsLoaded.
+    for (auto* callback : { on_metamod_all_plugins_loaded_callback, on_all_plugins_loaded_callback })
+    {
+        callback->ScriptContext().Reset();
+        callback->Execute();
+    }
 
     if (globals::entityManager.Func_OnTakeDamage)
     {

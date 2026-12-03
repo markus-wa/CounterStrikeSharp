@@ -38,6 +38,8 @@ class OwnHostImpl final : public IHost
     const char* GameDirectory() override { return m_gameDirectory.c_str(); }
 
     void* MetaFactory(const char* name) override { return g_metamodHost ? g_metamodHost->MetaFactory(name) : nullptr; }
+    HostMode Mode() override { return HostMode::Proxy; }
+    bool IsMetamodLoaded() override { return g_metamodHost != nullptr; }
 
   private:
     CreateInterfaceFn m_engineFactory;

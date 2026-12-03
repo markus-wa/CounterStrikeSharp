@@ -43,6 +43,8 @@ class Core final : public ICore
     // Between a successful Start and Stop. A second Start meanwhile (Plugin Mode's Bootstrap next to a core the Proxy
     // runs) is refused: it would switch the KHook instance under live hooks.
     bool m_running = false;
+    // After Stop: Start is refused, as .NET cannot start a second time in the same process.
+    bool m_stopped = false;
     AllPluginsLoadedGate m_allPluginsLoaded;
 };
 

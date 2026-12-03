@@ -10,6 +10,8 @@
 #               loaded, the smoke test passes afterwards, and at quit the core stops and the engine shuts down past it.
 # no game system: as unload, with cssharp.server/game-system-events disabled: refused because it runs inside the
 #               console command hook.
+# neither:      with game-system-events and console-dispatch both killed nothing refuses: `meta unload` stops the core,
+#               the server keeps running, and `meta load` of it again is refused because .NET cannot start again.
 # force unload: `meta force_unload` drops it anyway (Metamod removes all of its hooks, so no smoke test); the console
 #               keeps working, `meta load` of it again is refused because the core already runs, and at quit the core is
 #               not stopped through the dropped plugin's freed hooks.
@@ -41,6 +43,18 @@ echo "== meta-unload: unload refused without the game system"
     --expect-log "$refused" \
     --expect-log '^Plugin "CounterStrikeSharp" is already loaded as 1\.$' \
     --expect-log 'Stopping CounterStrikeSharp' --expect-log "$shut_down" ||
+    status=1
+
+echo "== meta-unload: unload without the game system and the console command hook"
+"$run" "$@" --no-build --no-smoke \
+    --gamedata-jq '.disabledEngineFeatures = [{ "id": "cssharp.server/game-system-events", "reason": "e2e kill" },
+                                              { "id": "cssharp.commands/console-dispatch", "reason": "e2e kill" }]' \
+    --exec 'meta unload 1' "${reload[@]}" \
+    --expect-log '^ +cssharp\.server/game-system-events disabled \(disabled by gamedata: e2e kill\)' \
+    --expect-log '^ +cssharp\.commands/console-dispatch disabled \(disabled by gamedata: e2e kill\)' \
+    --expect-log '^Plugin 1 unloaded\.$' --expect-log 'Stopping CounterStrikeSharp' \
+    --expect-log 'CounterStrikeSharp was stopped and cannot start again in this process; restart the server instead' \
+    --expect-log "$shut_down" ||
     status=1
 
 echo "== meta-unload: force unload"

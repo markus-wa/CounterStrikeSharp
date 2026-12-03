@@ -128,6 +128,11 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
         snprintf(error, maxlen, "CounterStrikeSharp is already running in this process (Proxy and Plugin Mode at once, or loaded again?)");
         return false;
     }
+    if (m_stopped)
+    {
+        snprintf(error, maxlen, "CounterStrikeSharp was stopped and cannot start again in this process; restart the server instead");
+        return false;
+    }
     KHook::__exported__khook = host.KHookInstance();
     struct LoadGuard
     {
@@ -305,7 +310,7 @@ bool Core::CanStop(char* error, size_t maxlen)
     // with the server (CGameSystem::Shutdown), and `meta unload` is a console command inside our DispatchConCommand hook,
     // whose removal in Stop would wait for that very call to return.
     // shortcut: with cssharp.server/game-system-events and cssharp.commands/console-dispatch both disabled neither holds, so
-    // `meta unload` stops the core and a later `meta load` starts .NET again; refuse that in Start if it is ever needed.
+    // `meta unload` stops the core while the server runs (Start refuses it again); refuse on another signal once one exists.
     if (!CGameSystem::sm_Factory && !globals::conCommandManager.IsDispatching()) return true;
     snprintf(error, maxlen, "CounterStrikeSharp cannot be unloaded while the server runs; restart the server instead");
     return false;
@@ -315,6 +320,7 @@ void Core::Stop()
 {
     CSSHARP_CORE_INFO("Stopping CounterStrikeSharp");
     m_running = false;
+    m_stopped = true;
     StopGamedataPoll();
     HookSet::ClearAll();
     globals::ShutdownHooks();

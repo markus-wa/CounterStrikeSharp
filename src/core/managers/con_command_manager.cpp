@@ -48,7 +48,6 @@
 #include "core/slot_hooks.h"
 #include "core/utils.h"
 #include "interfaces/cs2_interfaces.h"
-#include "metamod_oslink.h"
 #include "scripting/callback_manager.h"
 using json = nlohmann::json;
 

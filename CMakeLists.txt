@@ -21,8 +21,6 @@ set(SOURCE_FILES
     libraries/hl2sdk-cs2/public/tier0/memoverride.cpp
     libraries/hl2sdk-cs2/tier0_perproject/convar.cpp
     libraries/hl2sdk-cs2/tier0_perproject/keyvalues3.cpp
-    src/mm_plugin.cpp
-    src/mm_plugin.h
     src/core/core.cpp
     src/core/core.h
     src/core/host.cpp
@@ -148,39 +146,40 @@ set(SOURCE_FILES
     src/scripting/natives/natives_bindings.cpp
 )
 
-add_library(${PROJECT_NAME} SHARED ${SOURCE_FILES} ${NATIVES_SOURCES} ${CONVERSIONS_SOURCES} ${CONVERSIONS_HEADERS})
+# The core: everything but the Bootstrap, built without Metamod's headers.
+add_library(counterstrikesharp_core SHARED ${SOURCE_FILES} ${NATIVES_SOURCES} ${CONVERSIONS_SOURCES} ${CONVERSIONS_HEADERS})
 
 target_include_directories(
-    ${PROJECT_NAME}
+    counterstrikesharp_core
     PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/cs2_sdk
 )
 
+# The Bootstrap: the Metamod plugin the .vdf names (counterstrikesharp.so/.dll), which loads the core from its directory.
+add_library(${PROJECT_NAME} SHARED src/mm_plugin.cpp src/mm_plugin.h src/core/host.h)
+target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${METAMOD_DIR}/core)
+
 if(LINUX)
     include("makefiles/linux.base.cmake")
-    set_target_properties(${PROJECT_NAME} PROPERTIES
-                          PREFIX ""
-                          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/linuxsteamrt64"
-    )
+    set(CSSHARP_BIN_DIR "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/linuxsteamrt64")
 elseif(WIN32)
     include("makefiles/windows.base.cmake")
-    set_target_properties(${PROJECT_NAME} PROPERTIES
-                          PREFIX ""
-                          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/win64"
-    )
+    set(CSSHARP_BIN_DIR "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/win64")
 endif()
+set_target_properties(counterstrikesharp_core ${PROJECT_NAME} PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CSSHARP_BIN_DIR}")
 
 # Libraries
-target_link_libraries(${PROJECT_NAME} ${COUNTER_STRIKE_SHARP_LINK_LIBRARIES} Protobufs zydis monocypher)
+target_link_libraries(counterstrikesharp_core ${COUNTER_STRIKE_SHARP_LINK_LIBRARIES} Protobufs zydis monocypher)
+target_link_libraries(${PROJECT_NAME} ${COUNTER_STRIKE_SHARP_BOOTSTRAP_LINK_LIBRARIES})
 
 # The Gamedata Feed seq this release was built against (core/core_gamedata.cpp): boot rejects a lower seq even when the
 # Gamedata cache holds no accepted index. Release builds pass -DCSSHARP_GAMEDATA_SEQ_FLOOR=<seq>.
 set(CSSHARP_GAMEDATA_SEQ_FLOOR 0 CACHE STRING "Lowest Gamedata Feed seq this build accepts")
-target_compile_definitions(${PROJECT_NAME} PRIVATE CSSHARP_GAMEDATA_SEQ_FLOOR=${CSSHARP_GAMEDATA_SEQ_FLOOR}ULL)
+target_compile_definitions(counterstrikesharp_core PRIVATE CSSHARP_GAMEDATA_SEQ_FLOOR=${CSSHARP_GAMEDATA_SEQ_FLOOR}ULL)
 
 add_custom_command(
-    TARGET ${PROJECT_NAME} PRE_BUILD
+    TARGET counterstrikesharp_core PRE_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
     ${CMAKE_SOURCE_DIR}/configs ${CMAKE_BINARY_DIR}
 )

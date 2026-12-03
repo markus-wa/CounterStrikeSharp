@@ -41,14 +41,35 @@
 #include <cassert>
 #include <iostream>
 
+#include "core/globals.h"
 #include "core/log.h"
 #include "core/utils.h"
+#include "scripting/script_engine.h"
 
 #include "utils/string.h"
 
 std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> converter;
 
 namespace {
+// Every native the managed API calls (Helpers.InvokeNative), handed to it at startup.
+void InvokeNative(counterstrikesharp::fxNativeContext& context)
+{
+    if (context.nativeIdentifier == 0) return;
+
+    if (context.nativeIdentifier != counterstrikesharp::hash_string_const("QUEUE_TASK_FOR_FRAME") &&
+        context.nativeIdentifier != counterstrikesharp::hash_string_const("GET_SCHEMA_OFFSET") &&
+        counterstrikesharp::globals::gameThreadId != std::this_thread::get_id())
+    {
+        counterstrikesharp::ScriptContextRaw scriptContext(context);
+        scriptContext.ThrowNativeError("Invoked on a non-main thread");
+
+        CSSHARP_CORE_CRITICAL("Native {:x} was invoked on a non-main thread", context.nativeIdentifier);
+        return;
+    }
+
+    counterstrikesharp::ScriptEngine::InvokeNative(context);
+}
+
 hostfxr_initialize_for_runtime_config_fn init_fptr;
 hostfxr_get_runtime_delegate_fn get_delegate_fptr;
 hostfxr_close_fn close_fptr;
@@ -198,6 +219,20 @@ bool CDotNetManager::Initialize()
 #endif
     const auto dotnet_type = STR("CounterStrikeSharp.API.Bootstrap, CounterStrikeSharp.API");
     // Namespace, assembly name
+
+    // Natives by function pointer, not by a DllImport of this library's file name: the core is not the binary Metamod
+    // loads (the Bootstrap is), and the managed API must find it however the core was loaded.
+    typedef void(CORECLR_DELEGATE_CALLTYPE * set_invoke_native_fn)(void*);
+    set_invoke_native_fn set_invoke_native = nullptr;
+    load_assembly_and_get_function_pointer(dotnetlib_path.c_str(), STR("CounterStrikeSharp.API.Core.Helpers, CounterStrikeSharp.API"),
+                                           STR("SetInvokeNative"), UNMANAGEDCALLERSONLY_METHOD, nullptr,
+                                           reinterpret_cast<void**>(&set_invoke_native));
+    if (set_invoke_native == nullptr)
+    {
+        CSSHARP_CORE_ERROR("Trying to get entry point \"Helpers::SetInvokeNative\" but failed.");
+        return false;
+    }
+    set_invoke_native(reinterpret_cast<void*>(&InvokeNative));
 
     typedef int(CORECLR_DELEGATE_CALLTYPE * custom_entry_point_fn)();
     custom_entry_point_fn entry_point = nullptr;

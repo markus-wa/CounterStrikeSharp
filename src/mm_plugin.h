@@ -19,13 +19,12 @@
 
 #include <ISmmPlugin.h>
 
-#include "core/core.h"
 #include "core/host.h"
 
 namespace counterstrikesharp {
 
-// The Metamod host (Plugin Mode): Metamod loads this plugin, which runs the core on Metamod's API and KHook. The only
-// code that touches ISmmAPI.
+// The Bootstrap and the Metamod host (Plugin Mode): Metamod loads this plugin, which loads the core library from its own
+// directory and runs it on Metamod's API and KHook. The only code that includes Metamod headers.
 class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener, public IHost
 {
   public:
@@ -62,7 +61,7 @@ class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener, p
     const char* GetLogTag() override;
 
   private:
-    Core m_core;
+    ICore* m_core = nullptr;
 };
 
 extern CounterStrikeSharpMMPlugin gPlugin;

@@ -245,13 +245,16 @@ build_all() {
     local tests
     tests=$(build_managed_project "$REPO/managed/CounterStrikeSharp.Tests.Native/NativeTestsPlugin.csproj")
 
-    # Stage the package: configs, native binary, metamod vdf, API, native test plugin.
+    # Stage the package: configs, native binaries (Bootstrap and core), metamod vdf, API, native test plugin.
     log "staging package in $PKG"
     rm -rf "$PKG.new"
     mkdir -p "$PKG.new"
     cp -a "$MIRROR/configs/addons" "$PKG.new/"
-    install -D -m 755 "$NATIVE_BUILD/addons/counterstrikesharp/bin/linuxsteamrt64/counterstrikesharp.so" \
-        "$PKG.new/addons/counterstrikesharp/bin/linuxsteamrt64/counterstrikesharp.so"
+    local lib
+    for lib in counterstrikesharp.so counterstrikesharp_core.so; do
+        install -D -m 755 "$NATIVE_BUILD/addons/counterstrikesharp/bin/linuxsteamrt64/$lib" \
+            "$PKG.new/addons/counterstrikesharp/bin/linuxsteamrt64/$lib"
+    done
     mkdir -p "$PKG.new/addons/counterstrikesharp/api" "$PKG.new/addons/counterstrikesharp/plugins/NativeTestsPlugin"
     cp -a "$MANAGED_BUILD/publish/CounterStrikeSharp.API/release/." "$PKG.new/addons/counterstrikesharp/api/"
     cp -a "$tests/." "$PKG.new/addons/counterstrikesharp/plugins/NativeTestsPlugin/"

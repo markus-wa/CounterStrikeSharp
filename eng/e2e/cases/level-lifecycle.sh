@@ -31,10 +31,10 @@ for mode in plugin proxy proxy-metamod; do
     echo "== level-lifecycle: --gameinfo $mode"
     out=$(mktemp -d)
     "$run" "$@" "${build[@]}" --gameinfo "$mode" --out "$out" --no-smoke --plugin-project "$plugin" \
-        --exec 'changelevel de_inferno' --wait-log '\[LevelLifecycle\] OnMapStart de_inferno' \
+        --exec 'changelevel de_inferno' --wait-log 'Host activate: Changelevel \(de_inferno\)' \
         --exec 'sv_hibernate_when_empty 1' --wait-log '\[LevelLifecycle\] OnServerHibernationUpdate True' \
         --exec 'sv_hibernate_when_empty 0' --exec 'bot_add' --wait-log '\[LevelLifecycle\] OnServerHibernationUpdate False' \
-        --exec 'changelevel de_mirage' --wait-log '\[LevelLifecycle\] OnMapStart de_mirage' \
+        --exec 'changelevel de_mirage' --wait-log 'Host activate: Changelevel \(de_mirage\)' \
         --expect-log 'Finished loading plugin Level Lifecycle Test' ||
         status=1
     build=(--no-build)

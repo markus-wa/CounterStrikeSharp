@@ -101,6 +101,9 @@ set(SOURCE_FILES
     src/core/verified_cvar.cpp
     src/core/compiled_slots.h
     src/core/compiled_slots.cpp
+    src/core/sdk_static_libs.cpp
+    src/core/angle_math.h
+    src/core/angle_math.cpp
     src/core/cs2_sdk/interfaces/cgameresourceserviceserver.h
     src/core/cs2_sdk/interfaces/cs2_interfaces.h
     src/core/cs2_sdk/interfaces/cs2_interfaces.cpp

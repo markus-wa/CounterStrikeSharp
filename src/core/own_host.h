@@ -9,4 +9,9 @@ namespace counterstrikesharp {
 // (core/own_khook.h), no Metamod API. Created on the first call and never destroyed: the core keeps pointing at its host.
 IHost& OwnHost(const ProxyServices& services);
 
+// Drives core's level start/end on the own host from the "game" loop mode, as Metamod's provider does for the Metamod
+// host. Call once the core started (it hooks through the core's KHook instance and Slot Bindings) and before the
+// server's Init registers the loop mode. Its hooks go with the core's at Stop (HookSet::ClearAll).
+void HookOwnLevelEvents(ICore& core);
+
 } // namespace counterstrikesharp

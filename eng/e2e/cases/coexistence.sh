@@ -28,7 +28,8 @@
 #                 Metamod's KHook by the fixture, after the core started) the fixture's hooks are outer; on ClientCommand
 #                 (hooked by Metamod itself before the core starts) CounterStrikeSharp's still are, and a call it blocks
 #                 never reaches the fixture. Quit with both instances chained either way round.
-# Every row quits with exit code 0, or hangs in the engine's own teardown as runs in every mode sometimes do (a note).
+# Every row quits with exit code 0, or hangs after the engine's last teardown line as runs in every mode sometimes do (a
+# note, see quit_ok).
 # Third-party rows (CSS_E2E_MM_ADDONS lists extracted Metamod plugin releases, e.g. CS2Fixes and MultiAddonManager;
 # the fixture is loaded too, so its lines show the Metamod hook chain they share runs):
 # third-party plugin:  Plugin Mode with them, as today's reference: all load (`meta list`), their cvars exist.
@@ -96,19 +97,23 @@ row() {
     rows+=("$name|$out")
     if [ ${#failures[@]} = 0 ]; then results+=(PASS); else
         results+=(FAIL)
-        printf 'coexistence: %s: %s\n' "$name" "${failures[@]}" | tee -a "$base/failures.txt"
+        printf "coexistence: $name: %s\n" "${failures[@]}" | tee -a "$base/failures.txt"
     fi
 }
 
-# The server quits with exit code 0. shortcut: a hang late in the engine's own teardown (after CloseAllSockets, the last
-# line "Forgot to remove resource type manager for type vpost!"; run.sh kills it, 137) is seen in every mode, with and
-# without Metamod plugins, so it is a note, not a failure; make it one once the engine hang is understood.
+# The server quits with exit code 0. shortcut: a server that hangs after the engine's last teardown line ("Forgot to
+# remove resource type manager for type vpost!", printed on every clean quit too) and is killed by run.sh (137) is a note,
+# not a failure, when the row's own checks all passed. It happens in every mode with CounterStrikeSharp loaded, with and
+# without Metamod plugins (62 of ~870 harness runs; none of 43 runs without CounterStrikeSharp loaded), so this cannot
+# tell a hang in CounterStrikeSharp's own exit code (static destructors, the own KHook's worker threads, .NET) from the
+# engine's; fail on it once that hang is ticketed and understood.
 quit_ok() {
     local code
     code=$(sed -n 's/^server_exit_code: //p' "$1/summary.txt")
     [ "$code" = 0 ] && return
-    if [ "$code" = 137 ] && tail -n 3 "$1/server-console.log" | grep -q 'Forgot to remove resource type manager for type vpost!'; then
-        notes+=("$name: the engine hung in its teardown after CloseAllSockets (killed, 137), as in every mode")
+    if [ "$code" = 137 ] && [ ${#failures[@]} = 0 ] &&
+        [ "$(tr -d '\r' <"$1/server-console.log" | grep -v '^[[:space:]]*$' | tail -n 1)" = 'Forgot to remove resource type manager for type vpost!' ]; then
+        notes+=("$name: the server hung after the engine's last teardown line and was killed (137), as runs in every mode sometimes do")
         return
     fi
     fail "server exit code $code at quit"
@@ -228,6 +233,8 @@ check_third_proxy() {
     map_ok "$d" css css
     [[ " ${names[*]} " = *" MultiAddonManager "* ]] && { grep -q 'MetaFactoryTest (load): MultiAddonManager003 found' "$d/server-console.log" ||
         fail "MetaFactory did not find MultiAddonManager003 at plugin load"; }
+    [[ " ${names[*]} " = *" CS2Fixes "* ]] &&
+        in_order "$d" '\[Coexist\] probe map done' '^Plugin [0-9]+ unloaded\.' '\[Coexist\] probe cs2fixes-unloaded:'
     in_order "$d" '\[Coexist\] probe bootstrap-unloaded: .*IsMetamodLoaded False' '\[Coexist\] probe bootstrap-unloaded done'
     stopped "$d"
     quit_ok "$d"

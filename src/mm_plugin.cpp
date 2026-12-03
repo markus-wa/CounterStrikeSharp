@@ -160,6 +160,10 @@ const char* CounterStrikeSharpMMPlugin::GameDirectory() { return g_SMAPI->GetBas
 
 void* CounterStrikeSharpMMPlugin::MetaFactory(const char* name) { return g_SMAPI->MetaFactory(name, nullptr, nullptr); }
 
+HostMode CounterStrikeSharpMMPlugin::Mode() { return HostMode::Plugin; }
+
+bool CounterStrikeSharpMMPlugin::IsMetamodLoaded() { return true; }
+
 bool CounterStrikeSharpMMPlugin::Pause(char* error, size_t maxlen) { return true; }
 
 bool CounterStrikeSharpMMPlugin::Unpause(char* error, size_t maxlen) { return true; }

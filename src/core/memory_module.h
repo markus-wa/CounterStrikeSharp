@@ -20,8 +20,10 @@
 #pragma once
 #include <cstdio>
 #include <cstdint>
+#include <mutex>
 #include <unordered_map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,6 +34,7 @@
 
 #include "core/elf_relocations.h"
 #include "core/rtti_vtable.h"
+#include "core/vtable_fingerprint.h"
 #include "interface.h"
 #include "tier0/tier0_strtools.h"
 #undef snprintf
@@ -81,17 +84,19 @@ class SignatureIterator
     byte* m_pCurrent;
 };
 
-struct Segments
+// A read-only mapping of a whole file; empty if it cannot be mapped. Unmapped on destruction.
+class MappedFile
 {
-    Segments() = default;
+  public:
+    explicit MappedFile(const std::string& path);
+    ~MappedFile();
+    MappedFile(const MappedFile&) = delete;
+    MappedFile& operator=(const MappedFile&) = delete;
 
-    Segments(const Segments&) = default;
-    Segments(Segments&&) = default;
-    Segments& operator=(const Segments&) = default;
-    Segments& operator=(Segments&&) = default;
+    [[nodiscard]] std::span<const std::uint8_t> Bytes() const { return m_bytes; }
 
-    std::uintptr_t address{};
-    std::vector<std::uint8_t> bytes{};
+  private:
+    std::span<const std::uint8_t> m_bytes{};
 };
 
 class CModule
@@ -126,8 +131,10 @@ class CModule
 
     [[nodiscard]] bool IsInitialized() const { return m_bInitialized; }
 
-    // Executable segments as scanned for signatures (on-disk bytes for engine2 and server).
-    [[nodiscard]] const std::vector<Segments>& GetSegments() const { return m_vecSegments; }
+    // Executable segments as scanned for signatures, at their live addresses: the module file's own copy of each, so
+    // inline detours in memory never hide a signature, or the loaded bytes where the file has no matching copy (built on
+    // first use).
+    const std::vector<vtable::CodeSegment>& GetSegments();
 
     // Every word the dynamic loader relocated in this module, with the value it wrote: original vtable slots, even
     // where someone patched them since (Linux; built on first use; empty on Windows).
@@ -135,12 +142,13 @@ class CModule
 
     std::string m_pszModule{};
     std::string m_pszPath{};
-    void* m_base{};
-    size_t m_size{};
+    void* m_base{}; // Windows only
 
   private:
     bool m_bInitialized{};
-    std::vector<Segments> m_vecSegments{};
+    std::vector<vtable::CodeSegment> m_vecSegments{}; // loaded bytes until GetSegments points them at m_file
+    std::optional<MappedFile> m_file{};
+    std::once_flag m_fileMapped;
     std::vector<Section> m_sections{};
     std::uintptr_t m_baseAddress{};
     elf::DynamicTables m_dynamicTables{};
@@ -155,13 +163,6 @@ class CModule
 #else
     void DumpSymbols(ElfW(Dyn) * dyn);
 #endif
-
-    // rva: the section's RVA on Windows, the segment's file offset (p_offset) on Linux. nullopt if out of the file.
-    std::optional<std::vector<std::uint8_t>>
-    GetOriginalBytes(const std::vector<std::uint8_t>& disk_data, std::uintptr_t rva, std::size_t size);
-
-    void* FindSignature(const std::vector<int16_t>& sigBytes);
-    void* FindSignatureAlternative(const std::vector<int16_t>& sigBytes);
 };
 
 } // namespace counterstrikesharp::modules

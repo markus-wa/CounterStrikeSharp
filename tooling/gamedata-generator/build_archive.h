@@ -58,6 +58,9 @@ class LoadedModule
 
     [[nodiscard]] const std::vector<vtable::CodeSegment>& Code() const { return m_code; }
 
+    // Where virtual address 0 of the module is mapped: an address in the image minus Base() is its RVA.
+    [[nodiscard]] std::uintptr_t Base() const { return reinterpret_cast<std::uintptr_t>(m_memory.data()); }
+
   private:
     LoadedModule() = default;
 

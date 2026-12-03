@@ -52,11 +52,24 @@ class OwnHostImpl final : public IHost
     std::string m_gameDirectory;
 };
 
+// Hooks registered from the engine's calls into ours: a failure is logged, never thrown into the engine.
+template <class F> void HookLevelEvents(F hook)
+{
+    try
+    {
+        hook();
+    }
+    catch (const std::exception& exception)
+    {
+        CSSHARP_CORE_ERROR("Could not hook level start/end, OnMapEnd will not fire: {}", exception.what());
+    }
+}
+
 // Level start/end where Metamod's provider takes them (core/provider/source2/provider_source2.cpp, Hook_LoopInitPost and
-// Hook_LoopShutdownPost): after the "game" loop mode's LoopInit a level started, after its LoopShutdown it ended; each
-// only after the other, the first LoopInit included. Metamod hooks the loop mode and its factory per instance and drops
-// them on DestroyLoopMode/UnregisterLoopMode; this hooks their vtables once and filters on the instance, which needs no
-// teardown while the core runs.
+// Hook_LoopShutdownPost): after the "game" loop mode's LoopInit a level started, after its LoopShutdown it ended. Like
+// Metamod it passes on every one; the core fires OnMapEnd only after a level start. Metamod hooks the loop mode and its
+// factory per instance and drops them on DestroyLoopMode/UnregisterLoopMode; this hooks their vtables at the first
+// instance and filters on the current one, which needs no teardown while the core runs.
 class LevelEvents
 {
   public:
@@ -72,9 +85,9 @@ class LevelEvents
     }
 
   private:
-    // shortcut: ILoopModeFactory and ILoopMode are hooked at their compiled slots (like Metamod), not through Slot
-    // Bindings: these are the first slots of interfaces without a base class, which never moved; add Slot Bindings when
-    // one does.
+    // shortcut: ILoopModeFactory and ILoopMode are hooked at their compiled slots (like Metamod, and like the Proxy's
+    // IAppSystem slots), not through Slot Bindings: these are the first slots of interfaces without a base class, which
+    // never moved; add Slot Bindings when one does.
     static constexpr int kCreateLoopModeSlot = 2; // ILoopModeFactory::CreateLoopMode
     static constexpr int kLoopInitSlot = 0; // ILoopMode::LoopInit
     static constexpr int kLoopShutdownSlot = 1; // ILoopMode::LoopShutdown
@@ -82,13 +95,12 @@ class LevelEvents
     KHook::Return<void> RegisterLoopMode(IEngineServiceMgr*, const char* name, ILoopModeFactory* factory, void**)
     {
         if (strcmp(name, "game") != 0) return { KHook::Action::Ignore };
+        if (!m_factory)
+            HookLevelEvents([&] {
+                m_hooks.AddGlobalIndex<ILoopModeFactory, ILoopMode*>(kCreateLoopModeSlot, *reinterpret_cast<void***>(factory), this,
+                                                                     nullptr, &LevelEvents::CreateLoopModePost);
+            });
         m_factory = factory;
-        if (!m_factoryHooked)
-        {
-            m_hooks.AddGlobalIndex<ILoopModeFactory, ILoopMode*>(kCreateLoopModeSlot, *reinterpret_cast<void***>(factory), this, nullptr,
-                                                                 &LevelEvents::CreateLoopModePost);
-            m_factoryHooked = true;
-        }
         return { KHook::Action::Ignore };
     }
 
@@ -96,37 +108,28 @@ class LevelEvents
     {
         ILoopMode* loopMode = *static_cast<ILoopMode**>(KHook::GetOriginalValuePtr());
         if (factory != m_factory || !loopMode) return { KHook::Action::Ignore, nullptr };
+        if (!m_loopMode)
+            HookLevelEvents([&] {
+                void** vtable = *reinterpret_cast<void***>(loopMode);
+                m_hooks.AddGlobalIndex<ILoopMode, bool, KeyValues*, ILoopModePrerequisiteRegistry*>(kLoopInitSlot, vtable, this, nullptr,
+                                                                                                    &LevelEvents::LoopInitPost);
+                m_hooks.AddGlobalIndex<ILoopMode, void>(kLoopShutdownSlot, vtable, this, nullptr, &LevelEvents::LoopShutdownPost);
+            });
         m_loopMode = loopMode;
-        if (!m_loopModeHooked)
-        {
-            void** vtable = *reinterpret_cast<void***>(loopMode);
-            m_hooks.AddGlobalIndex<ILoopMode, bool, KeyValues*, ILoopModePrerequisiteRegistry*>(kLoopInitSlot, vtable, this, nullptr,
-                                                                                                &LevelEvents::LoopInitPost);
-            m_hooks.AddGlobalIndex<ILoopMode, void>(kLoopShutdownSlot, vtable, this, nullptr, &LevelEvents::LoopShutdownPost);
-            m_loopModeHooked = true;
-        }
         return { KHook::Action::Ignore, nullptr };
     }
 
     KHook::Return<bool> LoopInitPost(ILoopMode* loopMode, KeyValues*, ILoopModePrerequisiteRegistry*)
     {
-        if (loopMode == m_loopMode && m_betweenLevels)
-        {
-            m_betweenLevels = false;
-            // shortcut: no map name (the core only traces it); reading it from the KeyValues ("levelname") would add a
-            // tier0 import. Pass it when the core needs it.
-            m_core.OnLevelStart("");
-        }
+        // shortcut: no map name (the core only traces it; OnMapStart takes it from the global vars in both modes);
+        // reading it from the KeyValues ("levelname") would add a tier0 import. Pass it when the core needs it.
+        if (loopMode == m_loopMode) m_core.OnLevelStart("");
         return { KHook::Action::Ignore, false };
     }
 
     KHook::Return<void> LoopShutdownPost(ILoopMode* loopMode)
     {
-        if (loopMode == m_loopMode && !m_betweenLevels)
-        {
-            m_betweenLevels = true;
-            m_core.OnLevelEnd();
-        }
+        if (loopMode == m_loopMode) m_core.OnLevelEnd();
         return { KHook::Action::Ignore };
     }
 
@@ -134,9 +137,6 @@ class LevelEvents
     HookSet m_hooks;
     ILoopModeFactory* m_factory = nullptr;
     ILoopMode* m_loopMode = nullptr;
-    bool m_factoryHooked = false;
-    bool m_loopModeHooked = false;
-    bool m_betweenLevels = true; // Metamod's m_bInLevelInit
 };
 
 } // namespace
@@ -152,14 +152,9 @@ IHost& OwnHost(const ProxyServices& services)
 void HookOwnLevelEvents(ICore& core)
 {
     static auto* events = new LevelEvents(core); // leaked like the host: the core keeps no reference to it
-    try
-    {
+    HookLevelEvents([] {
         events->Hook();
-    }
-    catch (const std::exception& exception)
-    {
-        CSSHARP_CORE_ERROR("Could not hook level start/end, OnMapEnd will not fire: {}", exception.what());
-    }
+    });
 }
 
 } // namespace counterstrikesharp

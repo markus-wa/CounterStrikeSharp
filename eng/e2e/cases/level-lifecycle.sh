@@ -7,8 +7,8 @@
 #
 # Script: boot de_dust2, changelevel de_inferno, hibernate (sv_hibernate_when_empty 1 on the empty server), wake up
 # (sv_hibernate_when_empty 0 and a bot), changelevel de_mirage, quit. LevelLifecycleTestPlugin prints one
-# `[LevelLifecycle]` line per event; each mode's sequence must be the expected one below. The engine may report the same
-# hibernation state twice in a row (it did in both modes alike), so repeats of a hibernation event are dropped first.
+# `[LevelLifecycle]` line per event; each mode's sequence must be exactly the expected one below. Hibernating while the
+# map still loads makes the engine hibernate twice (in every mode alike), so the script waits for the map to be active.
 # Exits non-zero if any mode fails; each mode's output dir is printed by run.sh.
 set -uo pipefail
 
@@ -38,7 +38,7 @@ for mode in plugin proxy proxy-metamod; do
         --expect-log 'Finished loading plugin Level Lifecycle Test' ||
         status=1
     build=(--no-build)
-    actual=$(sed -n 's/^\[LevelLifecycle\] //p' "$out/server-console.log" | awk '!(/^OnServerHibernationUpdate/ && $0 == last) { print } { last = $0 }')
+    actual=$(sed -n 's/^\[LevelLifecycle\] //p' "$out/server-console.log")
     if [ "$actual" != "$expected" ]; then
         echo "level-lifecycle: --gameinfo $mode: unexpected level event sequence:"
         diff <(echo "$expected") <(echo "$actual")

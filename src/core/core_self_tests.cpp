@@ -221,9 +221,13 @@ void RunBootSelfTests(ICvar* cvar)
         ApplyCoreSelfTest(kConVarKeys, notRun.outcome);
     }
 
-    // Not link-time imports (eng/tier0/imports.txt): the engine's entry points, looked up when the self-test runs.
-    const auto save = reinterpret_cast<SaveKV3AsJSONFn>(dlsym(RTLD_DEFAULT, "_Z13SaveKV3AsJSONPK10KeyValues3P10CUtlStringS3_"));
-    const auto load = reinterpret_cast<LoadKV3FromJSONFn>(dlsym(RTLD_DEFAULT, "_Z15LoadKV3FromJSONP10KeyValues3P10CUtlStringPKcS4_j"));
+    // Not tier0 imports (eng/tier0/link-guard.sh): the engine's entry points, looked up in the loaded libtier0.so as the
+    // tier0 shim does (the core has no NEEDED entry on it, so RTLD_DEFAULT need not see it).
+    void* tier0 = dlopen("libtier0.so", RTLD_NOW | RTLD_NOLOAD);
+    const auto save = reinterpret_cast<SaveKV3AsJSONFn>(tier0 ? dlsym(tier0, "_Z13SaveKV3AsJSONPK10KeyValues3P10CUtlStringS3_") : nullptr);
+    const auto load =
+        reinterpret_cast<LoadKV3FromJSONFn>(tier0 ? dlsym(tier0, "_Z15LoadKV3FromJSONP10KeyValues3P10CUtlStringPKcS4_j") : nullptr);
+    if (tier0 != nullptr) dlclose(tier0); // drops our NOLOAD reference only; the engine keeps libtier0.so loaded
     RunLate(kKeyValuesKeys, [save, load] {
         return CheckEngineKeyValues3(save, load);
     });

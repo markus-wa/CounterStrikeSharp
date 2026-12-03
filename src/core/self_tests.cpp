@@ -12,6 +12,7 @@
 #include <vector>
 
 #ifndef _WIN32
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <sys/resource.h>
@@ -137,8 +138,9 @@ SelfTestResult RunIsolated(const std::function<SelfTestResult()>& check, std::ch
     (void)timeout;
     return NotRun("not checked on Windows");
 #else
+    // Close-on-exec: a process another thread forks and execs meanwhile must not hold the write end, or EOF never comes.
     int pipeFds[2];
-    if (pipe(pipeFds) != 0) return NotRun("no pipe for the isolated check");
+    if (pipe2(pipeFds, O_CLOEXEC) != 0) return NotRun("no pipe for the isolated check");
     const pid_t child = fork();
     if (child < 0)
     {
@@ -195,7 +197,11 @@ SelfTestResult RunIsolated(const std::function<SelfTestResult()>& check, std::ch
     close(pipeFds[0]);
     if (timedOut) kill(child, SIGKILL);
     int status = 0;
-    const bool reaped = waitpid(child, &status, 0) == child;
+    pid_t waited = 0;
+    do
+        waited = waitpid(child, &status, 0);
+    while (waited < 0 && errno == EINTR);
+    const bool reaped = waited == child;
 
     if (timedOut) return NotRun("timed out after " + std::to_string(timeout.count()) + " ms");
     if (reaped && WIFSIGNALED(status)) return Failed("crashed with signal " + std::to_string(WTERMSIG(status)));

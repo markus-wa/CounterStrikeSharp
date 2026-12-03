@@ -54,10 +54,10 @@ Line refs come from research agents; re-verify them before planning.
 
 ## Expected payoff (model, 39 incidents Nov 2023–Nov 2026; numbers are in the report)
 - Releases −62%, fix commits −73%, follow-ups −84%.
-- Hard outage 606 h → 329 h.
+- Hard outage 606 h → 364 h (AG2's link item added to the G1 model on 2026-12-03 from E01; was 329 h).
 - Effective outage (crash or core feature down) −27%; the ideal stack reaches −35%.
 - 1.42.0.1 becomes a non-event under T1.
-- T1 delivers about 77–91% of the ideal stack's release reduction and about 46% of its outage reduction.
+- T1 delivers about 77–91% of the ideal stack's release reduction and about 40% of its outage reduction (was 46% before AG2's link item added to the G1 model on 2026-12-03 from E01).
 - Biggest remaining lever: most degraded hours come from slow human gamedata fixes (7 incidents over 100 h each = 60%). Pair T1 with auto-regeneration (T2) or out-of-timezone maintainers.
 - T2 evidence (n=16, Sep–Nov 2026): a two-anchor rule auto-healed 6/10 broken sigs and 6/6 moved offsets with 0 wrong. A single anchor was 20% silently wrong.
 

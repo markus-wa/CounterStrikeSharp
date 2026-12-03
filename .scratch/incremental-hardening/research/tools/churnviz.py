@@ -6,7 +6,7 @@ table=s[start:end]
 rows=[("Releases needed","incidents needing a code change",39,15,8,"","/yr: 13 → 5 → 2.7"),
       ("Fix commits","needing code or a release",66,18,10,"",""),
       ("Follow-up corrections","needing code",25,4,2,"",""),
-      ("Outage hours","crashed or not loading",606,329,0," h","ideal: all become degraded time")]
+      ("Outage hours","crashed or not loading",606,364,0," h","ideal: all become degraded time")]  # 364 (was 329): AG2's link item added to the G1 model on 2026-12-03 from E01
 def bar(cls,label,v,today,unit):
     pct=0 if today==0 else v/today*100
     red=round((1-v/today)*100)

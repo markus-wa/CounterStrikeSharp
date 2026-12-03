@@ -12,13 +12,13 @@ Type: research
 
 ## Why
 
-After A–C, 329 outage hours remain over 7 incidents. All of them come from tier0 link breaks (`link`, 4 incidents) and hard-coded struct layouts (`struct`, 6 incidents). Hand estimate from `G1/model.py` + `own-loader/findings.md`:
+After A–C, 364 outage hours remain over 8 incidents (329 h over 7 before AG2's link item was added to the G1 model on 2026-12-03 from this ticket). All of them come from tier0 link breaks (`link`, 4 incidents) and hard-coded struct layouts (`struct`, 6 incidents). Hand estimate from `G1/model.py` + `own-loader/findings.md`:
 
 | On top of A–C | Outage left |
 |---|---|
-| tier0 at runtime only | ~288 h |
-| struct checks only | ~265 h |
-| both | ~147 h (Metamod's own outage is the floor while loaded through Metamod) |
+| tier0 at runtime only | ~288 h (measured, corrected: 298.3 h) |
+| struct checks only | ~265 h (measured, corrected: 300.2 h) |
+| both | ~147 h (measured, corrected: 156.7 h; Metamod's own outage is the floor while loaded through Metamod) |
 | both + D (Proxy Mode) | near 0 |
 
 This is the biggest lever left, and the only thing that makes D move hours. It is unmodelled and unsized.
@@ -139,13 +139,13 @@ Tally: about 4 layouts can be read from the schema, 5 can be self-tested at boot
 
 | On top of A–C | Outage | With D |
 |---|---|---|
-| none | 329.0 h | 329.0 h |
-| tier0 at runtime | 288.3 h | 255.3 h |
-| struct checks | 265.2 h | 219.7 h |
-| both | **146.7 h** | **0 h** |
+| none | 364.0 h | 364.0 h |
+| tier0 at runtime | 298.3 h | 255.3 h |
+| struct checks | 300.2 h | 254.7 h |
+| both | **156.7 h** | **0 h** |
 
-- **Model correction:** G1 has no link item on AG2 (#32), but v1.0.365 fails to link (`ThreadAtomicNotifyOne`). With it: A–C 364.0, tier0 298.3, structs 300.2, both 156.7, both+D 0 h.
-- **Pessimistic case** (the NetworkStateChanged and schema-system checks miss in Jul 2025 and Jan 2026): both ≈ 251 h, both+D ≈ 181 h.
+- **Model correction (applied):** G1 had no link item on AG2 (#32), but v1.0.365 fails to link (`ThreadAtomicNotifyOne`). AG2's link item was added to the G1 model on 2026-12-03 from E01; the table above is the corrected run. Before it: A–C 329.0, tier0 288.3 (255.3 with D), structs 265.2 (219.7), both 146.7 (0) h.
+- **Pessimistic case** (the NetworkStateChanged and schema-system checks miss in Jul 2025 and Jan 2026), on the corrected model: both ≈ 251 h, both+D ≈ 181 h.
 - Degraded hours are not modelled.
 
 **6. Windows.**
@@ -168,7 +168,7 @@ Tally: about 4 layouts can be read from the schema, 5 can be self-tested at boot
 | 8 | Displacement taken from code, or fingerprints, for CheckTransmit info, hit group, EmitSound_t, NetworkStateChanged, EntityIO | L | high: heuristic; no archived build pair contains these changes |
 | 9 | Windows tier0.dll via delay-load plus failure hook | M | high: untested, nothing archived |
 
-**Upstream note, E card** (replaces "estimated, not modelled"): Modelled (E/01): tier0 at runtime plus struct checks cut the outage left after A–C from 329 h to 147 h (0 h with Proxy Mode). All 65 tier0 imports can be resolved at runtime; only `g_pMemAlloc` has no fallback.
+**Upstream note, E card** (replaces "estimated, not modelled"): Modelled (E/01): tier0 at runtime plus struct checks cut the outage left after A–C from 364 h to 157 h (0 h with Proxy Mode). All 65 tier0 imports can be resolved at runtime; only `g_pMemAlloc` has no fallback.
 
 ## Comments
 
@@ -177,3 +177,4 @@ Tally: about 4 layouts can be read from the schema, 5 can be self-tested at boot
 - Release binaries came from GitHub releases (read only).
 - Scripts: `replay2.py`, `attrib.py`, `soattrib.py`, `e_split.py`; copy `e_split.py` into `research/specsplit/`.
 - The backtest reproduces the hand estimate exactly. The new information is measured: which symbols broke, where they came from, how each can be avoided, and the AG2 link item missing from G1.
+- 2026-12-03: AG2's link item added to `G1/model.py` (T1/T2 S→U); `split.py` and `e_split.py` rerun (no `--fix32` flag any more). Answer numbers updated to the corrected run.

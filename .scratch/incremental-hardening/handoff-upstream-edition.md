@@ -64,9 +64,11 @@ Leave out of the page entirely: the progress panel, activity log, census of ever
 | Releases needed | 39 | 39 | 33 | 15 | 15 | 8 |
 | Fix commits | 66 | 66 | 57 | 18 | 18 | 10 |
 | Follow-up corrections | 25 | 25 | 20 | 4 | 4 | 2 |
-| Outage hours (crash / not loading) | 606 | 522 | 471 | 329 | 329 | 0 |
+| Outage hours (crash / not loading) | 606 | 522 | 471 | 364 | 364 | 0 |
 | Effective outage (crash or core feature down) | 635 | 583 | 532 | 460 | 460 | 415 |
 | Broken or degraded hours | 1,871 | 1,871 | 1,712 | 1,712 | 1,712 | 1,689 |
+
+A–C/A–D outage was 329 h (−46%) before AG2's link item added to the G1 model on 2026-12-03 from E01; the other rows did not change.
 
 Other figures you may need:
 - ~11% of CS2 builds needed a CounterStrikeSharp fix.
@@ -80,7 +82,7 @@ Figures that need care (reconciled in the internal report; if you use them, keep
 - gamedata offsets: 17 entries = 14 vtable indices + 3 struct offsets; 11 of the 14 were checkable in libserver;
 - signature churn: 154 entry changes in update clusters vs 230 per-OS value changes; say which one you mean;
 - the old "82% auto-heal" was refuted; don't use it;
-- "−46% / −62%": always say these are A–C.
+- "−40% / −62%" (outage was −46% before the AG2 correction above): always say these are A–C.
 
 ## Tone rules (from the review of v1)
 

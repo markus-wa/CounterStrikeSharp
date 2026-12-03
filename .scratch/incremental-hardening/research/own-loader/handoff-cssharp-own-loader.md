@@ -44,9 +44,10 @@ Additional benefits not in the hours above:
 | Scenario | Crashed | Effective outage | Broken or degraded |
 |---|---|---|---|
 | CSSharp today | 606 h | 635 h | 1,871 h |
-| Incremental + auto-publish | 329 h | ~426 h | ~1,396 h |
+| Incremental + auto-publish | 364 h | ~426 h | ~1,396 h |
 | Ideal + auto-publish | 0 h | ~317 h | ~1,323 h |
 
+- Crashed for incremental was 329 h before AG2's link item added to the G1 model on 2026-12-03 from E01; the ~figures come from the earlier run of `idealpub.py` and were not recomputed (the script is not in this directory).
 - **The plain "Ideal" bar (1,689 h / 415 h) is not the baseline to use.** It assumed no signature heals itself, which made the ideal stack look worse than "incremental + auto-publish". Use the auto-publish rows: they assume the measured ~60% signature heal rate.
 - **Script:** `idealpub.py` in this directory.
 

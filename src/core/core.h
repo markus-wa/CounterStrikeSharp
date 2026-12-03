@@ -20,6 +20,7 @@ class Core final : public ICore
     bool Start(IHost& host, char* error, size_t maxlen) override;
     bool StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen) override;
     void Stop() override;
+    void AttachMetamod(IHost* metamodHost) override;
 
     void OnLevelStart(const char* mapName) override;
     void OnLevelEnd() override;
@@ -41,6 +42,7 @@ class Core final : public ICore
     // Between a successful Start and Stop. A second Start meanwhile (Plugin Mode's Bootstrap next to a core the Proxy
     // runs) is refused: it would switch the KHook instance under live hooks.
     bool m_running = false;
+    AllPluginsLoadedGate m_allPluginsLoaded;
 };
 
 } // namespace counterstrikesharp

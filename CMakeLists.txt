@@ -177,7 +177,7 @@ if(LINUX)
 
     # The Proxy (Proxy Mode): CounterStrikeSharp's libserver.so, loaded by the engine in place of the game DLL. Linked by
     # the C driver without the C++ runtime, so it imports only libc and libdl; --no-undefined fails the link otherwise.
-    add_library(counterstrikesharp_proxy SHARED src/proxy/proxy.cpp src/proxy/slot_patch.h src/core/host.h)
+    add_library(counterstrikesharp_proxy SHARED src/proxy/proxy.cpp src/proxy/slot_patch.h src/proxy/strip_components.h src/core/host.h)
     target_include_directories(counterstrikesharp_proxy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_options(counterstrikesharp_proxy PRIVATE -fno-exceptions -fno-rtti -fno-threadsafe-statics)
     target_link_options(counterstrikesharp_proxy PRIVATE -Wl,--no-undefined -Wl,--as-needed)

@@ -24,8 +24,11 @@
 
 #include "core/host.h"
 #include "proxy/slot_patch.h"
+#include "proxy/strip_components.h"
 
 #define PROXY_EXPORT extern "C" __attribute__((visibility("default")))
+
+PROXY_EXPORT void* CreateInterface(const char* name, int* returnCode);
 
 using namespace counterstrikesharp;
 
@@ -61,20 +64,10 @@ void Log(const char* format, ...)
     if (msg) msg("%s\n", line);
 }
 
-// Cuts the last `count` path components off path, in place. False when it has fewer.
-bool StripComponents(char* path, int count)
-{
-    for (int i = 0; i < count; i++)
-    {
-        char* slash = strrchr(path, '/');
-        if (!slash || slash == path) return false;
-        *slash = '\0';
-    }
-    return true;
-}
-
 // Loads the real server once: csgo/bin/linuxsteamrt64/libserver.so, by absolute path derived from the Proxy's own
-// location (never the working directory), and pins the Proxy, whose thunks may stay in the server's vtables.
+// location (never the working directory). Then pins the Proxy, whose thunks may stay in the server's vtables, and only
+// then: Metamod's loader unloads a game DLL candidate that serves no interface (it falls back to the next `Game` path,
+// Plugin Mode), and a Bootstrap takes a loaded Proxy for Proxy Mode.
 bool LoadServer()
 {
     if (g_serverFactory) return true;
@@ -94,7 +87,6 @@ bool LoadServer()
         Log("Proxy Mode: the Proxy's path is too long: %s", self.dli_fname);
         return false;
     }
-    void* proxy = dlopen(path, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
 
     // <csgo>/addons/counterstrikesharp/bin/linuxsteamrt64/libserver.so
     snprintf(g_proxyDirectory, sizeof(g_proxyDirectory), "%s", path);
@@ -109,14 +101,19 @@ bool LoadServer()
     if (snprintf(server, sizeof(server), "%s/bin/linuxsteamrt64/libserver.so", g_gameDirectory) >= static_cast<int>(sizeof(server)))
         return false;
     void* lib = dlopen(server, RTLD_NOW);
-    if (!lib || lib == proxy)
+    const auto factory = lib ? reinterpret_cast<CreateInterfaceFn>(dlsym(lib, "CreateInterface")) : nullptr;
+    if (!factory || factory == &CreateInterface)
     {
-        Log("Proxy Mode: could not load the game server %s: %s", server, lib ? "it is the Proxy itself" : dlerror());
+        Log("Proxy Mode: could not load the game server %s: %s", server,
+            !lib      ? dlerror()
+            : factory ? "it is the Proxy itself"
+                      : "it has no CreateInterface");
+        if (factory) dlclose(lib); // the reference this dlopen added to the Proxy
         return false;
     }
-    g_serverFactory = reinterpret_cast<CreateInterfaceFn>(dlsym(lib, "CreateInterface"));
-    if (!g_serverFactory) Log("Proxy Mode: the game server %s has no CreateInterface", server);
-    return g_serverFactory != nullptr;
+    dlopen(path, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
+    g_serverFactory = factory;
+    return true;
 }
 
 bool MakeWritable(void** slot)
@@ -197,8 +194,8 @@ int Init(void* self)
         StartCore();
     }
     const int result = original(self);
-    // As Metamod notifies its plugins: after the server's Init succeeded, once.
-    // shortcut: all-plugins-loaded fires here without Metamod; ticket 07 orders it against the Bootstrap's.
+    // As Metamod notifies its plugins: after the server's Init succeeded, once. Under Metamod the core waits for the
+    // Bootstrap's call too (AllPluginsLoadedGate), which comes after this one.
     if (first && g_core && result == kInitOk) g_core->OnAllPluginsLoaded();
     return result;
 }
@@ -240,7 +237,9 @@ PROXY_EXPORT void* CreateInterface(const char* name, int* returnCode)
     return iface;
 }
 
-// The double-load guard's marker: its presence on a loaded Proxy (dlopen RTLD_NOLOAD + dlsym) means Proxy Mode. Its value
-// is the core the Proxy runs, or null while it runs none: also while Metamod loads its plugins, since Metamod's loader
-// thunk is outer and runs them before this Init thunk, so a Bootstrap must test presence, not the value (ticket 06).
+// The double-load guard's marker: its presence on a loaded Proxy (dlopen RTLD_NOLOAD + dlsym) means Proxy Mode, since a
+// Proxy stays loaded only once it serves the real server (LoadServer), and the Bootstrap (mm_plugin.cpp) then hands the
+// core Metamod's API instead of starting it. Its value is the core the Proxy
+// runs, or null while it runs none: also while Metamod loads its plugins, since Metamod's loader thunk is outer and runs
+// them before this Init thunk, so a Bootstrap tests presence, not the value.
 PROXY_EXPORT ICore* CounterStrikeSharpProxyCore() { return g_core; }

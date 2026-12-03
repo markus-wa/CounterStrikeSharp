@@ -67,5 +67,5 @@ CounterStrikeSharp's `libserver.so`/`server.dll` that sits where the engine (or 
 _Avoid_: loader (Metamod's loader is also a loader), shim
 
 **Bootstrap**:
-The thin Metamod plugin shipped with CounterStrikeSharp. In Plugin Mode it loads the core; in Proxy Mode it only hands Metamod's API to the already-running core so `MetaFactory` works. The only code that includes Metamod headers.
+The thin Metamod plugin shipped with CounterStrikeSharp. In Plugin Mode it loads the core; in Proxy Mode it only hands Metamod's API (and all-plugins-loaded) to the core the Proxy runs, so `MetaFactory` works. The only code that includes Metamod headers.
 _Avoid_: shim, stub

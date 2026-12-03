@@ -74,6 +74,7 @@ struct FakeCore final : ICore
     bool Start(counterstrikesharp::IHost&, char*, size_t) override { return true; }
     bool StartOnOwnHost(const counterstrikesharp::ProxyServices&, char*, size_t) override { return true; }
     void Stop() override {}
+    void AttachMetamod(counterstrikesharp::IHost*) override {}
     void OnLevelStart(const char*) override {}
     void OnLevelEnd() override {}
     void OnAllPluginsLoaded() override {}
@@ -127,4 +128,44 @@ TEST_CASE("GetCore refuses a core that reports no ABI version")
     char error[256] = "";
     CHECK(counterstrikesharp::GetCore(UncheckedEntry, error, sizeof(error)) == nullptr);
     CHECK(std::string(error).find("ABI version 0") != std::string::npos);
+}
+
+using counterstrikesharp::AllPluginsLoadedGate;
+
+TEST_CASE("All-plugins-loaded fires at the host's call without Metamod's API (Plugin Mode, Proxy Mode alone)")
+{
+    AllPluginsLoadedGate gate;
+    gate.Start();
+    CHECK(gate.Call());
+    CHECK_FALSE(gate.Call()); // once per start
+}
+
+TEST_CASE("All-plugins-loaded under Metamod in Proxy Mode fires at the later of the Proxy's and the Bootstrap's call")
+{
+    AllPluginsLoadedGate gate;
+    gate.SetMetamodAttached(true); // the Bootstrap's Load, before the Proxy starts the core
+    gate.Start();
+    CHECK_FALSE(gate.Call()); // the Proxy, after the server's Init
+    CHECK(gate.Call()); // the Bootstrap, from Metamod's DLLInit_Post
+    CHECK_FALSE(gate.Call());
+}
+
+TEST_CASE("All-plugins-loaded does not fire again when a Bootstrap attaches or detaches after it fired")
+{
+    AllPluginsLoadedGate gate;
+    gate.Start();
+    CHECK(gate.Call()); // Metamod core missing: no Bootstrap, the Proxy's call fires
+    gate.SetMetamodAttached(true); // `meta load` of the Bootstrap later
+    CHECK_FALSE(gate.Call());
+    gate.SetMetamodAttached(false); // `meta unload`
+    CHECK_FALSE(gate.Call());
+}
+
+TEST_CASE("All-plugins-loaded fires again after a new start (Plugin Mode reload)")
+{
+    AllPluginsLoadedGate gate;
+    gate.Start();
+    CHECK(gate.Call());
+    gate.Start();
+    CHECK(gate.Call());
 }

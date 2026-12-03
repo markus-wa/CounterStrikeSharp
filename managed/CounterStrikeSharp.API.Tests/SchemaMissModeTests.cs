@@ -10,8 +10,9 @@ namespace CounterStrikeSharp.API.Tests;
 
 // Schema accessors on a field the running build does not have, against a faked native lookup and a managed buffer
 // standing in for an entity. In SchemaMissMode.Warn: one warning per field, reads return the default value, writes are
-// dropped, offset 0 is never touched. In Throw: the typed exception on every access. Uses static state.
-[Collection(nameof(SchemaMissModeTests))]
+// dropped, offset 0 is never touched. In Throw: the typed exception on every access. Uses static state, including
+// CoreConfig's modes, which FailModeTests sets too, so it shares that collection and never runs in parallel with it.
+[Collection(nameof(EngineFeaturesApiTests))]
 public sealed class SchemaMissModeTests : IDisposable
 {
     private const int FieldMissing = -2;

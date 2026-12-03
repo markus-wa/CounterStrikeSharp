@@ -59,6 +59,8 @@
 #   --server-arg ARG        Extra server command line argument, before +map. Repeatable.
 #   --exec CMD              Server console command to issue after load, before the
 #                           smoke test. Repeatable.
+#   --wait-log REGEX        Between --exec commands (in command-line order): wait up to --boot-timeout
+#                           for a console line matching REGEX. Repeatable.
 #   --ready-regex REGEX     Also wait for a console line matching REGEX before the smoke test.
 #                           Repeatable. Built in: Native Tests plugin loaded, map activated.
 #   --no-css-ready          Do not wait for the Native Tests plugin (for runs where CounterStrikeSharp
@@ -156,7 +158,8 @@ while [ $# -gt 0 ]; do
         --no-css-ready) ready=("${ready[@]:1}"); do_smoke=0 ;;
         --map) map=$2; shift ;;
         --server-arg) server_args+=("$2"); shift ;;
-        --exec) execs+=("$2"); shift ;;
+        --exec) execs+=("exec:$2"); shift ;;
+        --wait-log) execs+=("wait:$2"); shift ;;
         --ready-regex) ready+=("$2"); shift ;;
         --no-smoke) do_smoke=0 ;;
         --boot-timeout) boot_timeout=$2; shift ;;
@@ -577,7 +580,16 @@ else
     # The bot tests raise bot_quota on an empty server: bots must join without a human
     # and spawn alive (held warmup), or every test bot wait times out.
     send "bot_join_after_player 0; mp_warmup_pausetimer 1"
-    for c in "${execs[@]}"; do send "$c"; sleep 1; done
+    for c in "${execs[@]}"; do
+        case $c in
+            exec:*) send "${c#exec:}"; sleep 1 ;;
+            wait:*)
+                deadline=$(( $(date +%s) + boot_timeout ))
+                until grep -qE -- "${c#wait:}" "$console" || ! alive || [ "$(date +%s)" -ge "$deadline" ]; do sleep 1; done
+                grep -qE -- "${c#wait:}" "$console" && log "console matched /${c#wait:}/" || log "console did not match /${c#wait:}/"
+                ;;
+        esac
+    done
     if [ "$do_smoke" = 1 ]; then
         send "css_smoke_test $run_id"
         deadline=$(( $(date +%s) + smoke_timeout ))

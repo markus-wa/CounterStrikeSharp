@@ -110,6 +110,8 @@ set(SOURCE_FILES
     src/core/sdk_static_libs.cpp
     src/core/angle_math.h
     src/core/angle_math.cpp
+    src/core/tier0_shim.h
+    src/core/tier0_shim.cpp
     src/core/cs2_sdk/interfaces/cgameresourceserviceserver.h
     src/core/cs2_sdk/interfaces/cs2_interfaces.h
     src/core/cs2_sdk/interfaces/cs2_interfaces.cpp
@@ -164,6 +166,7 @@ target_include_directories(
 
 if(LINUX)
     include("makefiles/linux.base.cmake")
+    target_sources(${PROJECT_NAME} PRIVATE src/core/tier0_linux.cpp src/core/tier0_own.h src/core/tier0_own.cpp)
     set_target_properties(${PROJECT_NAME} PROPERTIES
                           PREFIX ""
                           LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/linuxsteamrt64"

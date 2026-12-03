@@ -143,6 +143,23 @@ public class EngineFeatureTests
     }
 
     [Fact]
+    public void TheStartupReportListsTheTier0SymbolsNotResolvedByTheirFirstName()
+    {
+        var report = ResolutionReport.FromJson("""
+            {"buildId":"1.42.0.1/2000950","bindings":[],"features":[],
+             "tier0":["tier0 Msg: not exported by libtier0.so (tried Msg), using own fallback"]}
+            """);
+
+        Assert.Equal(
+            """
+            Engine Features for build 1.42.0.1/2000950: all 0 available
+              tier0 Msg: not exported by libtier0.so (tried Msg), using own fallback
+            """.ReplaceLineEndings("\n").TrimEnd(),
+            new EngineFeatureSet(report, []).FormatStartupReport());
+        Assert.Empty(ResolutionReport.FromJson("""{"buildId":"b","bindings":[],"features":[]}""").Tier0);
+    }
+
+    [Fact]
     public void TheStartupReportListsEachDisabledEngineFeatureWithItsFailedBindingAndReason()
     {
         var features = Features(

@@ -102,6 +102,9 @@ internal sealed class ResolutionReport
     /// <summary>Where the Gamedata the Bindings were resolved against came from; null in reports built without it.</summary>
     public GamedataProvenance? Gamedata { get; init; }
 
+    /// <summary>The tier0 shim's rows resolved by an alternative name or carried by own code, one line each (native wording).</summary>
+    public IReadOnlyList<string> Tier0 { get; init; } = [];
+
     /// <summary>null when native did not resolve the key (it is not in core Gamedata and no native feature declares it).</summary>
     public BindingResult? Find(string key) => _bindings.GetValueOrDefault(key);
 
@@ -123,7 +126,7 @@ internal sealed class ResolutionReport
                 b.Status == "Pending")),
             dto.Features.Select(f => new EngineFeatureDeclaration(f.Name, f.Bindings.Select(BindingDeclaration.Any).ToList())),
             dto.HealEnabled ?? true,
-            dto.KillSwitches) { Gamedata = dto.Gamedata };
+            dto.KillSwitches) { Gamedata = dto.Gamedata, Tier0 = dto.Tier0 ?? [] };
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -133,7 +136,8 @@ internal sealed class ResolutionReport
     };
 
     private sealed record ReportDto(string BuildId, List<BindingDto> Bindings, List<FeatureDto> Features, bool? HealEnabled = null,
-        List<EngineFeatureKill>? KillSwitches = null, GamedataProvenance? Gamedata = null);
+        List<EngineFeatureKill>? KillSwitches = null, GamedataProvenance? Gamedata = null,
+        List<string>? Tier0 = null);
 
     private sealed record BindingDto(
         string Key,

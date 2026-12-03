@@ -16,6 +16,7 @@
 // and the server runs on without CounterStrikeSharp. With -css_fail_closed on the server's command line it stops the
 // server instead, before the real Init (Fail).
 #include <dlfcn.h>
+#include <errno.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -126,7 +127,11 @@ bool LoadServer()
 bool FailClosed()
 {
     FILE* file = fopen("/proc/self/cmdline", "re");
-    if (!file) return false;
+    if (!file)
+    {
+        Log("Proxy Mode: could not read /proc/self/cmdline (%s), -css_fail_closed is not checked", strerror(errno));
+        return false;
+    }
     ArgumentMatcher matcher("-css_fail_closed");
     for (int c; (c = getc(file)) != EOF;)
         matcher.Feed(static_cast<char>(c));

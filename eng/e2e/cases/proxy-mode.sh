@@ -7,8 +7,8 @@
 #
 # Without Metamod:
 # boot:            the server boots, the core starts on the own host, the native test plugin loads and its smoke test
-#                  command runs (timers need GameFrame ticks); at quit the Shutdown thunk stops the core. Launched with
-#                  -css_fail_closed, which changes nothing while the core starts.
+#                  command runs (timers need GameFrame ticks); at quit the Shutdown thunk stops the core. With
+#                  -css_fail_closed the same boot works: the parameter changes nothing while the core starts.
 # core missing:    fails open: one line says why, the server runs on without CounterStrikeSharp.
 # wrong ABI:       a core of another ABI version (a stub) fails open the same way.
 # fail closed:     with -css_fail_closed, a missing core or one of another ABI version stops the server instead, before
@@ -50,12 +50,18 @@ stops() {
     return 1
 }
 
-echo "== proxy-mode: boot without Metamod, -css_fail_closed"
-"$run" "$@" --gameinfo proxy --server-arg -css_fail_closed \
+echo "== proxy-mode: boot without Metamod"
+"$run" "$@" --gameinfo proxy \
     --expect-log '\[CounterStrikeSharp\] Proxy Mode: CounterStrikeSharp core started \(ABI version [0-9]+\)' \
     --expect-log '\[CounterStrikeSharp\] Proxy Mode: CounterStrikeSharp core stopped' \
-    --expect-no-log "$fail_open|$fail_closed|\[META\]" \
+    --expect-no-log "$fail_open|\[META\]" \
     --check 'jq -e ".total > 0" "$E2E_RESULTS" >/dev/null' ||
+    status=1
+
+echo "== proxy-mode: boot without Metamod, -css_fail_closed"
+"$run" "$@" --no-build --gameinfo proxy --server-arg -css_fail_closed --no-smoke \
+    --expect-log '\[CounterStrikeSharp\] Proxy Mode: CounterStrikeSharp core started \(ABI version [0-9]+\)' \
+    --expect-no-log "$fail_open|$fail_closed" ||
     status=1
 
 echo "== proxy-mode: core missing"

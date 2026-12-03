@@ -143,6 +143,7 @@ Rules:
 
 - Upstream-note alignment Q2. A–C leave 364 outage hours, all from tier0 link breaks and hard-coded struct layouts. Measured by E01 (`specsplit/e_split.py`): tier0 at runtime → 298.3 h, struct checks → 300.2 h, both → 156.7 h (Metamod floor); with D → 0 h. (AG2's link item added to the G1 model on 2026-12-03 from E01; before it: 329 → ~288 / ~265 / ~147 h.)
 - Investigation first: `.scratch/hardening-e-tier0-structs/issues/01-investigate-tier0-imports-and-struct-layouts.md` (research, must). It decides whether to spec E. Amends ADR-0001's "out of T1" only if E gets specced.
+- Specced 2026-12-03 after E01 (spec E: yes): `.scratch/hardening-e-tier0-structs/spec.md`, tickets 02–10 (must 02–08; 09 and 10 deferred, needs-triage). Base branch `hardening/spec-c`. Needs an ADR amending ADR-0001/0005.
 - The upstream note badges it "consider" (both parts "investigate"). Letters follow the registry above: tier0 + structs is E, the own loader is D (the note used to swap them).
 
 ## Backlog (not ticketed)

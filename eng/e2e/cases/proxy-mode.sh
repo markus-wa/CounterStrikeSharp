@@ -1,14 +1,25 @@
 #!/usr/bin/env bash
-# End-to-end cases for Proxy Mode without Metamod (spec D, ticket 05): gameinfo.gi lists only
-# `Game csgo/addons/counterstrikesharp` above `Game csgo`, no Metamod is installed, and CounterStrikeSharp's Proxy
-# (bin/linuxsteamrt64/libserver.so) is the game DLL.
+# End-to-end cases for Proxy Mode (spec D, tickets 05 and 06): gameinfo.gi lists
+# `Game csgo/addons/counterstrikesharp/proxy` above `Game csgo` (below `Game csgo/addons/metamod` under Metamod), and
+# CounterStrikeSharp's Proxy (proxy/bin/linuxsteamrt64/libserver.so) is the game DLL, or Metamod's.
 #
 #   eng/e2e/cases/proxy-mode.sh [run.sh options...]     e.g. --no-build
 #
-# boot:          the server boots, the core starts on the own host, the native test plugin loads and its smoke test
-#                command runs (timers need GameFrame ticks); at quit the Shutdown thunk stops the core.
-# core missing:  fails open: one line says why, the server runs on without CounterStrikeSharp.
-# wrong ABI:     a core of another ABI version (a stub) fails open the same way.
+# Without Metamod:
+# boot:            the server boots, the core starts on the own host, the native test plugin loads and its smoke test
+#                  command runs (timers need GameFrame ticks); at quit the Shutdown thunk stops the core.
+# core missing:    fails open: one line says why, the server runs on without CounterStrikeSharp.
+# wrong ABI:       a core of another ABI version (a stub) fails open the same way.
+# Under Metamod (also loads the Metamod plugin releases extracted in the dirs CSS_E2E_MM_ADDONS lists, space-separated,
+# e.g. CS2Fixes and MultiAddonManager; with MultiAddonManager its interface must be found too):
+# boot:            Metamod loads the Bootstrap before the Proxy starts the core (Metamod's Init thunk is outer); the
+#                  Bootstrap hands over Metamod's API, so MetaFactory finds Metamod's interfaces already at plugin load,
+#                  and all-plugins-loaded fires once. `meta unload` of the Bootstrap withdraws the API: MetaFactory
+#                  finds nothing, the core runs on; `meta load` hands it over again (no second all-plugins-loaded);
+#                  the core stops at quit.
+# Metamod broken:  without metamod.2.cs2.so the core runs, MetaFactory finds nothing, all-plugins-loaded fires once.
+# Proxy broken:    a Proxy that cannot load the real server serves nothing, so Metamod's loader unloads it and falls
+#                  back to `Game csgo`: the Bootstrap finds no Proxy and runs the core in Plugin Mode.
 # Exits non-zero if any case fails; each case's output dir is printed by run.sh.
 set -uo pipefail
 
@@ -44,6 +55,55 @@ echo "== proxy-mode: core of another ABI version"
     --install "$stub_dir/counterstrikesharp_core.so:bin/linuxsteamrt64/counterstrikesharp_core.so" \
     --expect-log "${fail_open}the CounterStrikeSharp core has ABI version 999, this binary needs [0-9]+" \
     --expect-no-log 'core started|Loading \.NET runtime' ||
+    status=1
+
+mm_addons=() mam_found=()
+for dir in ${CSS_E2E_MM_ADDONS:-}; do
+    mm_addons+=(--addons "$dir")
+    [ -d "$dir/addons/multiaddonmanager" ] && mam_found=(--expect-log 'MetaFactoryTest \(load\): MultiAddonManager003 found')
+done
+probe=(--plugin-project managed/CounterStrikeSharp.Tests.MetaFactory/MetaFactoryTestPlugin.csproj)
+handover='\[CounterStrikeSharp\] Proxy Mode: the Proxy runs the core, the Bootstrap only hands it Metamod'"'"'s API'
+started='\[CounterStrikeSharp\] Proxy Mode: CounterStrikeSharp core started'
+# Bash for --check: the first line matching $1 comes before the first matching $2 in the console log.
+before() {
+    printf 'a=$(grep -nE %q server-console.log | head -1 | cut -d: -f1); b=$(grep -nE %q server-console.log | head -1 | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]' "$1" "$2"
+}
+once='[ "$(grep -c "MetaFactoryTest: all plugins loaded" server-console.log)" = 1 ]'
+
+echo "== proxy-mode: boot under Metamod${CSS_E2E_MM_ADDONS:+ with $CSS_E2E_MM_ADDONS}"
+"$run" "$@" --no-build --gameinfo proxy-metamod "${mm_addons[@]}" "${probe[@]}" \
+    --exec 'meta list' --exec 'css_metafactory_probe' --exec 'meta unload counterstrikesharp' --exec 'css_metafactory_probe' \
+    --exec 'meta load addons/counterstrikesharp/bin/linuxsteamrt64/counterstrikesharp' --exec 'css_metafactory_probe' \
+    --expect-log "$handover" \
+    --expect-log '\] CounterStrikeSharp \(' \
+    --expect-log 'MetaFactoryTest \(load\): IPluginManager found' \
+    --expect-log 'MetaFactoryTest \(command\): IPluginManager found' \
+    --expect-log 'MetaFactoryTest \(command\): IPluginManager null' \
+    --expect-log '\[CounterStrikeSharp\] Proxy Mode: CounterStrikeSharp core stopped' \
+    "${mam_found[@]}" \
+    --expect-no-log "$fail_open" \
+    --check "$(before "$handover" "$started")" \
+    --check "$(before 'MetaFactoryTest \(command\): IPluginManager found' 'MetaFactoryTest \(command\): IPluginManager null')" \
+    --check "$once" \
+    --check "[ \"\$(grep -E 'MetaFactoryTest \(command\): IPluginManager' server-console.log | tail -1 | grep -c found)\" = 1 ]" \
+    --check 'jq -e ".total > 0" "$E2E_RESULTS" >/dev/null' ||
+    status=1
+
+echo "== proxy-mode: under Metamod, Metamod core missing"
+"$run" "$@" --no-build --gameinfo proxy-metamod "${mm_addons[@]}" "${probe[@]}" --no-smoke \
+    --remove-addon metamod/bin/linuxsteamrt64/metamod.2.cs2.so \
+    --expect-log "$started" \
+    --expect-log 'MetaFactoryTest \(load\): IPluginManager null' \
+    --expect-no-log "$handover|$fail_open" \
+    --check "$once" ||
+    status=1
+
+echo "== proxy-mode: under Metamod, the Proxy cannot load the real server: Plugin Mode"
+"$run" "$@" --no-build --gameinfo proxy-unreachable \
+    --expect-log '\[CounterStrikeSharp\] Proxy Mode: could not load the game server .*/csgo/addons/bin/linuxsteamrt64/libserver\.so' \
+    --expect-no-log "$handover|$started" \
+    --check 'jq -e ".total > 0" "$E2E_RESULTS" >/dev/null' ||
     status=1
 
 exit $status

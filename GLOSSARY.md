@@ -59,13 +59,13 @@ CounterStrikeSharp loaded by Metamod as a Metamod plugin, using Metamod's KHook.
 _Avoid_: Metamod mode, legacy mode
 
 **Proxy Mode**:
-CounterStrikeSharp loaded through its own Proxy as the game DLL, using its own KHook. Opted into with one `gameinfo.gi` line; works with or without Metamod installed.
+CounterStrikeSharp loaded through its own Proxy as the game DLL, using its own KHook. Opted into with one `gameinfo.gi` line (`Game csgo/addons/counterstrikesharp/proxy`); works with or without Metamod installed.
 _Avoid_: standalone (ambiguous: Proxy Mode may run alongside Metamod), own-loader mode
 
 **Proxy**:
-CounterStrikeSharp's `libserver.so`/`server.dll` that sits where the engine (or Metamod's loader) expects the game DLL, loads the real server and the core, and passes every interface through unchanged.
+CounterStrikeSharp's `libserver.so`/`server.dll` that sits where the engine (or Metamod's loader) expects the game DLL, loads the real server and the core, and passes every interface through unchanged. Lives in its own folder, `addons/counterstrikesharp/proxy/bin/<platform>/`, so the `Game` line's search path holds no other CounterStrikeSharp binary.
 _Avoid_: loader (Metamod's loader is also a loader), shim
 
 **Bootstrap**:
-The thin Metamod plugin shipped with CounterStrikeSharp. In Plugin Mode it loads the core; in Proxy Mode it only hands Metamod's API to the already-running core so `MetaFactory` works. The only code that includes Metamod headers.
+The thin Metamod plugin shipped with CounterStrikeSharp. In Plugin Mode it loads the core; in Proxy Mode it only hands Metamod's API (and all-plugins-loaded) to the core the Proxy runs, so `MetaFactory` works. The only code that includes Metamod headers.
 _Avoid_: shim, stub

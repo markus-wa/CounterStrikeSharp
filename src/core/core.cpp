@@ -86,6 +86,14 @@ bool Core::StartOnOwnHost(const ProxyServices& services, char* error, size_t max
 #endif
 }
 
+void Core::AttachMetamod(IHost* metamodHost)
+{
+    m_allPluginsLoaded.SetMetamodAttached(metamodHost != nullptr);
+#ifndef _WIN32 // the own host is Linux only, and so is the Proxy that makes the Bootstrap call this
+    SetOwnHostMetamod(metamodHost);
+#endif
+}
+
 bool Core::Start(IHost& host, char* error, size_t maxlen)
 {
     if (m_running)
@@ -235,6 +243,7 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
 
         guard.succeeded = true;
         m_running = true;
+        m_allPluginsLoaded.Start();
         return true;
     }
     catch (const std::exception& exception)
@@ -277,6 +286,8 @@ void Core::Stop()
 
 void Core::OnAllPluginsLoaded()
 {
+    // Not running: the Bootstrap forwards Metamod's call also when the Proxy failed open.
+    if (!m_running || !m_allPluginsLoaded.Call()) return;
     /* This is where we'd do stuff that relies on the mod or other plugins
      * being initialized (for example, cvars added and events registered).
      */

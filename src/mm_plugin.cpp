@@ -83,9 +83,41 @@ static ICore* LoadCore(char* error, size_t maxlen)
     return GetCore(entry, error, maxlen);
 }
 
+// Proxy Mode: CounterStrikeSharp's Proxy (proxy/bin/<platform>/libserver.so in this install) is loaded as Metamod's game
+// DLL, so it runs the core on its own host. Found by file, not by name: Metamod's loader names it by its `Game` path.
+// Tested by the presence of its marker export, not its value: Metamod's loader calls the Proxy's Init (which starts the
+// core) only after loading its plugins, so the Proxy runs no core yet during this Load.
+static bool ProxyLoaded()
+{
+#ifdef _WIN32
+    return false; // shortcut: no Windows Proxy (proxy/bin/win64/server.dll) yet, until ticket 13
+#else
+    Dl_info self{};
+    if (!dladdr(reinterpret_cast<void*>(&ProxyLoaded), &self) || !self.dli_fname) return false;
+    std::string path(self.dli_fname);
+    path.erase(path.find_last_of('/') + 1).append("../../proxy/bin/linuxsteamrt64/libserver.so");
+    void* proxy = dlopen(path.c_str(), RTLD_NOW | RTLD_NOLOAD);
+    if (!proxy) return false;
+    const bool marked = dlsym(proxy, "CounterStrikeSharpProxyCore") != nullptr;
+    dlclose(proxy);
+    return marked;
+#endif
+}
+
 bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, size_t maxlen, bool late)
 {
     PLUGIN_SAVEVARS();
+    m_proxyMode = ProxyLoaded();
+    if (m_proxyMode)
+    {
+        // The same core library the Proxy runs or is about to start (one per process): only Metamod's API and its
+        // all-plugins-loaded go to it. Level events are the own host's, so no Metamod listener.
+        m_core = LoadCore(error, maxlen);
+        if (!m_core) return false;
+        m_core->AttachMetamod(this);
+        META_CONPRINT("[CounterStrikeSharp] Proxy Mode: the Proxy runs the core, the Bootstrap only hands it Metamod's API\n");
+        return true;
+    }
     if (!KHook::__exported__khook)
     {
         snprintf(error, maxlen, "CounterStrikeSharp requires Metamod with KHook (plugin API 18)");
@@ -99,7 +131,10 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
 
 bool CounterStrikeSharpMMPlugin::Unload(char* error, size_t maxlen)
 {
-    m_core->Stop();
+    // In Proxy Mode the core runs on: MetaFactory finds nothing until a Bootstrap hands Metamod's API over again.
+    if (m_proxyMode) m_core->AttachMetamod(nullptr);
+    else
+        m_core->Stop();
     return true;
 }
 

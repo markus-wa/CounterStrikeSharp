@@ -1,3 +1,4 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>CS2 Update Breakage Summary</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -98,19 +99,46 @@ tr.byname td:first-child { padding-left: 0.6rem; }
 .tag.part { background: var(--surface); color: var(--muted); border: 1px solid var(--rule); }
 .tag.intr { background: var(--warn-soft); color: var(--warn); }
 .tag.ok { background: var(--surface); color: var(--ok); border: 1px solid var(--ok); }
+.glance td:first-child { white-space: nowrap; font-weight: 500; }
+.glance td:nth-child(2) { white-space: nowrap; }
 
 /* Steps */
 .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
 .step { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 1.1rem 1.2rem; display: grid; gap: 0.55rem; align-content: start; min-width: 0; }
 .step.optional { background: transparent; border-style: dashed; }
-.step-head { display: flex; gap: 0.7rem; align-items: baseline; }
+.step-head { display: flex; gap: 0.7rem; align-items: baseline; flex-wrap: wrap; }
 .step-letter { font-family: var(--font-mono); font-weight: 500; font-size: 1.05rem; color: var(--accent); min-width: 1.2rem; }
 .optional .step-letter { color: var(--muted); }
 .step h3 { font-size: 1.08rem; }
 .step p { font-size: 0.95rem; }
 .effect { font-size: 0.9rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 0.55rem; }
 .effect strong { color: var(--ink); font-weight: 600; }
-.pill { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--rule); border-radius: 99px; padding: 0 0.5rem; margin-left: auto; white-space: nowrap; }
+.effect-note { display: block; font-size: 0.85rem; }
+.effect-label { display: block; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.rec { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; border: 1px solid var(--rule); color: var(--muted); border-radius: 99px; padding: 0 0.5rem; margin-left: auto; white-space: nowrap; }
+.rec.yes { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
+.rec.mixed { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.rec.defer { color: var(--muted); }
+.rec.consider { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.rec.investigate { color: var(--accent); border-color: var(--accent); }
+.why { font-size: 0.93rem; }
+.why strong { font-weight: 600; }
+.opts { list-style: none; padding: 0; display: grid; gap: 0.55rem; font-size: 0.93rem; }
+.opts li { display: grid; grid-template-columns: 1.9rem 1fr; gap: 0.4rem; align-items: baseline; }
+.opt-id { font-family: var(--font-mono); font-size: 0.85rem; color: var(--accent); }
+.opts .tag { margin-right: 0.35rem; }
+
+.rows { list-style: none; padding: 0; display: grid; gap: 0.35rem; font-size: 0.92rem; }
+.rows li { display: grid; grid-template-columns: 1.9rem 1fr auto; gap: 0.5rem; align-items: baseline; padding-block: 0.15rem; border-bottom: 1px dashed var(--rule); }
+.rows li:last-child { border-bottom: 0; }
+.detail-steps { display: grid; gap: 0.6rem; margin-top: 0.5rem; }
+.detail-title { font-size: var(--step-1); }
+.detail-step { max-width: 46rem; }
+.detail-step h4 { margin: 0; font-family: var(--font-head); font-weight: 600; font-size: 1.05rem; }
+.detail { list-style: none; padding: 0; display: grid; gap: 0.55rem; font-size: 0.95rem; }
+.detail li { display: grid; grid-template-columns: 1.9rem 1fr; gap: 0.4rem; align-items: baseline; }
+.detail strong { font-weight: 600; }
+.detail-note { font-size: 0.93rem; color: var(--muted); }
 
 /* Backtest bars */
 .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); gap: 1.5rem 2rem; }
@@ -126,13 +154,15 @@ tr.byname td:first-child { padding-left: 0.6rem; }
 .bar-row.ideal .fill { background: transparent; border: 1.5px dashed var(--muted); }
 .bar-row.auto .fill { background: repeating-linear-gradient(135deg, var(--accent-soft) 0 4px, transparent 4px 8px); border: 1.5px solid var(--accent); }
 .bar-row.sep { border-top: 1px solid var(--rule); padding-top: 0.32rem; }
+.bar-row.est .fill { background: var(--accent-soft); border: 1.5px dashed var(--accent); }
+.sw.est { background: var(--accent-soft); border: 1.5px dashed var(--accent); }
 .val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .val .d { color: var(--muted); font-size: 0.78rem; margin-left: 0.35rem; }
 .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: var(--step--1); color: var(--muted); }
 .legend span { display: inline-flex; gap: 0.4rem; align-items: center; }
 .sw { width: 1rem; height: 0.7rem; display: inline-block; border-radius: 1px; }
 .sw.today { background: var(--bar-base); }
-.sw.step { background: var(--accent); }
+.sw.after { background: var(--accent); }
 .sw.ideal { border: 1.5px dashed var(--muted); }
 .sw.auto { background: repeating-linear-gradient(135deg, var(--accent-soft) 0 3px, transparent 3px 6px); border: 1.5px solid var(--accent); }
 
@@ -150,15 +180,15 @@ summary span { color: var(--muted); font-size: var(--step--1); }
 summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .details-body { padding: 0 0 1.4rem 1.8rem; display: grid; gap: 0.9rem; min-width: 0; }
 @media (max-width: 34rem) { .details-body { padding-left: 0; } }
-footer { font-size: var(--step--1); color: var(--muted); border-top: 1px solid var(--rule); padding-top: 1.2rem; }
+footer { font-size: var(--step--1); color: var(--muted); border-top: 1px solid var(--rule); padding-top: 1.2rem; display: grid; gap: 0.4rem; }
 </style>
 
 <main>
 
 <header>
-  <div class="eyebrow">CounterStrikeSharp · discussion note · November 2026</div>
+  <div class="eyebrow">CounterStrikeSharp · discussion note with recommendations · November 2026</div>
   <h1>CS2 Update Breakage Summary</h1>
-  <p class="dek">Why CS2 updates break CounterStrikeSharp, which part of that is avoidable, and what a step-by-step hardening path would have saved over the last three years.</p>
+  <p class="dek">Why CS2 updates break CounterStrikeSharp, which part of that is avoidable, what a step-by-step hardening path would have saved over the last three years, and which parts of it I recommend.</p>
   <p class="prose">This note summarises a study of 39 <dfn>incidents</dfn> between November 2023 and November 2026: CS2 updates that needed a CounterStrikeSharp fix. About 11% of CS2 builds in the period needed one. Everything comes from public data: CounterStrikeSharp's git history and issue tracker, the Metamod:Source and s2sdk (hl2sdk-cs2) histories, and Linux dedicated-server binaries. The savings figures come from a backtest, which replays each past incident as if the proposed changes had been in place. It is a model with stated assumptions, not a measurement. The note is meant to start a discussion; it is not a roadmap.</p>
 </header>
 
@@ -168,8 +198,9 @@ footer { font-size: var(--step--1); color: var(--muted); border-top: 1px solid v
     <ul>
       <li><strong>Breaks come from binding by position.</strong> A <dfn>binding</dfn> is how the framework finds something inside the game: a function, a virtual-function <dfn>slot</dfn> (its index in a vtable), or a field. Byte-pattern signatures, slot numbers and struct offsets bind by position, and they account for most recurring fixes. Bindings by name (schema fields, game events, ConVars, net messages) needed no value fixes in three years.</li>
       <li><strong>Some of it is intrinsic.</strong> Valve offers no plugin ABI. Linux server binaries are stripped and rebuilt on nearly every update. Engine interfaces change layout about once a month while their version strings never change, so nothing reports the mismatch. Gameplay refactors rename fields and change behaviour.</li>
-      <li><strong>Much of it is avoidable without a rewrite.</strong> Valve's changes are intrinsic; much of the breakage they cause is not. Three incremental steps would have cut the releases needed from 39 to 15 and the hours spent crashed or not loading from 606 to 329 in the backtest. A fourth, optional step keeps CounterStrikeSharp up when only Metamod breaks.</li>
-      <li><strong>1.42.0.1 shows the difference.</strong> Valve inserted one virtual function into <code>ISource2Server</code>. Stacks that keep slot numbers in a data file fixed it with a JSON edit. Stacks that take slots from compiled SDK headers needed an SDK change and a rebuild, or a community binary patch in the meantime.</li>
+      <li><strong>Much of it is avoidable without a rewrite.</strong> Valve's changes are intrinsic; much of the breakage they cause is not. In the backtest, three incremental steps would have cut the releases needed from 39 to 15 and the hours spent crashed or not loading from 606 to 364. The baseline does not model CounterStrikeSharp's gamedata updater, which runs on Windows only, so for Windows servers these figures may overstate the savings.</li>
+      <li><strong>1.42.0.1 shows the difference.</strong> Valve inserted one virtual function into <code>ISource2Server</code>. Stacks that keep slot numbers in a data file fixed it with a JSON edit. Stacks that take slots from compiled SDK headers needed an SDK change and a rebuild; CounterStrikeSharp shipped one the next day in v1.0.381.</li>
+      <li><strong>Recommendation.</strong> Adopt A and B: slots as data for hooks, and for calls on the interfaces that have moved, verified at boot and healed at boot when exactly one position matches. Adopt the low-risk parts of C first: signed, build-keyed gamedata with a kill switch, opt-in for its first release. Add CI per build; the author offers to run it. Adopt E as well: resolving tier0 at runtime and checking struct layouts at boot, which in the backtest cuts the outage hours A–C leave from 364 to 157. Consider auto-publish later, and defer D. Fix the six bugs found along the way whatever happens to A–E.</li>
     </ul>
   </div>
 
@@ -211,7 +242,7 @@ footer { font-size: var(--step--1); color: var(--muted); border-top: 1px solid v
         <text x="100" y="180" font-size="10.5" class="svg-muted">every slot from 14 on moves +1 · 104 → 105 slots</text>
       </svg>
     </div>
-    <figcaption><code>ISource2Server</code> on Linux, build 1.42.0.1 (Nov 23 2026). The hook compiled at slot 19 now patches <code>ApplyGameSettings</code>, and the server crashes. At the time of writing (Nov 25) CounterStrikeSharp is waiting on s2sdk PR #128 (CounterStrikeSharp #1502); a community 8-byte binary patch works around it. SwiftlyS2 changed GameFrame from 19 to 20 in its offsets file. Metamod:Source itself was unaffected because it hooks no <code>ISource2Server</code> slot.</figcaption>
+    <figcaption><code>ISource2Server</code> on Linux, build 1.42.0.1 (Nov 23 2026). The hook compiled at slot 19 now patches <code>ApplyGameSettings</code>, and the server crashes. CounterStrikeSharp fixed it in v1.0.381 (Nov 24, 09:29 UTC) by vendoring a patch to s2sdk until s2sdk PR #128 lands (CounterStrikeSharp #1502); a community 8-byte binary patch covered the gap. SwiftlyS2 changed GameFrame from 19 to 20 in its offsets file. Metamod:Source itself was unaffected because it hooks no <code>ISource2Server</code> slot.</figcaption>
   </figure>
 </section>
 
@@ -234,43 +265,207 @@ footer { font-size: var(--step--1); color: var(--muted); border-top: 1px solid v
       </tbody>
     </table>
   </div>
-  <p class="prose">Several things already work well and are worth keeping. Schema access by name held up: 1.42.0.0 changed 456 schema entries across all modules without breaking any stack's schema lookups. <dfn>Gamedata</dfn>, the JSON file of signatures and offsets, already keeps many fixes out of C++. And the 180 native tests are a ready-made smoke test for new builds; today they run by hand inside a live server.</p>
+  <p class="prose">Several things already work well and are worth keeping. Schema access by name held up: 1.42.0.0 changed 456 schema entries across all modules without breaking any stack's schema lookups. <dfn>Gamedata</dfn>, the JSON file of signatures and offsets, already keeps many fixes out of C++. On Windows, CounterStrikeSharp also fetches gamedata at boot from <code>gamedata.cssharp.dev</code> (on by default, with an ETag check), so a delivery path for data-only fixes exists there. It is unsigned, served over plain HTTP, and not tied to a game build. On Linux the updater has been switched off since August 2025. And the 180 native tests are a ready-made smoke test for new builds; today they run by hand inside a live server.</p>
 </section>
 
 <section aria-labelledby="path">
   <h2 id="path">A possible incremental path</h2>
-  <p class="prose">Steps A to C build on each other. D is separate and optional. Plugin-facing changes are additions, with one exception: a missing schema field throws instead of silently reading offset 0. The effect lines are cumulative backtest results over the 39 incidents.</p>
+  <p class="prose">Steps A to C build on each other; D and E are separate. The bugs card collects standalone bug fixes, and the last card the open questions outside A–E. Each card lists the step's parts with the author's recommendation, and the details follow below the cards. Effect lines show what each step adds in the backtest over the 39 incidents, on top of the steps before it. The backtest section below shows the totals against today.</p>
+  <p class="small">Badges show the author's recommendation for discussion. Nothing here has been agreed with the maintainers.</p>
+
   <div class="steps">
     <article class="step">
-      <div class="step-head"><span class="step-letter">A</span><h3>Fail soft, per feature</h3></div>
-      <p>Every core binding resolves once at boot into one report. A signature must match exactly once. A miss disables only the features that need it, and the server stays up. Plugins can ask whether a feature works, or declare it required.</p>
-      <p class="effect">Crashes from broken signatures become "feature off": <strong>outage 606 → 522 h</strong>. Every fix still ships as a release.</p>
+      <div class="step-head"><span class="step-letter">A</span><h3>Fail soft, per feature</h3><span class="rec yes">recommend</span></div>
+      <p>A binding that fails to resolve switches off only the features that need it. The server stays up.</p>
+      <ul class="rows">
+        <li><span class="opt-id">A1</span><span>Boot report; signatures match exactly once</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">A2</span><span>Operator setting: crash or disable</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">A3</span><span>Plugin checks, incl. plugins' own signatures</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">A4</span><span>Schema miss throws, after a warning release</span><span class="tag ok">recommend</span></li>
+      </ul>
+      <p class="effect"><span class="effect-label">From today</span><strong>releases 39 → 39, outage 606 → 522 h.</strong></p>
     </article>
+
     <article class="step">
-      <div class="step-head"><span class="step-letter">B</span><h3>Slots as data, checked and healed at boot</h3></div>
-      <p>Engine-interface slots (<code>ISource2Server</code>, <code>IVEngineServer2</code>, <code>ICvar</code>) and game-class virtuals move from compiled headers into gamedata, each with a fingerprint of the slot's code and its neighbours'. At boot each is checked against the live vtable. If exactly one nearby slot matches, the binding moves there.</p>
-      <p class="effect">Updates that only move offsets or slots need no fix (6 incidents, including 1.42.0.1): <strong>releases 39 → 33, outage → 471 h</strong>.</p>
+      <div class="step-head"><span class="step-letter">B</span><h3>Slots as data, checked at boot</h3><span class="rec yes">recommend</span></div>
+      <p>Interface slots and game-class virtuals move from compiled headers into gamedata, each with a fingerprint.</p>
+      <ul class="rows">
+        <li><span class="opt-id">B1</span><span>Hooked slots from gamedata</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">B2</span><span>Verify fingerprints at boot</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">B3</span><span>Heal at boot, on an exact match only</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">B4</span><span>Called slots as data, where slots moved</span><span class="tag ok">recommend</span></li>
+      </ul>
+      <p class="effect"><span class="effect-label">On top of A</span><strong>releases 39 → 33, outage 522 → 471 h</strong><span class="effect-note">Includes healing at boot (B3).</span></p>
     </article>
+
     <article class="step">
-      <div class="step-head"><span class="step-letter">C</span><h3>Signed gamedata updates and CI per build</h3></div>
-      <p>Gamedata becomes signed, keyed to the game build, and downloaded on both operating systems. A CI job boots each new build and runs the native tests. Pushing gamedata with one binding left empty works as a kill switch for that feature.</p>
-      <p class="effect">Most fixes become a gamedata update without a release: <strong>releases → 15, outage → 329 h</strong>. Humans still write the fixes, so total broken time stays where B left it.</p>
+      <div class="step-head"><span class="step-letter">C</span><h3>Signed gamedata and CI per build</h3><span class="rec mixed">recommend in part</span></div>
+      <p>Replaces today's Windows-only gamedata updater with signed, build-keyed gamedata on both OSes, and adds CI that boots every new build.</p>
+      <ul class="rows">
+        <li><span class="opt-id">C1</span><span>Sign gamedata; transport stays plain HTTP</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">C2</span><span>Key gamedata to the game build, with a kill switch</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">C3</span><span>CI boots each build; owner named</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">C4</span><span>CI proposes slot fixes as PRs, after C3</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">C5</span><span>Auto-publish; signatures re-derived</span><span class="tag intr">consider</span></li>
+      </ul>
+      <p class="effect"><span class="effect-label">On top of A–B</span><strong>releases 33 → 15, outage 471 → 364 h.</strong></p>
     </article>
+
     <article class="step optional">
-      <div class="step-head"><span class="step-letter">D</span><h3>Own loader, opt-in</h3><span class="pill">optional</span></div>
-      <p>One extra <code>gameinfo.gi</code> line lets a small CounterStrikeSharp proxy load as Metamod's game module, so CounterStrikeSharp runs on its own host. Metamod plugins keep working. Without the line, or if an update removes it, behaviour is exactly as today.</p>
-      <p class="effect">Keeps CounterStrikeSharp up when only Metamod breaks (Metamod:Source #278 and #288 affected some Linux servers for about 14–17 days each). <strong>No change to the backtest</strong>; see below.</p>
+      <div class="step-head"><span class="step-letter">D</span><h3>Own loader, opt-in</h3><span class="rec defer">defer</span></div>
+      <p>One extra <code>gameinfo.gi</code> line loads a small CounterStrikeSharp proxy as Metamod's game module, so CounterStrikeSharp runs on its own host. Without the line, behaviour is exactly as today.</p>
+      <p class="effect"><strong>No change to the backtest on its own.</strong><span class="effect-note">With E, it removes the last outage hours; see E.</span></p>
+    </article>
+
+    <article class="step">
+      <div class="step-head"><span class="step-letter">E</span><h3>tier0 at runtime, layouts checked at boot</h3><span class="rec yes">recommend</span></div>
+      <p>Stop importing tier0 symbols at link time, and check the struct layouts CounterStrikeSharp hard-codes at boot. A removed export or a changed layout then switches features off instead of stopping the load or misreading memory.</p>
+      <ul class="rows">
+        <li><span class="opt-id">E1</span><span>Resolve tier0 symbols at runtime</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">E2</span><span>Check hard-coded struct layouts at boot</span><span class="tag ok">recommend</span></li>
+      </ul>
+      <p class="effect"><span class="effect-label">On top of A–C</span><strong>outage 364 → 157 h</strong><span class="effect-note">Modelled. With D as well: 0 h. All 65 tier0 imports can be resolved at runtime; only <code>g_pMemAlloc</code> has no fallback.</span></p>
+    </article>
+
+    <article class="step">
+      <div class="step-head"><h3>Bugs found along the way</h3><span class="rec yes">recommend</span></div>
+      <p>Bugs in today's binding code. Each is a small, standalone fix.</p>
+      <ul class="rows">
+        <li><span class="opt-id">1</span><span>Invalid signature hex accepted</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">2</span><span>Scanners skip the last position</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">3</span><span>Missing per-OS offset becomes 0</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">4</span><span>Game-system init crashes on a missed signature</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">5</span><span>Two natives call unchecked pointers</span><span class="tag ok">recommend</span></li>
+        <li><span class="opt-id">6</span><span>Managed <code>VTable</code> constructor swaps arguments</span><span class="tag ok">recommend</span></li>
+      </ul>
+      <p class="effect"><span class="effect-label">Independent of A–E</span><strong>No change to the backtest.</strong></p>
+    </article>
+
+    <article class="step optional">
+      <div class="step-head"><h3>Worth investigating</h3><span class="rec consider">consider</span></div>
+      <p>Open questions outside A–E. Each would be its own short RFC.</p>
+      <ul class="rows">
+        <li><span class="opt-id">G</span><span>Stop owning the <code>IGameSystem</code> vtable</span><span class="tag part">investigate</span></li>
+        <li><span class="opt-id">H</span><span>Plugin-owned gamedata in C1 and C3</span><span class="tag part">investigate</span></li>
+        <li><span class="opt-id">B</span><span>Windows slot verification</span><span class="tag part">investigate</span></li>
+        <li><span class="opt-id">B</span><span>Check the remaining calls</span><span class="tag part">investigate</span></li>
+        <li><span class="opt-id">C3</span><span>Permanent CI host</span><span class="tag part">investigate</span></li>
+      </ul>
+      <p class="effect"><span class="effect-label">Not modelled</span><strong>Open questions; no estimate.</strong></p>
     </article>
   </div>
+
+  <div class="detail-steps">
+    <h3 class="detail-title">Details</h3>
+    <div>
+    <details class="detail-step">
+      <summary><strong>A · Fail soft, per feature</strong><span>A1–A4: boot report, operator setting, plugin checks, schema misses</span></summary>
+      <div class="details-body">
+      <ul class="detail">
+        <li><span class="opt-id">A1</span><span><strong>Boot report.</strong> Every core binding resolves once at boot into one report. A signature must match exactly once. A miss disables only the features that need it.</span></li>
+        <li><span class="opt-id">A2</span><span><strong>Operator setting.</strong> <code>FailMode: crash | disable</code> lets competitive and anti-cheat servers keep a hard stop instead of running with a hook quietly missing.</span></li>
+        <li><span class="opt-id">A3</span><span><strong>Plugin checks.</strong> Plugins can ask whether a feature works, or declare it required; a plugin whose required feature is missing does not load, with the reason in the report, and the server keeps running. Signatures plugins ship themselves (<code>MemoryFunction*</code>) go into the same report, since they are a large share of what users see break.</span></li>
+        <li><span class="opt-id">A4</span><span><strong>Schema misses.</strong> A missing schema field throws instead of silently reading or writing at offset 0. One release only warns first: reads return a default value and writes are dropped, never touching offset 0, so plugins that work by accident get time to adapt. This is one of the three behaviour changes listed under Backwards compatibility.</span></li>
+      </ul>
+      <p class="detail-note">Crashes from broken signatures become "feature off". Every fix still ships as a release. Cheap and low risk.</p>
+      </div>
+    </details>
+    <details class="detail-step">
+      <summary><strong>B · Slots as data, checked at boot</strong><span>B1–B4, and how the backtest models B</span></summary>
+      <div class="details-body">
+      <ul class="detail">
+        <li><span class="opt-id">B1</span><span><strong>Hooked slots from gamedata.</strong> SourceHook declarations such as GameFrame take their slot from gamedata instead of compiled headers (<code>ISource2Server</code>, <code>IVEngineServer2</code>, <code>ICvar</code>). This alone would have made 1.42.0.1 a JSON fix. SwiftlyS2 already works this way.</span></li>
+        <li><span class="opt-id">B2</span><span><strong>Verify at boot.</strong> Compare each slot's fingerprint, its own code and its neighbours', with the live vtable. A mismatch switches that feature off through A instead of hooking the wrong function.</span></li>
+        <li><span class="opt-id">B3</span><span><strong>Heal at boot.</strong> If a slot's fingerprint window (its own code and both neighbours') no longer matches at its index, search 16 slots either side. If the whole window matches at exactly one position, bind there and list the heal in the boot report with the old index, the new index and the match. No match, more than one match, or a neighbour with identical code means the binding fails, and A switches only that feature off. Healed indices are never written back; CI regenerates gamedata offline (C4). The risk is a wrong match: the hook would run on a function with different arguments and could corrupt memory, which is worse than a crash. The exact three-slot match is what keeps that risk low. Replayed over 8 consecutive pairs of archived Linux builds up to 1.42.0.1, the 34 slots CounterStrikeSharp hooks or calls gave 272 checks: 14 heals, 0 wrong, and 8 safe failures (7 mismatches, 1 identical neighbour). At 1.42.0.1, all 10 shifted <code>ISource2Server</code> slots healed at +1. The sample is small and Linux-only, so A2's operator setting should also be able to turn healing off.</span></li>
+        <li><span class="opt-id">B4</span><span><strong>Called slots as data, where slots moved.</strong> Only two interfaces have moved slots that CounterStrikeSharp calls: <code>IVEngineServer2</code> (in 7 incidents) and <code>ICvar</code> (in 3). Their direct calls take the verified or healed index from B2 and B3: 14 slots on <code>IVEngineServer2</code>, 9 on <code>ICvar</code>, plus the 2 calls on <code>ISource2Server</code>, whose hooks move to data in B1 anyway. Argument and return types still come from the SDK headers, so only the index changes, and s2sdk stays the shared source of types. Interfaces that have never moved a slot CounterStrikeSharp uses (game event manager, game event system, network server service, engine service manager, game entities) keep their compiled calls. Their slots are still checked at boot, and a mismatch switches the feature off through A, because a compiled call cannot follow a heal. The 14 <code>ICvar</code> calls made inside the SDK's own ConVar code stay compiled for the same reason. Network-message and schema-system calls stay unchecked for now, because their binaries were not part of the archive.</span></li>
+      </ul>
+      <p class="detail-note">The backtest models B with healing at boot (B3): 6 slot-only incidents, including 1.42.0.1, need no fix. Without B3 they would become "feature off" until a gamedata push. On Windows, B reads slot indices from gamedata, set to today's header values, and reports them as unverified: there is no boot check or heal there yet.</p>
+      </div>
+    </details>
+    <details class="detail-step">
+      <summary><strong>C · Signed gamedata and CI per build</strong><span>C1–C5: why plain HTTP, the kill switch, who runs CI</span></summary>
+      <div class="details-body">
+      <ul class="detail">
+        <li><span class="opt-id">C1</span><span><strong>Sign gamedata.</strong> Servers fetch a small index that lists, per game build and OS, the size and sha256 of one complete gamedata file, plus a detached Ed25519 signature over the index. The core checks the signature before parsing the index, and the hash before parsing the file. The public keys are compiled in: an active signing key and an offline backup. Each index carries a sequence number, and a server rejects one lower than it has already accepted, so an old index cannot be replayed to undo a fix. Today gamedata arrives unsigned over plain HTTP and decides which addresses get hooked and called. This is a security fix whatever the backtest says.</span></li>
+        <li><span class="opt-id"></span><span><strong>Why plain HTTP.</strong> The updater fetched over HTTPS when it was added (CounterStrikeSharp #925, July 2025). A day later HTTPS was dropped as a packaging fix: linking OpenSSL dynamically stopped CounterStrikeSharp loading on hosts without <code>libssl.so.1.1</code> (CounterStrikeSharp #929, #930). C keeps plain HTTP and puts the security in the signatures. TLS would not raise the floor further: a server that cannot fetch or verify gamedata falls back to its cached or bundled copy, so blocking the connection, which TLS cannot prevent, has the same effect as withholding updates. TLS would add a certificate parser that runs inside the game process before anything is authenticated, plus certificate-authority upkeep, and would bring back the packaging risk. The client is capped instead: 10 seconds per boot fetch, size limits, no redirects. A malformed or <code>https://</code> URL logs an error instead of stopping the server, as it does today (CounterStrikeSharp #931). The feed never blocks boot.</span></li>
+        <li><span class="opt-id">C2</span><span><strong>Key to the game build.</strong> The server picks the gamedata file for the exact build it runs, read from <code>steam.inf</code>. Files are cached per build and never overwritten in place. Until the feed has a file for a new build, the newest known gamedata carries forward, whichever is newer of the cache and the bundled file, and the boot report says which. New gamedata applies at the next boot: a running server logs that it is waiting and raises an event an admin plugin can use to schedule a restart. CounterStrikeSharp never restarts the server itself.</span></li>
+        <li><span class="opt-id"></span><span><strong>Kill switch.</strong> Gamedata can switch off a single binding (an empty value) or a whole feature by its stable name, with a reason. The feature then goes through A's fail-soft path, so a crash caused by a behaviour change, or in CounterStrikeSharp's own <code>IGameSystem</code>, becomes "feature off" through a gamedata update instead of a release. Plugins see a disabled feature with that reason. A kill switch carries forward to new builds until gamedata is published for them. An operator can force a killed feature back on, with a warning on every boot; with <code>FailMode: crash</code>, a killed core feature stops the server like any other missing one. The backtest's C figures assume this kill switch.</span></li>
+        <li><span class="opt-id">C3</span><span><strong>CI per build.</strong> When Valve ships a build, a job boots it on a headless Linux dedicated server, once with the latest release and once with the main branch, collects the boot reports and runs the native tests. A failure on the main branch only points to a code regression, not to gamedata. It needs a dedicated-server install of 50+ GB, a Steam pull on every update and a way to run the native tests outside a manual session. Owner: Markus Walther, the author of this note, on his own laptop as a stopgap until it has a permanent host. Linux only; Windows gamedata is still maintained by hand.</span></li>
+        <li><span class="opt-id">C4</span><span><strong>CI proposes gamedata as PRs.</strong> On each new build, CI runs B3's window match offline and opens a pull request on the gamedata repository with the slots that moved, their new fingerprints, the boot-report diff and the test results. It opens one even when nothing changed, labelled as such, so every build gets a verified entry. Any slot without exactly one match goes on a list for a human instead. A human merges; the merge signs and publishes the index from a protected environment. Signatures are not re-derived here; see C5.</span></li>
+        <li><span class="opt-id">C5</span><span><strong>Auto-publish and signature re-derivation.</strong> Publishing without review, and re-deriving broken signatures from two agreeing anchors (independent ways to locate the same function). In the healing test two anchors found 6 of 10 broken signatures with none wrong; a single anchor was silently wrong 20% of the time. Revisit once C4 has a track record.</span></li>
+      </ul>
+      <p class="detail-note">Most fixes become a gamedata update without a release. On Windows, part of this may already be realised by today's updater, which the baseline does not model. Humans still write the fixes, so total broken time stays where B left it. Windows gets the same feed, checks and kill switch; its slots stay unverified there (see B).</p>
+      </div>
+    </details>
+    <details class="detail-step">
+      <summary><strong>D · Own loader</strong><span>Why defer</span></summary>
+      <div class="details-body">
+      <p class="detail-note">Metamod plugins keep working, and if an update removes the line, behaviour is exactly as today. D keeps CounterStrikeSharp up when only Metamod breaks (Metamod:Source #278 and #288 affected some Linux servers for about 14–17 days each). It is deferred because it changes none of the backtest numbers, in 7 of 9 Metamod load failures CounterStrikeSharp shared the root cause, and it adds a second load path while <code>gameinfo.gi</code> edits are already a common support problem. Revisit together with the Metamod:Source maintainers, if at all. On top of E, D would remove the floor that Metamod's own outages set; see E.</p>
+      </div>
+    </details>
+    <details class="detail-step">
+      <summary><strong>E · tier0 at runtime, layouts checked at boot</strong><span>What it targets, the backtest, and what comes later</span></summary>
+      <div class="details-body">
+      <ul class="detail">
+        <li><span class="opt-id">E1</span><span><strong>tier0 at runtime.</strong> CounterStrikeSharp imports 65 tier0 symbols at link time, mostly through SDK source files compiled in, static SDK libraries and inline SDK header code, so one removed or re-mangled export stops the whole library from loading. That happened in 4 of the backtest's incidents; across 11 refreshes of the SDK's tier0 stub, about 1,360 exports were removed or re-mangled. All 65 can be defined in CounterStrikeSharp itself: 37 replaced by libc or own code, the rest looked up by name at load, with alternative names and an own fallback where possible. Only <code>g_pMemAlloc</code>, whose name has not changed since Source 1, has no fallback. A CI check fails the build when a new tier0 import appears.</span></li>
+        <li><span class="opt-id">E2</span><span><strong>Struct layouts at boot.</strong> About 12 incidents changed a struct layout that CounterStrikeSharp hard-codes outside the schema, such as <code>CEntityInstance</code>, ConVar data, Utl containers, <code>CGlobalVarsBase</code> and KeyValues3. About 4 of these layouts can be read from the schema at boot and 5 can be self-tested at boot; the rest can only be checked through a displacement read from code or a function fingerprint, which is heuristic and comes later. A failed check switches off only the features that depend on that layout instead of misreading memory.</span></li>
+      </ul>
+      <p class="detail-note">The 364 outage hours left after A–C come from 8 incidents, each with a tier0 link break, a struct layout change or both. In the backtest, E1 alone saves about 66 h, E2 alone about 64 h, and both together about 207 h, leaving 157 h. That remainder is Metamod's own outage in the same incidents (7 of the 8 also broke Metamod), which a framework loaded through Metamod cannot get below. With D as well, outage reaches 0. The saved hours become degraded time rather than working time; degraded hours were not modelled. The 157 h assume every layout change is caught at boot. Without the heuristic displacement and fingerprint checks, which come later because no archived pair of builds contains such a change, July and October 2025 stay down and E leaves about 252 h. Linux comes first; on Windows the same lookup would use delay-loading with a failure hook, which is untested.</p>
+      </div>
+    </details>
+    <details class="detail-step">
+      <summary><strong>Bugs found along the way</strong><span>1–6: what each bug does</span></summary>
+      <div class="details-body">
+      <ul class="detail">
+        <li><span class="opt-id">1</span><span><strong>Invalid hex in a signature is accepted.</strong> The hex parser compares its error sentinel against the wrong value, so an invalid character becomes a garbage byte instead of an error.</span></li>
+        <li><span class="opt-id">2</span><span><strong>Scanners skip the last position.</strong> A pattern that sits at the very end of a segment is never found.</span></li>
+        <li><span class="opt-id">3</span><span><strong>A missing per-OS offset becomes 0.</strong> Managed gamedata returns 0 when an offset has no entry for the current OS, so a caller can end up using vtable slot 0.</span></li>
+        <li><span class="opt-id">4</span><span><strong>Game-system init crashes on a missed signature.</strong> It adds the 3-byte instruction offset to the resolved address before the null check, so a missing <code>IGameSystem_InitAllSystems_pFirst</code> signature segfaults the server.</span></li>
+        <li><span class="opt-id">5</span><span><strong>Two natives call unchecked function pointers.</strong> The dispatch-spawn and legacy game-event-listener natives call their functions without checking that they resolved.</span></li>
+        <li><span class="opt-id">6</span><span><strong>The managed <code>VTable(symbolName, binaryPath)</code> constructor swaps its arguments.</strong> It passes the binary path and the symbol name to the base constructor in the wrong order.</span></li>
+      </ul>
+      <p class="detail-note">Found while reading the binding code. Worth fixing whatever happens to A to E.</p>
+      </div>
+    </details>
+    <details class="detail-step">
+      <summary><strong>Worth investigating</strong><span>open questions</span></summary>
+      <div class="details-body">
+      <ul class="detail">
+        <li><span class="opt-id">G</span><span><strong><code>IGameSystem</code>.</strong> Whether CounterStrikeSharp can stop owning that vtable, which was involved in 8 incidents.</span></li>
+        <li><span class="opt-id">H</span><span><strong>Plugin-owned gamedata.</strong> How signatures that plugins ship join signed updates (C1) and CI checks (C3), not only the boot report.</span></li>
+        <li><span class="opt-id">B</span><span><strong>Windows verification.</strong> On Windows, A works the same way, but B only reads slot indices from gamedata, set to today's header values. They are reported as unverified, with no boot check and no heal, because all binary analysis here is Linux-only. Checking and healing Windows slots needs the same analysis on MSVC builds first.</span></li>
+        <li><span class="opt-id">B</span><span><strong>Checking the remaining calls.</strong> Network-message and schema-system calls are not checked by B, because their binaries were not archived. Archiving them would let B verify these calls too.</span></li>
+        <li><span class="opt-id">C3</span><span><strong>A permanent CI host.</strong> C3 has an owner, the author, who runs it on his laptop for now. Where it runs permanently, and what that costs, is open.</span></li>
+      </ul>
+      </div>
+    </details>
+  </div>
+  </div>
+</section>
+
+<section aria-labelledby="compat" class="prose">
+  <h2 id="compat">Backwards compatibility</h2>
+  <p>Every plugin-facing API change in A to C is an addition, so existing plugins keep compiling and loading. Three changes still alter behaviour, each only on a path that is already broken today. They are open questions for the maintainers.</p>
+  <ul>
+    <li><strong>Schema misses throw (A4).</strong> Today a missing field reads or writes at offset 0. After one release that only warns, it throws a typed exception naming the class and field. Is one warning release enough?</li>
+    <li><strong>Strict core signatures (A1).</strong> A core signature that matches more than once fails its binding and switches its feature off, where today the first match is taken. Signatures that plugins pass in keep the first match and get a warning, with an opt-in strict mode. Is "feature off" the right outcome for an ambiguous core signature?</li>
+    <li><strong>The gamedata feed on Linux (C1, C2).</strong> Linux servers fetch nothing at boot today, so a feed there is new network behaviour. Proposed: opt-in for its first release, on both OSes. On Windows the feed replaces today's unsigned updater, which is on by default, so Windows servers would fetch nothing by default for that release. Is opt-in first right, and when should it become the default?</li>
+  </ul>
+  <p>C also needs two decisions that are not about compatibility:</p>
+  <ul>
+    <li><strong>Who holds the signing keys?</strong> Proposed: the active key as a secret in a protected GitHub environment of the gamedata repository, so only a reviewed merge signs and publishes, and an offline backup key held by a maintainer. Both public keys are compiled in, so replacing either ships in a release. Operators who run their own feed set their own keys in config.</li>
+    <li><strong>Where does the feed live?</strong> It is static files over plain HTTP: the index, its signature and one gamedata file per build and OS. Today's <code>gamedata.cssharp.dev</code> on Cloudflare R2, with HTTPS redirects off, could serve it; so could GitHub Pages on a custom domain with HTTPS enforcement off, if it serves plain HTTP without a redirect. Gamedata would be edited in one repository, with the bundled file generated from it at each release. Could the existing CS2-Gamedata repository be that one? Its publishing workflow would then pin third-party actions by commit SHA.</li>
+  </ul>
 </section>
 
 <section aria-labelledby="backtest">
   <h2 id="backtest">What the backtest says</h2>
-  <p class="prose">Each step's cumulative effect on the 39 incidents. Outage hours, when servers were crashed or not loading, is the headline metric; the other two show how much milder the remaining breaks get. The <dfn>ideal stack</dfn> is a yardstick, not a proposal: a hypothetical framework with every hardening in place: own loader, no compiled engine headers, struct offsets checked at boot, rename aliases for schema fields, auto-publish of regenerated gamedata, and core-feature bindings re-derived without a human. Its remaining hours are fixes only a human can make: signatures with no anchor, behaviour changes and schema renames.</p>
+  <p class="prose">Each step's cumulative effect on the 39 incidents, with B including healing at boot. Outage hours, when servers were crashed or not loading, is the headline metric; the other two show how much milder the remaining breaks get. The <dfn>ideal stack</dfn> is a yardstick, not a proposal: a hypothetical framework with every hardening in place: own loader, no compiled engine headers, struct offsets checked at boot, rename aliases for schema fields, auto-publish of regenerated gamedata, and core-feature bindings re-derived without a human. Its remaining hours are fixes only a human can make: signatures with no anchor, behaviour changes and schema renames.</p>
   <div class="legend" aria-hidden="true">
     <span><i class="sw today"></i>today</span>
-    <span><i class="sw step"></i>after step</span>
-    <span><i class="sw auto"></i>A–C plus auto-publish (beyond A–D)</span>
+    <span><i class="sw after"></i>after step</span>
+    <span><i class="sw est"></i>D, E: outage only</span>
+    <span><i class="sw auto"></i>A–C plus auto-publish (beyond A–E)</span>
     <span><i class="sw ideal"></i>ideal stack (reference)</span>
   </div>
   <div class="panels">
@@ -292,7 +487,9 @@ footer { font-size: var(--step--1); color: var(--muted); border-top: 1px solid v
         <div class="bar-row today"><span class="lbl">today</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="val">606</span></div>
         <div class="bar-row"><span class="lbl">A</span><div class="track"><div class="fill" style="width:86.1%"></div></div><span class="val">522<span class="d">−14%</span></span></div>
         <div class="bar-row"><span class="lbl">A–B</span><div class="track"><div class="fill" style="width:77.7%"></div></div><span class="val">471<span class="d">−22%</span></span></div>
-        <div class="bar-row"><span class="lbl">A–C</span><div class="track"><div class="fill" style="width:54.3%"></div></div><span class="val">329<span class="d">−46%</span></span></div>
+        <div class="bar-row"><span class="lbl">A–C</span><div class="track"><div class="fill" style="width:60.1%"></div></div><span class="val">364<span class="d">−40%</span></span></div>
+        <div class="bar-row est"><span class="lbl">A–C, E</span><div class="track"><div class="fill" style="width:25.9%"></div></div><span class="val">157<span class="d">−74%</span></span></div>
+        <div class="bar-row est"><span class="lbl">A–E</span><div class="track"><div class="fill" style="width:0;min-width:0;border:0"></div></div><span class="val">0<span class="d">−100%</span></span></div>
         <div class="bar-row ideal sep"><span class="lbl">ideal</span><div class="track"><div class="fill" style="width:0;min-width:0;border:0"></div></div><span class="val">0<span class="d">−100%</span></span></div>
       </div>
     </div>
@@ -322,19 +519,19 @@ footer { font-size: var(--step--1); color: var(--muted); border-top: 1px solid v
     </div>
   </div>
   <div class="prose" style="display:grid;gap:1rem">
-    <p>Steps A to C deliver about three quarters of the ideal stack's reduction in releases and about half of its reduction in outage hours. The remaining outage hours come from link breaks and hard-coded struct layouts, which the steps do not touch.</p>
-    <p><dfn>Auto-publish</dfn> means CI publishes regenerated gamedata within about an hour when two independent ways of locating a binding agree, and asks a human otherwise. It is not part of A–D. After B, it is the only change in the model that shortens total broken time substantially; the other changes make breaks milder, not shorter. Its two values come from an earlier model run and are approximate.</p>
-    <p class="callout">D changes none of these numbers. In 7 of 9 Metamod load failures in the same period, CounterStrikeSharp shared the root cause (tier0 imports, SDK structs), so a separate loader alone would save at most 8% of Metamod's 162 outage hours. D's gain is Metamod-only failures: the other 2 of those 9, plus single-setup reports such as Metamod:Source #278 and #288, which are not counted in these hours. None of them is one of the 39 CounterStrikeSharp incidents.</p>
+    <p>Steps A to C deliver about three quarters of the ideal stack's reduction in releases and about 40% of its reduction in outage hours. The remaining outage hours come from link breaks and hard-coded struct layouts, which steps A to C do not touch. The outage panel adds E (tier0 at runtime and struct checks at boot, down to Metamod's own outage in the same incidents) and D (own loader, which removes that floor), modelled for outage hours only. D and E leave releases and total broken time unchanged, so the other panels stop at A–C.</p>
+    <p><dfn>Auto-publish</dfn> means CI publishes regenerated gamedata within about an hour when two independent ways of locating a binding agree, and asks a human otherwise. It is C5 above, to consider once C4 has a track record. It is the only change in the model that shortens total broken time substantially; the other changes make breaks milder, not shorter. Its two values come from an earlier model run and are approximate.</p>
+    <p class="callout">D changes none of these numbers on its own; together with E it would (see E). In 7 of 9 Metamod load failures in the same period, CounterStrikeSharp shared the root cause (tier0 imports, SDK structs), so a separate loader alone would save at most 8% of Metamod's 162 outage hours. D's gain is Metamod-only failures: the other 2 of those 9, plus single-setup reports such as Metamod:Source #278 and #288, which are not counted in these hours. None of them is one of the 39 CounterStrikeSharp incidents.</p>
   </div>
 </section>
 
 <section aria-labelledby="notfix" class="prose">
   <h2 id="notfix">What it does not fix</h2>
   <ul>
-    <li><strong>tier0 and loader link breaks, and hard-coded struct layouts.</strong> These cause the 329 outage hours left after C, including the worst one, July 2025 (about six days). Only removing static SDK imports and checking struct offsets at boot would address them.</li>
+    <li><strong>tier0 and loader link breaks, and hard-coded struct layouts.</strong> These cause the 364 outage hours left after C, including the worst one, July 2025 (about six days). Step E targets them.</li>
     <li><strong><code>IGameSystem</code>.</strong> CounterStrikeSharp implements this interface itself, so the vtable is its own and slot data cannot heal it. It was involved in 8 incidents. With C's kill switch these crashes become "feature off", but they still need a code fix.</li>
     <li><strong>Behaviour changes and schema renames.</strong> 8 incidents with changed behaviour or function prototypes are irreducible in every scenario, including the February 2024 update and AnimGraph 2 (Valve's animation-system rework, April 2026). Rename aliases soften schema renames; removals and new semantics still need a human.</li>
-    <li><strong>Silent wrong matches.</strong> A signature can match exactly once and still hit the wrong function. The ClientPrint signature binds to an unrelated constructor today (CounterStrikeSharp #1494). Catching that needs a second, independent anchor, which is beyond A–D.</li>
+    <li><strong>Silent wrong matches.</strong> A signature can match exactly once and still hit the wrong function. The ClientPrint signature binds to an unrelated constructor today (CounterStrikeSharp #1494). Catching that needs a second, independent anchor, which is beyond A–E. #1494 is a bug today and deserves its own fix, independent of this note.</li>
     <li><strong>Human fix latency.</strong> Fixes typically land 09–14 UTC after Valve's releases around 23:00 UTC. Six gamedata-only incidents that took over 100 hours each make up about 60% of the degraded time left after C. Beyond B's 8%, total broken time only drops with auto-publish.</li>
   </ul>
 </section>
@@ -342,8 +539,9 @@ footer { font-size: var(--step--1); color: var(--muted); border-top: 1px solid v
 <section aria-labelledby="conf" class="prose">
   <h2 id="conf">How confident to be</h2>
   <ul>
-    <li><strong>The backtest is a model.</strong> Each incident's outcome under each step is hand-labelled from its items; the worst item decides. Hours run from the build to the first release with the fix. Single-OS changes count as broken on both OSes, which overstates degraded time.</li>
-    <li><strong>The healing test is small.</strong> On four real breaking update pairs (Sep–Nov 2026), requiring two agreeing anchors (independent ways to locate the same function, such as a unique string reference or an RTTI vtable slot) found 6 of 10 broken signatures and 6 of 6 moved vtable offsets with zero wrong answers, 16 cases in all; the rest went to a human. Accepting a single anchor was wrong 20% of the time, silently. It has not been tried on an update the size of AnimGraph 2.</li>
+    <li><strong>The backtest is a model.</strong> Each incident's outcome under each step is hand-labelled from its items; the worst item decides. Hours run from the build to the first release with the fix. Single-OS changes count as broken on both OSes, which overstates degraded time. The incident dataset (one row per item, with its label) will be published as CSV so the labels can be checked.</li>
+    <li><strong>The baseline does not model the Windows updater.</strong> Some gamedata-only fixes may have reached Windows servers through <code>gamedata.cssharp.dev</code> without a release, so for Windows "today" may overstate releases, and possibly hours. On Linux the updater has been off since August 2025, so the baseline holds there. A re-run is pending.</li>
+    <li><strong>The healing tests are small.</strong> There are two, and they test different things. Slot healing (B3): over 8 consecutive pairs of archived Linux builds up to 1.42.0.1, the exact three-slot window match gave 14 heals and 0 wrong in 272 slot checks, and 8 checks failed safely. Signature re-derivation (C5): on four real breaking update pairs (Sep–Nov 2026), requiring two agreeing anchors (independent ways to locate the same function, such as a unique string reference or an RTTI vtable slot) found 6 of 10 broken signatures and 6 of 6 moved vtable offsets with zero wrong answers, 16 cases in all; the rest went to a human. Accepting a single anchor was wrong 20% of the time, silently. Neither test has seen an update the size of AnimGraph 2. This is why signature fixes stay behind a human, while slot heals, which need an exact match of three slots' code, run at boot.</li>
     <li><strong>Binary analysis is Linux-only.</strong> Windows binaries (MSVC, identical-code folding) were not analysed.</li>
     <li><strong>An adversarial review was done.</strong> A separate pass re-checked the main claims with its own scripts: 2 refuted, 6 weakened, 1 confirmed. The main corrections: an earlier, higher auto-heal rate was withdrawn because it was measured on signatures that still worked; compiled interface slots turned out to be the sole cause of only 2 incidents, though the slowest to recover; fingerprinting a slot alone is ambiguous (25–30% of interface slots share identical code), which is why B compares neighbours too; the ~11% rate is the same order of magnitude per year as SourceMod's CS:GO incidents, but no per-build comparison was made. The central conclusion held: most breakage comes from binding by position, and those bindings can be verified or re-derived mechanically.</li>
   </ul>
@@ -357,50 +555,51 @@ footer { font-size: var(--step--1); color: var(--muted); border-top: 1px solid v
       <div class="details-body">
         <div class="scroll">
           <table>
-            <thead><tr><th>Metric</th><th class="num">Today</th><th class="num">A</th><th class="num">A–B</th><th class="num">A–C</th><th class="num">A–D</th><th class="num">Ideal</th></tr></thead>
+            <thead><tr><th>Metric</th><th class="num">Today</th><th class="num">A</th><th class="num">A–B</th><th class="num">A–C</th><th class="num">A–C, E*</th><th class="num">A–E*</th><th class="num">Ideal</th></tr></thead>
             <tbody>
-              <tr><td>Releases needed</td><td class="num">39</td><td class="num">39</td><td class="num">33</td><td class="num">15</td><td class="num">15</td><td class="num">8</td></tr>
-              <tr><td>Fix commits</td><td class="num">66</td><td class="num">66</td><td class="num">57</td><td class="num">18</td><td class="num">18</td><td class="num">10</td></tr>
-              <tr><td>Follow-up corrections</td><td class="num">25</td><td class="num">25</td><td class="num">20</td><td class="num">4</td><td class="num">4</td><td class="num">2</td></tr>
-              <tr><td>Outage hours (crash or not loading)</td><td class="num">606</td><td class="num">522</td><td class="num">471</td><td class="num">329</td><td class="num">329</td><td class="num">0</td></tr>
-              <tr><td>Effective outage hours</td><td class="num">635</td><td class="num">583</td><td class="num">532</td><td class="num">460</td><td class="num">460</td><td class="num">~222</td></tr>
-              <tr><td>Broken or degraded hours</td><td class="num">1,871</td><td class="num">1,871</td><td class="num">1,712</td><td class="num">1,712</td><td class="num">1,712</td><td class="num">~1,305</td></tr>
+              <tr><td>Releases needed</td><td class="num">39</td><td class="num">39</td><td class="num">33</td><td class="num">15</td><td class="num">~15</td><td class="num">~15</td><td class="num">8</td></tr>
+              <tr><td>Fix commits</td><td class="num">66</td><td class="num">66</td><td class="num">57</td><td class="num">18</td><td class="num">~18</td><td class="num">~18</td><td class="num">10</td></tr>
+              <tr><td>Follow-up corrections</td><td class="num">25</td><td class="num">25</td><td class="num">20</td><td class="num">4</td><td class="num">~4</td><td class="num">~4</td><td class="num">2</td></tr>
+              <tr><td>Outage hours (crash or not loading)</td><td class="num">606</td><td class="num">522</td><td class="num">471</td><td class="num">364</td><td class="num">157</td><td class="num">0</td><td class="num">0</td></tr>
+              <tr><td>Effective outage hours</td><td class="num">635</td><td class="num">583</td><td class="num">532</td><td class="num">460</td><td class="num">–</td><td class="num">–</td><td class="num">~222</td></tr>
+              <tr><td>Broken or degraded hours</td><td class="num">1,871</td><td class="num">1,871</td><td class="num">1,712</td><td class="num">~1,712</td><td class="num">~1,712</td><td class="num">1,712</td><td class="num">~1,305</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="small">Follow-up corrections are fixes to a fix; today they follow in about 11 of 15 major breaks. With auto-publish on top of A–C: effective outage about 426 h, broken or degraded about 1,396 h. Releases per year: today 13, after A–C 5, ideal 2.7. The ideal stack's hours build up in layers: its architecture alone gives 415 h effective outage and 1,689 h broken or degraded; adding auto-publish gives about 317 h and 1,323 h; re-deriving core-feature bindings without a human gives about 222 h and 1,305 h. The ideal column uses the full stack. Values marked ~ come from an earlier model run.</p>
+        <p class="small">B includes healing at boot. In columns marked *, only outage hours are modelled, on the 8 incidents with outage left after A–C; the other rows are carried over. E turns tier0 and struct-layout outages into degraded time down to Metamod's own outage in the same incidents (157 h); D (own loader) removes that floor. Neither changes whether a code fix and release are needed, so releases and commits stay as after C, and total broken time does not drop. Effective outage was not modelled (–), because it depends on which core features each break takes down. Follow-up corrections are fixes to a fix; today they follow in about 11 of 15 major breaks. With auto-publish on top of A–C: effective outage about 426 h, broken or degraded about 1,396 h. Releases per year: today 13, after A–C 5, ideal 2.7. The ideal stack's hours build up in layers: its architecture alone gives 415 h effective outage and 1,689 h broken or degraded; adding auto-publish gives about 317 h and 1,323 h; re-deriving core-feature bindings without a human gives about 222 h and 1,305 h. The ideal column uses the full stack. Values marked ~ come from an earlier model run.</p>
       </div>
     </details>
     <details>
-      <summary><strong>How other stacks compare</strong><span>Median hours to fix since April 2026</span></summary>
+      <summary><strong>How other stacks compare</strong><span>Median hours to fix since April 2026, as context only</span></summary>
       <div class="details-body">
-        <p class="small">s2script, SwiftlyS2, ModSharp and Plugify are other CS2 plugin frameworks; cs2kz and CS2Fixes are single-purpose Metamod plugins. Read the medians with care: surface size confounds them. Hours from the build to the first commit that restored function, n = 2–7 breaking builds per stack. s2script and cs2kz bind far fewer signatures than CounterStrikeSharp, and a larger surface breaks more often. SwiftlyS2 has a large surface, which suggests slots in data and its update process explain part of its gap. CounterStrikeSharp's median excludes the still-open 1.42.0.1 break. CS2Fixes times are on its dev branch. ModSharp's status is inferred from its code.</p>
+        <p class="small">These medians are context, not a ranking. A larger binding surface breaks more often and takes longer to fix, and the samples are small (n = 2–7 breaking builds per stack). s2script and cs2kz bind far fewer signatures than CounterStrikeSharp. SwiftlyS2 has a large surface, which suggests slots in data and its update process explain part of its time.</p>
+        <p class="small">s2script, SwiftlyS2, ModSharp and Plugify are other CS2 plugin frameworks; cs2kz and CS2Fixes are single-purpose Metamod plugins. Hours run from the build to the first commit that restored function. CounterStrikeSharp's median excludes 1.42.0.1, which was fixed after the study's cutoff. CS2Fixes times are on its dev branch. ModSharp's status is inferred from its code. Listed alphabetically.</p>
         <div class="scroll">
           <table>
             <thead><tr><th>Stack</th><th>Vtable slots from</th><th class="num">Median fix</th><th>1.42.0.1</th></tr></thead>
             <tbody>
-              <tr><td>s2script</td><td>headers, checked at boot</td><td class="num">~2 h</td><td>hooks switched off safely; fixed in ~1.5 h</td></tr>
-              <tr><td>SwiftlyS2</td><td>data (hooks), headers (calls)</td><td class="num">~5 h</td><td>JSON fix after 4.6 h</td></tr>
+              <tr><td>CounterStrikeSharp</td><td>headers</td><td class="num">~25 h</td><td>s2sdk patch vendored; v1.0.381 the next day</td></tr>
+              <tr><td>CS2Fixes</td><td>headers</td><td class="num">~17 h</td><td>unknown</td></tr>
               <tr><td>cs2kz</td><td>headers</td><td class="num">~10 h</td><td>~3 h via a forked SDK</td></tr>
               <tr><td>Metamod:Source</td><td>headers</td><td class="num">~10 h</td><td>unaffected</td></tr>
-              <tr><td>Plugify s2sdk</td><td>headers</td><td class="num">~12 h</td><td>header fixed, awaiting a binary release</td></tr>
               <tr><td>ModSharp</td><td>detours plus JSON</td><td class="num">~12.5 h</td><td>runs; two JSON slot hooks shifted</td></tr>
-              <tr><td>CS2Fixes</td><td>headers</td><td class="num">~17 h</td><td>unknown</td></tr>
-              <tr><td>CounterStrikeSharp</td><td>headers</td><td class="num">~25 h</td><td>open at the time of writing</td></tr>
+              <tr><td>Plugify s2sdk</td><td>headers</td><td class="num">~12 h</td><td>header fixed, awaiting a binary release</td></tr>
+              <tr><td>s2script</td><td>headers, checked at boot</td><td class="num">~2 h</td><td>hooks switched off safely; fixed in ~1.5 h</td></tr>
+              <tr><td>SwiftlyS2</td><td>data (hooks), headers (calls)</td><td class="num">~5 h</td><td>JSON fix after 4.6 h</td></tr>
             </tbody>
           </table>
         </div>
-        
       </div>
     </details>
     <details>
       <summary><strong>Method notes</strong><span>Sources, incident definition, how hours are counted</span></summary>
       <div class="details-body">
         <ul>
-          <li>Incidents: 66 hand-checked CounterStrikeSharp fix commits grouped into 39 incidents, Nov 2023 to Nov 2026. The last, 1.42.0.1, is still open and is modelled from its known cause. By build, 38 of 361 CS2 builds since October 2023 needed a gamedata or SDK fix. Two reported breaks with no CounterStrikeSharp commit (CounterStrikeSharp #1324 and #1500) are excluded.</li>
+          <li>Incidents: 66 hand-checked CounterStrikeSharp fix commits grouped into 39 incidents, Nov 2023 to Nov 2026. The last, 1.42.0.1, was still open at the study's cutoff and is modelled from its known cause; it was fixed in v1.0.381 on Nov 24. By build, 38 of 361 CS2 builds since October 2023 needed a gamedata or SDK fix. Two reported breaks with no CounterStrikeSharp commit (CounterStrikeSharp #1324 and #1500) are excluded.</li>
           <li>Build times are commit times in SteamDB's public GameTracking-CS2 repository, in UTC (±1 h): 1.41.9.7 on Nov 11, 1.42.0.0 on Nov 20, 1.42.0.1 on Nov 23 2026.</li>
           <li>Each incident is broken into items (signature, offset, compiled slot, struct layout, link error, SDK refactor, schema rename, behaviour change). A step removes the items it handles; the incident's outcome is then its worst remaining item: avoided, data push, feature off, or crash.</li>
           <li>Degraded time runs from the build to the first fix release. Effective outage counts degraded time as outage while a core feature is down.</li>
+          <li>The baseline counts a fix as reaching servers with its release; deliveries through the Windows-only gamedata updater are not yet modelled.</li>
           <li>The healing test used old binaries rebuilt from public IDA databases (checked byte-for-byte against a real build), with CounterStrikeSharp's own later gamedata as ground truth.</li>
           <li>The SDK history covers 1,347 hl2sdk-cs2 / s2sdk commits since March 2023, matched against 200 CS2 update posts.</li>
         </ul>
@@ -409,6 +608,13 @@ footer { font-size: var(--step--1); color: var(--muted); border-top: 1px solid v
   </div>
 </section>
 
-<footer>Built from public repositories, issue trackers and Linux server binaries. Figures are as of November 25 2026; the backtest is a model with the assumptions above.</footer>
+<footer>
+  <p>Built from public repositories, issue trackers and Linux server binaries. Figures are as of November 25 2026; the backtest is a model with the assumptions above.</p>
+  <p>The recommendations are the author's own. No CounterStrikeSharp maintainer has reviewed this note yet.</p>
+</footer>
 
 </main>
+
+
+
+</body></html>

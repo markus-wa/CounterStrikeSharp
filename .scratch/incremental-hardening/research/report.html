@@ -179,7 +179,7 @@ details{overflow:hidden}
   <header>
     <div class="eyebrow">Research report · CounterStrikeSharp / Metamod:Source / hl2sdk-cs2</div>
     <h1>CS2 Update Breakage Study</h1>
-    <p class="meta">Why does the CS2 plugin stack break on game updates, how much of that is unavoidable, and could a new toolkit hold up better? Reference build: CS2 <code>1.42.0.0</code> (Nov 20 2026). Last updated <span id="updated">2026-11-25, backwards-compatibility notes added to the plan</span>.</p>
+    <p class="meta">Why does the CS2 plugin stack break on game updates, how much of that is unavoidable, and could a new toolkit hold up better? Reference build: CS2 <code>1.42.0.0</code> (Nov 20 2026). Last updated <span id="updated">2026-12-03, AG2 link break added to the backtest (A–C outage 364 h) and spec E added to the plan</span>.</p>
   </header>
   <nav class="toc" aria-label="Sections">
     <a href="#answer">Answer</a><a href="#taxonomy">What breaks</a><a href="#design">Toolkit design</a><a href="#stacks">Stacks</a><a href="#plan">The plan</a><a href="#backtest">Backtest</a><a href="#review">Review</a><a href="#evidence">Evidence</a>
@@ -215,7 +215,7 @@ details{overflow:hidden}
     </ul>
     <div class="stats">
       <div class="stat"><b>~11%</b><span>of CS2 builds needed a CounterStrikeSharp fix</span></div>
-      <div class="stat"><b>−62% · −46%</b><span>releases · outage hours with specs A–C (model)</span></div>
+      <div class="stat"><b>−62% · −40%</b><span>releases · outage hours with specs A–C (model)</span></div>
       <div class="stat"><b>0</b><span>fixes needed for name-based bindings in 3 years</span></div>
       <div class="stat"><b>6/10 · 6/6</b><span>broken signatures · moved offsets auto-healed with 0 wrong on real breaks (small n)</span></div>
     </div>
@@ -465,8 +465,8 @@ details{overflow:hidden}
   </section>
 
   <section class="r" id="plan">
-    <h2>The plan: four specs</h2>
-    <p>The incremental package (T1) is split into specs, built in order A → B → C. D is a separate, opt-in track. Each spec's effect is in the backtest bars below as a cumulative step.</p>
+    <h2>The plan: five specs</h2>
+    <p>The incremental package (T1) is split into specs, built in order A → B → C. D is a separate, opt-in track. E (tier0 at runtime, struct layouts checked at boot) builds on A and C; its effect is under the outage bars. Each spec's effect is in the backtest bars below as a cumulative step.</p>
     <div class="specs">
       <div class="spec a">
         <div class="spec-h"><strong>A · Fail soft per Engine Feature</strong><span class="meta">I1–I3 · 15 tickets, 10 must</span><span class="v a">ready</span></div>
@@ -481,12 +481,17 @@ details{overflow:hidden}
       <div class="spec">
         <div class="spec-h"><strong>C · Fast fix: signed updater and CI per build</strong><span class="meta">I6–I7 · not written yet</span><span class="v i">planned</span></div>
         <p>Signed gamedata keyed by build ID, downloaded on both OSes. A CI job boots each new build and runs the native tests. A pushed blank binding works as a kill switch.</p>
-        <p class="gets">Gets: most fixes become a data push instead of a release, and the kill switch turns the IGameSystem and semantic crashes into "feature off". <b>A–C: −62% releases, −46% outage hours</b>, the old T1 result. It doesn't make humans faster, so total broken time stays where B left it; cutting it further needs auto-publish (T2).</p>
+        <p class="gets">Gets: most fixes become a data push instead of a release, and the kill switch turns the IGameSystem and semantic crashes into "feature off". <b>A–C: −62% releases, −40% outage hours</b>, the T1 result (−46% before AG2's tier0 link break was added to the model on 2026-12-03). It doesn't make humans faster, so total broken time stays where B left it; cutting it further needs auto-publish (T2).</p>
       </div>
       <div class="spec d">
         <div class="spec-h"><strong>D · Own loader as opt-in Proxy Mode</strong><span class="meta">17 tickets, 11 must + 1 human · independent</span><span class="v a">ready</span></div>
         <p>An optional <code>gameinfo.gi</code> line makes a small CSSharp proxy Metamod's game DLL. CSSharp then runs on its own host and KHook, keeps Metamod plugins working, and falls back to today's Plugin Mode if the line is lost. Linux first.</p>
         <p class="gets">Gets: CSSharp keeps running when only Metamod breaks (Metamod #278 and #288: ~14–17 days each on some Linux servers). <b>No change in the bars below</b>: in 7 of 9 Metamod load failures CSSharp shared the root cause (tier0, SDK structs), so a loader alone saves ≤8% of Metamod's 162 h.</p>
+      </div>
+      <div class="spec">
+        <div class="spec-h"><strong>E · tier0 at runtime, struct layouts checked at boot</strong><span class="meta">E02–E10 · 9 tickets, 7 must · needs A and C</span><span class="v a">ready</span></div>
+        <p>The core stops importing tier0 at link time: all 65 imports are defined in-tree, 37 as libc or own code, the rest resolved at load by name with alternative names and, where possible, an own fallback; only <code>g_pMemAlloc</code> has none. A CI link guard blocks new imports. Hard-coded struct layouts are read from the schema or checked by boot self-tests, and a failed check disables only the Engine Features that depend on it. Linux first.</p>
+        <p class="gets">Gets: the 364 outage hours left after A–C (8 incidents, all tier0 link breaks or struct layouts) drop to <b>157 h</b>, Metamod's own outage in the same incidents; <b>0 h with D</b>. tier0 alone 298 h, struct checks alone 300 h. With the must set only (no displacement heuristics for CheckTransmit, NetworkStateChanged, EmitSound_t…) Jul and Oct 2025 stay down: <b>252 h</b>. Degraded hours not modelled.</p>
       </div>
     </div>
     <p style="margin-top:12px"><strong>Backwards compatibility.</strong> The maintainer's one condition is backwards compatibility, and the plugin API is additive throughout (ADR-0001). A few changes still alter behaviour, but only on paths that are already broken today. Three of them need the maintainer's OK before upstreaming: schema misses that throw, strict core signatures, and the Linux updater.</p>
@@ -519,12 +524,12 @@ details{overflow:hidden}
             <tr><td>Releases needed</td><td>39</td><td>39</td><td>33</td><td><strong>15</strong></td><td>15</td><td>8</td></tr>
             <tr><td>Fix commits</td><td>66</td><td>66</td><td>57</td><td><strong>18</strong></td><td>18</td><td>10</td></tr>
             <tr><td>Follow-up corrections</td><td>25</td><td>25</td><td>20</td><td><strong>4</strong></td><td>4</td><td>2</td></tr>
-            <tr><td>Outage hours</td><td>606</td><td>522</td><td>471</td><td><strong>329</strong></td><td>329</td><td>0</td></tr>
+            <tr><td>Outage hours</td><td>606</td><td>522</td><td>471</td><td><strong>364</strong></td><td>364</td><td>0</td></tr>
             <tr><td>Effective outage hours</td><td>635</td><td>583</td><td>532</td><td><strong>460</strong></td><td>460</td><td>415</td></tr>
             <tr><td>Broken or degraded hours</td><td>1,871</td><td>1,871</td><td>1,712</td><td><strong>1,712</strong></td><td>1,712</td><td>1,689</td></tr>
           </tbody>
         </table></div>
-        <p class="meta">Method: the T1 model's hand-labelled outcome per incident, with each spec's part removed. Without C, every fix is a release and there is no kill switch, so IGameSystem (G) and semantic (M) crashes stay crashes. Without B, slot and vfunc-offset shifts stay undetected and still crash. New since the earlier T1 run: spec B heals moved offsets and slots at boot, so 6 offset- or slot-only incidents count as avoided, which trims A–C's broken-or-degraded hours (1,871 → 1,712) and effective outage (464 → 460). Script: <code>research/specsplit/split.py</code>.</p>
+        <p class="meta">Method: the T1 model's hand-labelled outcome per incident, with each spec's part removed. Without C, every fix is a release and there is no kill switch, so <code>game-system</code> and <code>semantic</code> crashes stay crashes. Without B, slot and vfunc-offset shifts stay undetected and still crash. New since the earlier T1 run: spec B heals moved offsets and slots at boot, so 6 offset- or slot-only incidents count as avoided, which trims A–C's broken-or-degraded hours (1,871 → 1,712) and effective outage (464 → 460). Script: <code>research/specsplit/split.py</code>. A–C was 329 h before AG2's tier0 link item was added to the G1 model on 2026-12-03 (from E01).</p>
       </div>
     </details>
   </section>
@@ -560,14 +565,14 @@ details{overflow:hidden}
         <div class="cb-row ref-first"><span class="cb-lab">Metamod</span><span class="cb-track"><span class="cb-fill ref" style="width:12.0%" data-tip="Metamod:Source: 3 follow-up commits"></span></span><span class="cb-val">3</span><span class="cb-dim"></span></div>
       </div>
       <div class="cb">
-        <div class="cb-head"><strong>Outage hours</strong> <span>crashed or not loading · today 606 h</span><span class="cb-cap" title="Share of the ideal stack's reduction that the incremental changes already deliver">A–C captures <b>46%</b> of ideal gain</span></div>
-        <div class="cb-row"><span class="cb-lab"><strong>CSSharp</strong></span><span class="cb-track"><span class="cb-fill ref" style="width:100.0%" data-tip="today: 606 h"></span><span class="cb-fill sa" style="width:86.1%" data-tip="A: 522 h"></span><span class="cb-fill sab" style="width:77.7%" data-tip="A–B: 471 h"></span><span class="cb-fill inc" style="width:54.3%" data-tip="A–C and A–D: 329 h"></span></span><span class="cb-val">329 h</span><span class="cb-red">−46%</span></div>
-        <div class="cb-steps"><span><i class="dot ref"></i>today 606 h</span> <span class="arr">→</span> <span><i class="dot sa"></i>A 522 h</span> <span class="arr">→</span> <span><i class="dot sab"></i>A–B 471 h</span> <span class="arr">→</span> <span><i class="dot inc"></i>A–C 329 h</span> <span class="arr">→</span> <span class="nc">A–D no change</span></div>
+        <div class="cb-head"><strong>Outage hours</strong> <span>crashed or not loading · today 606 h</span><span class="cb-cap" title="Share of the ideal stack's reduction that the incremental changes already deliver">A–C captures <b>40%</b> of ideal gain</span></div>
+        <div class="cb-row"><span class="cb-lab"><strong>CSSharp</strong></span><span class="cb-track"><span class="cb-fill ref" style="width:100.0%" data-tip="today: 606 h"></span><span class="cb-fill sa" style="width:86.1%" data-tip="A: 522 h"></span><span class="cb-fill sab" style="width:77.7%" data-tip="A–B: 471 h"></span><span class="cb-fill inc" style="width:60.1%" data-tip="A–C and A–D: 364 h"></span></span><span class="cb-val">364 h</span><span class="cb-red">−40%</span></div>
+        <div class="cb-steps"><span><i class="dot ref"></i>today 606 h</span> <span class="arr">→</span> <span><i class="dot sa"></i>A 522 h</span> <span class="arr">→</span> <span><i class="dot sab"></i>A–B 471 h</span> <span class="arr">→</span> <span><i class="dot inc"></i>A–C 364 h</span> <span class="arr">→</span> <span class="nc">A–D no change</span></div>
         <div class="cb-row"><span class="cb-lab"><strong>Ideal stack</strong></span><span class="cb-track"><span class="cb-fill ide" style="width:0.0%" data-tip="base: 0 h"></span></span><span class="cb-val">0 h</span><span class="cb-red">−100%</span></div>
         <div class="cb-row ref-first"><span class="cb-lab">s2script</span><span class="cb-track"><span class="cb-fill ext" style="width:23.4%" data-tip="s2script: counts on the builds since Jul 2026, scaled by the ratio to CounterStrikeSharp on the same builds: 23 h vs 99 h → ~142 h"></span></span><span class="cb-val">~142 h</span><span class="cb-dim"></span></div>
         <div class="cb-row"><span class="cb-lab">SwiftlyS2</span><span class="cb-track"><span class="cb-fill ext" style="width:74.4%" data-tip="SwiftlyS2: counts on the builds since Apr 2026, scaled by the ratio to CounterStrikeSharp on the same builds (upper bound): 100 h vs 134 h → ~451 h"></span></span><span class="cb-val">~451 h</span><span class="cb-dim"></span></div>
         <div class="cb-row"><span class="cb-lab">Metamod</span><span class="cb-track"><span class="cb-fill ref" style="width:26.7%" data-tip="Metamod:Source: 162 h from build to the first fixed dev build, 9 load failures"></span></span><span class="cb-val">162 h</span><span class="cb-dim"></span></div>
-        <div class="cb-note">Auto-publish does not change crash hours; the ideal stack turns them all into degraded time.</div>
+        <div class="cb-note">Auto-publish does not change crash hours; the ideal stack turns them all into degraded time. Spec E on top of A–C: 157 h (252 h with the must set only); with D as well: 0 h.</div>
       </div>
     </div>
     <h3>What the degraded hours cost</h3>
@@ -597,14 +602,14 @@ details{overflow:hidden}
     <ul class="compact">
       <li><strong>Total broken time barely moves, unless gamedata publishes itself.</strong> A–C trims it to 1,712 h (−8%, all from B healing offset- and slot-only updates) and the base ideal stack only reaches 1,689 h; most of it becomes "some features off" instead of "server down". CI that publishes re-derived gamedata within about an hour, when two anchors agree (T2, not in specs A–D), cuts it to about 1,396 h (−25%) and effective outage to about 426 h (−33%); those two values come from the earlier T1 run, before B's boot heal was counted. The model uses the measured heal rates: all moved offsets and ~60% of broken signatures; targets with no anchor, such as StartTouch, always wait for a human.</li>
       <li><strong>The ideal stack’s lead on total broken time is small.</strong> With the same auto-publish rule it reaches about 1,323 h (−29%) and 317 h effective outage (−50%), with no crash hours. It turns former crashes into degraded hours, and what remains needs a human (anchor-less signatures, behaviour changes, schema renames), timed with CounterStrikeSharp’s historical fix times.</li>
-      <li><strong>Most degraded time is slow human fixes, not big breaks.</strong> Six gamedata-only incidents that took over 100 h each make up 824 h, 60% of A–C's degraded time (1,383 h), and each touched only 1–6 bindings. Auto-publishing or maintainers in other time zones fix this; architecture doesn't.</li>
+      <li><strong>Most degraded time is slow human fixes, not big breaks.</strong> Six gamedata-only incidents that took over 100 h each make up 824 h, 61% of A–C's degraded time (1,348 h), and each touched only 1–6 bindings. Auto-publishing or maintainers in other time zones fix this; architecture doesn't.</li>
       <li><strong>The longest-degraded features are mostly niche:</strong> weapons, player management (CommitSuicide alone is 597 h), entity spawn, round control, PostThink and triggers. None of seven popular plugins sampled uses PostThink or the trigger signatures. The ideal stack's automatic offset healing cuts slay, teleport and respawn downtime to almost nothing.</li>
       <li><strong>Every server type is touched, few are crippled.</strong> Competitive, retakes, DM with skins and admin servers have at least one used feature off for 50–85% of degraded hours, but core features only 7–9% (incremental) or 23–25% (ideal, which inherits former outages).</li>
     </ul>
     <details class="ev sub" id="degraded-detail">
       <summary><span class="st">Feature map, hours per feature, and impact by server type</span><span class="tk">Which bindings back which plugin features, and how long each group would be down</span></summary>
       <div class="db">
-        <p class="meta">The hours and server-type tables below come from the earlier T1 run ("incremental"), before spec B's boot heal was counted. With it, A–C has 1,383 degraded hours with a core feature down for 131 h.</p>
+        <p class="meta">The hours and server-type tables below come from the earlier T1 run ("incremental"), before spec B's boot heal was counted. With it, A–C has 1,348 degraded hours with a core feature down for 96 h.</p>
         <h3>Bindings behind each feature group</h3>
         <div class="tbl"><table>
           <thead><tr><th>Group</th><th>Bindings</th><th>What plugins lose</th><th>Criticality</th></tr></thead>
@@ -647,8 +652,8 @@ details{overflow:hidden}
             <tr><td>Game events (core)</td><td>70 h</td><td>316 h</td><td></td></tr>
             <tr><td>Networked writes (core)</td><td>64 h</td><td>249 h</td><td></td></tr>
             <tr><td>Transmit / sounds</td><td>66 / 35 h</td><td>248 / 248 h</td><td></td></tr>
-            <tr><td><strong>Wall-clock degraded</strong></td><td><strong>1,542 h</strong></td><td><strong>1,689 h</strong></td><td>today: 1,265 h degraded plus 606 h outage</td></tr>
-            <tr><td><strong>Core down</strong></td><td><strong>135 h (9%)</strong></td><td><strong>415 h (25%)</strong></td><td>ideal inherits former outages as "up, core broken"</td></tr>
+            <tr><td><strong>Wall-clock degraded</strong></td><td><strong>1,507 h</strong></td><td><strong>1,689 h</strong></td><td>today: 1,265 h degraded plus 606 h outage</td></tr>
+            <tr><td><strong>Core down</strong></td><td><strong>100 h (7%)</strong></td><td><strong>415 h (25%)</strong></td><td>ideal inherits former outages as "up, core broken"</td></tr>
           </tbody>
         </table></div>
         <p>Groups overlap in time, so the rows add up to more than wall-clock hours. The ideal stack shows more hours in many groups because incidents that were outages become degraded time spread across groups.</p>
@@ -671,7 +676,7 @@ details{overflow:hidden}
     </details>
     <p class="meta">Reference bars are actual history, not a model. Metamod:Source is counted directly over the same Nov 2023–Nov 2026 window: 9 updates where it failed to load, each fixed by an SDK update plus a rebuild. Its surface is tiny (a few hooks, no gamedata), so it is a floor, not a peer. Two single-setup Linux reports (Metamod #278, #288) are left out. s2script's track record here starts in July 2026, and SwiftlyS2’s history here starts in April 2026. For each, its counts on those builds are set against CounterStrikeSharp’s on the same builds, and that ratio is applied to the 3-year totals, so their bars are extrapolated from 6 and 7 incidents. Both are left off the commit cards, because commit counts mostly reflect each repo’s commit style, not how much an update cost. SwiftlyS2’s bars are an upper bound: every break counts as an outage, though August’s may only have switched features off (−34% if so). AnimGraph 2 (45 h) and July (36 h) are 80% of its outage hours; on the three breaking builds since September it was down 8 h against CounterStrikeSharp’s 64 h. Hours run from the build to the first fix commit; s2script’s September 2026 break (16 signatures, fixed after 5 days) switched features off rather than crashing.</p>
     <p class="meta">Incidents fixed with no human at all: 0% today, 0% with A, ~15% with A–B or A–C (6 offset- or slot-only incidents heal at boot), ~18% ideal (probably understated; see the empirical check).</p>
-    <p><strong>The incremental changes deliver about 75–80% of the ideal stack's reduction in releases and about half of its reduction in outage.</strong> The ideal stack adds about 7 fewer code releases over three years. It turns the remaining ~110 outage hours a year into degraded time, with the server up and some features off. About 18% of incidents need no human at all; the real-update test suggests more, since two agreeing anchors healed about 60% of broken signatures against the 25% the model assumed, but the T2 and ideal columns were not re-run with that rate (only the auto-publish bars use it).</p>
+    <p><strong>The incremental changes deliver about 75–80% of the ideal stack's reduction in releases and about 40% of its reduction in outage.</strong> The ideal stack adds about 7 fewer code releases over three years. It turns the remaining ~120 outage hours a year into degraded time, with the server up and some features off. About 18% of incidents need no human at all; the real-update test suggests more, since two agreeing anchors healed about 60% of broken signatures against the 25% the model assumed, but the T2 and ideal columns were not re-run with that rate (only the auto-publish bars use it).</p>
     <p class="meta">Total broken-or-degraded hours barely change in either scenario: a human still makes the data fix, and fixes land the morning after Valve's ~23:00 UTC releases. Only auto-publishing or maintainers in other time zones shorten that (auto-publish modelled above: −25% incremental, −29% ideal). Human effort hours are not measured, because there is no effort data in the history. The remaining gap needs the structural changes: own loader, no compiled SDK headers, and runtime struct offsets.</p>
     <details class="ev sub" id="backtest-scenarios">
       <summary><span class="st">Scenarios and full results</span><span class="tk">What T1, T2 and the ideal stack include, and the result for each</span></summary>
@@ -687,19 +692,19 @@ details{overflow:hidden}
         <tr><td>Incidents avoided or data-only (of 39)</td><td>62%</td><td>62% (15% fully avoided)</td><td>79% (18% avoided)</td></tr>
         <tr><td>Fix commits avoided or data-only (of 66)</td><td>73%</td><td>73% (~22% avoided)</td><td>85% (~28% avoided)</td></tr>
         <tr><td>Follow-up corrections avoided or data-only (of 25)</td><td>84%</td><td>84%</td><td>92%</td></tr>
-        <tr><td>Outage hours left (of 606 h, 17 incidents)</td><td><strong>329 h</strong> (54%)</td><td>329 h</td><td><strong>0 h</strong>, all degraded instead</td></tr>
+        <tr><td>Outage hours left (of 606 h, 17 incidents)</td><td><strong>364 h</strong> (60%)</td><td>364 h</td><td><strong>0 h</strong>, all degraded instead</td></tr>
         <tr><td>Incidents still needing a code change and release</td><td>15</td><td>15</td><td>8</td></tr>
       </tbody>
     </table></div>
       </div>
     </details>
     <details class="ev sub" id="backtest-meaning">
-      <summary><span class="st">What this means</span><span class="tk">T1 halves downtime; T2 saves effort, not downtime; 8 incidents are irreducible; humans stay on the critical path</span></summary>
+      <summary><span class="st">What this means</span><span class="tk">T1 cuts downtime by about 40%; T2 saves effort, not downtime; 8 incidents are irreducible; humans stay on the critical path</span></summary>
       <div class="db">
     <ul class="compact">
-      <li><strong>T1 gets most of the way on work, half on downtime.</strong> Most fixes become a gamedata push with no release, and crash hours roughly halve. The 1.42.0.1 break would have been a non-event: spec B's boot check heals all 10 shifted <code>ISource2Server</code> hooks, GameFrame included.</li>
+      <li><strong>T1 gets most of the way on work, about 40% on downtime.</strong> Most fixes become a gamedata push with no release, and crash hours drop by about 40%. The 1.42.0.1 break would have been a non-event: spec B's boot check heals all 10 shifted <code>ISource2Server</code> hooks, GameFrame included.</li>
       <li><strong>T2's regeneration alone saves human effort, not downtime; only auto-publishing its results shortens broken time (about −25%).</strong> It mostly re-derives vfunc offsets automatically (Respawn and CommitSuicide alone changed about 30 times each). Signatures mostly still need approval because few have two agreeing anchors.</li>
-      <li><strong>The remaining T1 outages come from two things:</strong> tier0 and loader link breaks (Armory, July 2025, July 2026) and hard-coded struct layouts. Only the ideal design removes those.</li>
+      <li><strong>The remaining T1 outages come from two things:</strong> tier0 and loader link breaks (Armory, July 2025, AnimGraph 2, July 2026) and hard-coded struct layouts. Spec E targets both: 157 h left after A–C, 0 h with D.</li>
       <li><strong>The worst outage is not fixable by T1:</strong> July 2025 (about 6 days). Metamod itself broke, struct layouts and NetworkStateChanged semantics changed, and the ConVar rewrite was needed. Even the ideal stack would only have turned it into 6 days with features disabled.</li>
       <li><strong>Irreducible in every scenario:</strong> 8 incidents with semantic or prototype changes, including AnimGraph 2 in April 2026, the Nov 2026 net message change and the Feb 2024 update.</li>
       <li><strong>Humans stay on the critical path:</strong> fixes land 09–14 UTC while Valve ships around 23:00 UTC. Long gamedata-only waits (173 h in March 2026, 104 h in October 2026) become harmless degradation, but are still slow without automation or another time zone.</li>
@@ -732,7 +737,7 @@ details{overflow:hidden}
         <div class="tbl"><table>
           <thead><tr><th>Gap</th><th>Ideal-stack remedy</th><th>Past incidents</th></tr></thead>
           <tbody>
-            <tr><td>tier0 and loader link breaks</td><td>Own loader, <code>dlsym</code> with fallback, no static SDK libraries</td><td>Feb 2024, Armory Oct 2024, Jul 2025, Jul 2026, plus Metamod-only Jan 2026 and May 2026</td></tr>
+            <tr><td>tier0 and loader link breaks</td><td>Own loader, <code>dlsym</code> with fallback, no static SDK libraries</td><td>Feb 2024, Armory Oct 2024, Jul 2025, AnimGraph 2 (Apr 2026), Jul 2026, plus Metamod-only Jan 2026 and May 2026</td></tr>
             <tr><td>Hard-coded struct layouts</td><td>Offsets extracted from code or schema class sizes, checked at boot</td><td>SubclassID (Feb 2024), entity-listener vector (Dec 2024), ConVar layout (May 2025), CheckTransmit structs (Jul 2025), HitGroup (Aug 2025), EntityIdentity and EmitSound_t (Oct 2025), listener hack (Jan 2026)</td></tr>
             <tr><td>IGameSystem, which CounterStrikeSharp implements itself, so slot data does not help</td><td>Build its vtable at runtime aligned to the engine's RTTI (inferred, untested)</td><td>8 incidents: May 2024, Jul, Aug and Sep 2025, Dec 2025, Jan, Apr and Jul 2026</td></tr>
             <tr><td>SDK refactors pulled in by bumps</td><td>No SDK dependency</td><td>May 2025, Jul 2025, Sep 2026, Oct 2026</td></tr>
@@ -745,45 +750,45 @@ details{overflow:hidden}
     <details class="ev sub" id="backtest-table">
       <summary><span class="st">Per-incident outcomes</span><span class="tk">39 incidents: avoided, data-only, softer (feature off, still needs code) or same</span></summary>
       <div class="db">
-        <p>Item codes: S signature, O vfunc index, V vtable compiled from headers, G IGameSystem implemented by CounterStrikeSharp, T hard-coded struct layout, L tier0 or loader link, R SDK refactor, N schema rename, M semantic or prototype change, A ambiguous old signature. Impact: F feature broken, C crash, L framework fails to load. Fix time is hours to the first release with the fix, and to the last follow-up.</p>
+        <p>Item categories: <code>signature</code>, <code>vfunc</code> (vfunc index), <code>compiled-vtable</code> (vtable compiled from headers), <code>game-system</code> (<code>IGameSystem</code> implemented by CounterStrikeSharp), <code>struct</code> (hard-coded struct layout), <code>link</code> (tier0 or loader link), <code>sdk-refactor</code>, <code>schema</code> (schema rename), <code>semantic</code> (semantic or prototype change), <code>ambiguous</code> (ambiguous old signature). Impact: <code>feature</code> (feature broken), <code>crash</code>, <code>no-load</code> (framework fails to load). Fix time is hours to the first release with the fix, and to the last follow-up.</p>
         <div class="tbl"><table>
           <thead><tr><th>#</th><th>Date / build</th><th>Items</th><th>Impact</th><th>Fix h</th><th>Commits (follow-ups)</th><th>T1 · T2 · Ideal</th></tr></thead>
           <tbody>
-            <tr><td>1</td><td>2023-11-02 1.39.6.6</td><td>S O</td><td>F</td><td>125</td><td>1</td><td>data · data · data</td></tr>
-            <tr><td>2</td><td>2023-11-09</td><td>S O A</td><td>F</td><td>147 / 288</td><td>3 (2)</td><td>data · data · data</td></tr>
-            <tr><td>3</td><td>2023-11-21</td><td>S O</td><td>F</td><td>174</td><td>1</td><td>data · data · data</td></tr>
-            <tr><td>4</td><td>2023-12-14</td><td>O</td><td>F</td><td>5</td><td>1</td><td>data · avoided · avoided</td></tr>
-            <tr><td>5</td><td>2024-01-19</td><td>O</td><td>F</td><td>42</td><td>1</td><td>data · avoided · avoided</td></tr>
-            <tr><td>6</td><td>2024-02-07 Call to Arms</td><td>L S A O T M</td><td>L</td><td>30 / 73</td><td>3 (2)</td><td>same · same · softer</td></tr>
-            <tr><td>7</td><td>2024-02-28</td><td>O</td><td>F</td><td>4</td><td>1</td><td>data · avoided · avoided</td></tr>
-            <tr><td>8</td><td>2024-04-25</td><td>S N V</td><td>F</td><td>7 / 120</td><td>3 (2)</td><td>softer · softer · data</td></tr>
-            <tr><td>9</td><td>2024-05-23</td><td>S O M V G N</td><td>C</td><td>35 / 169</td><td>4 (3)</td><td>softer · softer · softer</td></tr>
-            <tr><td>10–13</td><td>2024-06 to 2024-08</td><td>S (O)</td><td>F</td><td>15–101</td><td>1–2 each</td><td>data · data · data</td></tr>
-            <tr><td>14</td><td>2024-10-02 Armory</td><td>L S O V N</td><td>C+L</td><td>39 / 76</td><td>2 (1)</td><td>same · same · data</td></tr>
-            <tr><td>15</td><td>2024-10-15</td><td>S O</td><td>F</td><td>74 / 121</td><td>2 (1)</td><td>data · data · data</td></tr>
-            <tr><td>16</td><td>2024-12-19</td><td>S T</td><td>L</td><td>13</td><td>2 (1)</td><td>same · same · data</td></tr>
-            <tr><td>17</td><td>2025-03-31</td><td>S</td><td>F</td><td>3 / 74</td><td>2 (1)</td><td>data · data · data</td></tr>
-            <tr><td>18</td><td>2025-05-07</td><td>R T (ConVar)</td><td>?</td><td>52</td><td>1</td><td>same · same · data</td></tr>
-            <tr><td>19</td><td>2025-07-02</td><td>S A</td><td>C</td><td>32 / 98</td><td>2 (1)</td><td>data · data · data</td></tr>
-            <tr><td>20</td><td>2025-07-28 P19388062</td><td>L S A O T M R V G N</td><td>L</td><td>146 / 157</td><td>3 (1)</td><td>same · same · softer</td></tr>
-            <tr><td>21</td><td>2025-08-14</td><td>V G S O T</td><td>C</td><td>4 / 148</td><td>4 (3)</td><td>softer · softer · data</td></tr>
-            <tr><td>22–23</td><td>2025-08-26 / 09-03</td><td>O</td><td>F</td><td>108 / 1</td><td>1 each</td><td>data · avoided · avoided</td></tr>
-            <tr><td>24</td><td>2025-09-16</td><td>V G S O M</td><td>C?</td><td>32</td><td>1</td><td>softer · softer · softer</td></tr>
-            <tr><td>25</td><td>2025-10-14</td><td>S O T M N</td><td>L</td><td>32</td><td>2 (1)</td><td>same · same · softer</td></tr>
-            <tr><td>26</td><td>2025-10-29</td><td>S</td><td>F</td><td>2</td><td>1</td><td>data · data · data</td></tr>
-            <tr><td>27</td><td>2025-11-12</td><td>S</td><td>C</td><td>52</td><td>1</td><td>data · data · data</td></tr>
-            <tr><td>28</td><td>2025-12-06</td><td>G V</td><td>C</td><td>23</td><td>1</td><td>softer · softer · avoided</td></tr>
-            <tr><td>29</td><td>2026-01-21</td><td>S A O V G T N</td><td>L</td><td>35 / 78</td><td>4 (2)</td><td>same · same · data</td></tr>
-            <tr><td>30</td><td>2026-02-23</td><td>S A</td><td>F</td><td>51</td><td>1</td><td>data · data · data</td></tr>
-            <tr><td>31</td><td>2026-03-12</td><td>S</td><td>F</td><td>173</td><td>1</td><td>data · data · data</td></tr>
-            <tr><td>32</td><td>2026-04-20 AnimGraph 2</td><td>S A O V G M N</td><td>L</td><td>35 / 38</td><td>2 (1)</td><td>softer · softer · softer</td></tr>
-            <tr><td>33</td><td>2026-07-08</td><td>L S A O V G M N</td><td>L</td><td>35</td><td>1</td><td>same · same · softer</td></tr>
-            <tr><td>34</td><td>2026-08-24</td><td>S</td><td>F</td><td>14</td><td>1</td><td>data · data · data</td></tr>
-            <tr><td>35</td><td>2026-09-23</td><td>S A O V R N</td><td>C</td><td>36 / 76</td><td>3 (1)</td><td>data · data · data</td></tr>
-            <tr><td>36</td><td>2026-10-15</td><td>S (no anchor)</td><td>F</td><td>104</td><td>1</td><td>data · data · data</td></tr>
-            <tr><td>37</td><td>2026-10-22</td><td>V S R</td><td>C</td><td>15</td><td>1</td><td>data · data · data</td></tr>
-            <tr><td>38</td><td>2026-11-11</td><td>M (net message) S A</td><td>C</td><td>13 / 38</td><td>2 (1)</td><td>softer · softer · softer</td></tr>
-            <tr><td>39</td><td>2026-11-23 1.42.0.1</td><td>V</td><td>C</td><td>open</td><td>0</td><td>data · avoided · avoided</td></tr>
+            <tr><td>1</td><td>2023-11-02 1.39.6.6</td><td>signature, vfunc</td><td>feature</td><td>125</td><td>1</td><td>data · data · data</td></tr>
+            <tr><td>2</td><td>2023-11-09</td><td>signature, vfunc, ambiguous</td><td>feature</td><td>147 / 288</td><td>3 (2)</td><td>data · data · data</td></tr>
+            <tr><td>3</td><td>2023-11-21</td><td>signature, vfunc</td><td>feature</td><td>174</td><td>1</td><td>data · data · data</td></tr>
+            <tr><td>4</td><td>2023-12-14</td><td>vfunc</td><td>feature</td><td>5</td><td>1</td><td>data · avoided · avoided</td></tr>
+            <tr><td>5</td><td>2024-01-19</td><td>vfunc</td><td>feature</td><td>42</td><td>1</td><td>data · avoided · avoided</td></tr>
+            <tr><td>6</td><td>2024-02-07 Call to Arms</td><td>link, signature, ambiguous, vfunc, struct, semantic</td><td>no-load</td><td>30 / 73</td><td>3 (2)</td><td>same · same · softer</td></tr>
+            <tr><td>7</td><td>2024-02-28</td><td>vfunc</td><td>feature</td><td>4</td><td>1</td><td>data · avoided · avoided</td></tr>
+            <tr><td>8</td><td>2024-04-25</td><td>signature, schema, compiled-vtable</td><td>feature</td><td>7 / 120</td><td>3 (2)</td><td>softer · softer · data</td></tr>
+            <tr><td>9</td><td>2024-05-23</td><td>signature, vfunc, semantic, compiled-vtable, game-system, schema</td><td>crash</td><td>35 / 169</td><td>4 (3)</td><td>softer · softer · softer</td></tr>
+            <tr><td>10–13</td><td>2024-06 to 2024-08</td><td>signature (vfunc)</td><td>feature</td><td>15–101</td><td>1–2 each</td><td>data · data · data</td></tr>
+            <tr><td>14</td><td>2024-10-02 Armory</td><td>link, signature, vfunc, compiled-vtable, schema</td><td>crash, no-load</td><td>39 / 76</td><td>2 (1)</td><td>same · same · data</td></tr>
+            <tr><td>15</td><td>2024-10-15</td><td>signature, vfunc</td><td>feature</td><td>74 / 121</td><td>2 (1)</td><td>data · data · data</td></tr>
+            <tr><td>16</td><td>2024-12-19</td><td>signature, struct</td><td>no-load</td><td>13</td><td>2 (1)</td><td>same · same · data</td></tr>
+            <tr><td>17</td><td>2025-03-31</td><td>signature</td><td>feature</td><td>3 / 74</td><td>2 (1)</td><td>data · data · data</td></tr>
+            <tr><td>18</td><td>2025-05-07</td><td>sdk-refactor, struct (ConVar)</td><td>?</td><td>52</td><td>1</td><td>same · same · data</td></tr>
+            <tr><td>19</td><td>2025-07-02</td><td>signature, ambiguous</td><td>crash</td><td>32 / 98</td><td>2 (1)</td><td>data · data · data</td></tr>
+            <tr><td>20</td><td>2025-07-28 P19388062</td><td>link, signature, ambiguous, vfunc, struct, semantic, sdk-refactor, compiled-vtable, game-system, schema</td><td>no-load</td><td>146 / 157</td><td>3 (1)</td><td>same · same · softer</td></tr>
+            <tr><td>21</td><td>2025-08-14</td><td>compiled-vtable, game-system, signature, vfunc, struct</td><td>crash</td><td>4 / 148</td><td>4 (3)</td><td>softer · softer · data</td></tr>
+            <tr><td>22–23</td><td>2025-08-26 / 09-03</td><td>vfunc</td><td>feature</td><td>108 / 1</td><td>1 each</td><td>data · avoided · avoided</td></tr>
+            <tr><td>24</td><td>2025-09-16</td><td>compiled-vtable, game-system, signature, vfunc, semantic</td><td>crash?</td><td>32</td><td>1</td><td>softer · softer · softer</td></tr>
+            <tr><td>25</td><td>2025-10-14</td><td>signature, vfunc, struct, semantic, schema</td><td>no-load</td><td>32</td><td>2 (1)</td><td>same · same · softer</td></tr>
+            <tr><td>26</td><td>2025-10-29</td><td>signature</td><td>feature</td><td>2</td><td>1</td><td>data · data · data</td></tr>
+            <tr><td>27</td><td>2025-11-12</td><td>signature</td><td>crash</td><td>52</td><td>1</td><td>data · data · data</td></tr>
+            <tr><td>28</td><td>2025-12-06</td><td>game-system, compiled-vtable</td><td>crash</td><td>23</td><td>1</td><td>softer · softer · avoided</td></tr>
+            <tr><td>29</td><td>2026-01-21</td><td>signature, ambiguous, vfunc, compiled-vtable, game-system, struct, schema</td><td>no-load</td><td>35 / 78</td><td>4 (2)</td><td>same · same · data</td></tr>
+            <tr><td>30</td><td>2026-02-23</td><td>signature, ambiguous</td><td>feature</td><td>51</td><td>1</td><td>data · data · data</td></tr>
+            <tr><td>31</td><td>2026-03-12</td><td>signature</td><td>feature</td><td>173</td><td>1</td><td>data · data · data</td></tr>
+            <tr><td>32</td><td>2026-04-20 AnimGraph 2</td><td>link, signature, ambiguous, vfunc, compiled-vtable, game-system, semantic, schema</td><td>no-load</td><td>35 / 38</td><td>2 (1)</td><td>same · same · softer</td></tr>
+            <tr><td>33</td><td>2026-07-08</td><td>link, signature, ambiguous, vfunc, compiled-vtable, game-system, semantic, schema</td><td>no-load</td><td>35</td><td>1</td><td>same · same · softer</td></tr>
+            <tr><td>34</td><td>2026-08-24</td><td>signature</td><td>feature</td><td>14</td><td>1</td><td>data · data · data</td></tr>
+            <tr><td>35</td><td>2026-09-23</td><td>signature, ambiguous, vfunc, compiled-vtable, sdk-refactor, schema</td><td>crash</td><td>36 / 76</td><td>3 (1)</td><td>data · data · data</td></tr>
+            <tr><td>36</td><td>2026-10-15</td><td>signature (no anchor)</td><td>feature</td><td>104</td><td>1</td><td>data · data · data</td></tr>
+            <tr><td>37</td><td>2026-10-22</td><td>compiled-vtable, signature, sdk-refactor</td><td>crash</td><td>15</td><td>1</td><td>data · data · data</td></tr>
+            <tr><td>38</td><td>2026-11-11</td><td>semantic (net message), signature, ambiguous</td><td>crash</td><td>13 / 38</td><td>2 (1)</td><td>softer · softer · softer</td></tr>
+            <tr><td>39</td><td>2026-11-23 1.42.0.1</td><td>compiled-vtable</td><td>crash</td><td>open</td><td>0</td><td>data · avoided · avoided</td></tr>
           </tbody>
         </table></div>
         <p>Assumptions: an incident's outcome is its worst item. A signed data push that blanks a binding acts as a kill switch, which turns many crashes into softer outcomes. T2 publishes automatically only when two anchors agree. Slot shifts found by unambiguous neighbour alignment count as avoided, which is untested on a breaking update. Two incidents with no CounterStrikeSharp commit (#1324 and #1500) are excluded.</p>
@@ -1030,6 +1035,7 @@ details{overflow:hidden}
     <summary><span class="st">Activity log</span><span class="tk">What happened when</span></summary>
     <div class="db">
     <div class="log" id="log">
+      <div>2026-12-03 · <span>AG2's tier0 link break (v1.0.365, ThreadAtomicNotifyOne) added to the backtest: A–C outage 329 → 364 h (−40%), T1 degraded 1,542 → 1,507 h, core down 135 → 100 h. Spec E (tier0 at runtime, struct checks at boot) added to the plan: 157 h after A–C, 252 h with the must set only, 0 h with D</span></div>
       <div>2026-11-25 · <span>Counts reconciled from source data: 17 offset entries = 14 vtable indices + 3 struct offsets (11 checkable in libserver); 154 vs 230 signature changes explained; ModSharp 120 + 49 + 9 = 178; hash heal base explained</span></div>
       <div>2026-11-25 · <span>Added backwards-compatibility notes to the plan: behaviour changes per spec, and the ones that need the maintainer's OK (schema misses that throw, strict core signatures, Linux updater)</span></div>
       <div>2026-11-25 · <span>Consistency pass after an outside read: Metamod unaffected by 1.42.0.1 (its core hooks no ISource2Server slot), stale detour and 82% wording fixed, degraded tables marked as the earlier run, terms defined, research tracks renumbered 1–8, outcome codes spelled out</span></div>
@@ -1043,9 +1049,9 @@ details{overflow:hidden}
       <div>2026-11-25 · <span>Added SwiftlyS2 reference bars (−12% releases, −26% outage hours, upper bound); s2script removed from the commit cards</span></div>
       <div>2026-11-25 · <span>Backtest bars gained reference rows: CounterStrikeSharp today, Metamod:Source (actual, 9 load failures, 162 h) and s2script (scaled from Jul–Nov 2026)</span></div>
       <div>2026-11-24 · <span>Plan approved; 5 research agents launched in parallel</span></div>
-      <div>2026-11-24 · <span>Track A done: CounterStrikeSharp history classified (383 gamedata changes, 31 update clusters)</span></div>
-      <div>2026-11-24 · <span>Track D done: 9 stacks compared, automatic regeneration pipelines found, cs_script scope mapped</span></div>
-      <div>2026-11-24 · <span>Track B done: 1,347 SDK commits classified, 42 forced ABI episodes, interface versions never bumped</span></div>
+      <div>2026-11-24 · <span>Track 1 done: CounterStrikeSharp history classified (383 gamedata changes, 31 update clusters)</span></div>
+      <div>2026-11-24 · <span>Track 4 done: 9 stacks compared, automatic regeneration pipelines found, cs_script scope mapped</span></div>
+      <div>2026-11-24 · <span>Track 2 done: 1,347 SDK commits classified, 42 forced ABI episodes, interface versions never bumped</span></div>
       <div>2026-11-24 · <span>Degraded-time breakdown added: effective outage −27% incremental, −35% ideal; corrected the managed static-initializer claim</span></div>
       <div>2026-11-24 · <span>Stack comparison redrawn as a dot plot: hours to fix per breaking build, coloured by where vtable slots come from</span></div>
       <div>2026-11-24 · <span>Churn comparison redrawn as bars against today's baseline, with share of ideal gain captured</span></div>
@@ -1053,15 +1059,15 @@ details{overflow:hidden}
       <div>2026-11-24 · <span>Added churn comparison: incremental delivers ~75–80% of the ideal stack's release reduction and ~half its outage reduction</span></div>
       <div>2026-11-24 · <span>Empirical resolver backtest done: two-anchor rule healed 6/10 broken signatures and 6/6 offsets with 0 wrong; found the root cause of #1494</span></div>
       <div>2026-11-24 · <span>Backtest model done: incremental package makes 62% of incidents data-only and halves outage hours; resolver test still running</span></div>
-      <div>2026-11-24 · <span>Track G started on request: backtest of incremental CounterStrikeSharp changes against past updates</span></div>
+      <div>2026-11-24 · <span>Track 7 started on request: backtest of incremental CounterStrikeSharp changes against past updates</span></div>
       <div>2026-11-24 · <span>Stack audit done: every stack hand-keeps engine slots; only s2script failed safely on 26879581; 7 improvement gaps listed</span></div>
       <div>2026-11-24 · <span>Stack census and track record added: 12 stacks, 9 builds; median fix ranges from ~2 h (s2script) to ~25 h (CounterStrikeSharp)</span></div>
       <div>2026-11-24 · <span>Adversarial review done: 2 claims refuted, 6 weakened, 1 confirmed; corrections applied throughout</span></div>
       <div>2026-11-24 · <span>Page restructured: high-level summary up top, evidence and details collapsed</span></div>
-      <div>2026-11-24 · <span>Track F started on request: full stack comparison and gaps in the best stacks</span></div>
-      <div>2026-11-24 · <span>Track C done: 1.42.0.0 broke no gamedata; build 26879581 inserted a virtual into ISource2Server; 82% auto-heal, 0% fuzzy</span></div>
+      <div>2026-11-24 · <span>Track 6 started on request: full stack comparison and gaps in the best stacks</span></div>
+      <div>2026-11-24 · <span>Track 3 done: 1.42.0.0 broke no gamedata; build 26879581 inserted a virtual into ISource2Server; 82% auto-heal, 0% fuzzy</span></div>
       <div>2026-11-24 · <span>Synthesis drafted: short answer, taxonomy, intrinsic vs self-inflicted, toolkit design. Adversarial review started</span></div>
-      <div>2026-11-24 · <span>Track E done: about 11% of CS2 builds needed a CounterStrikeSharp fix, near SourceMod-on-CS:GO rates; Linux symbols are the key Source 1 difference</span></div>
+      <div>2026-11-24 · <span>Track 5 done: about 11% of CS2 builds needed a CounterStrikeSharp fix, near SourceMod-on-CS:GO rates; Linux symbols are the key Source 1 difference</span></div>
     </div>
     </div>
   </details>

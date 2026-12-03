@@ -75,6 +75,7 @@ namespace counterstrikesharp {
 static ScriptCallback* on_activate_callback;
 static ScriptCallback* on_map_end_callback;
 static ScriptCallback* on_metamod_all_plugins_loaded_callback;
+static ScriptCallback* on_all_plugins_loaded_callback;
 
 bool Core::StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen)
 {
@@ -189,6 +190,7 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
         on_activate_callback = globals::callbackManager.CreateCallback("OnMapStart");
         on_map_end_callback = globals::callbackManager.CreateCallback("OnMapEnd");
         on_metamod_all_plugins_loaded_callback = globals::callbackManager.CreateCallback("OnMetamodAllPluginsLoaded");
+        on_all_plugins_loaded_callback = globals::callbackManager.CreateCallback("OnAllPluginsLoaded");
         StartGamedataPoll();
 
         // By the slot index the boot Vtable Check verified. Disabled game-frame: no ticks, timers or frame tasks; the
@@ -282,6 +284,7 @@ void Core::Stop()
     globals::callbackManager.ReleaseCallback(on_activate_callback);
     globals::callbackManager.ReleaseCallback(on_map_end_callback);
     globals::callbackManager.ReleaseCallback(on_metamod_all_plugins_loaded_callback);
+    globals::callbackManager.ReleaseCallback(on_all_plugins_loaded_callback);
 }
 
 void Core::OnAllPluginsLoaded()
@@ -291,8 +294,12 @@ void Core::OnAllPluginsLoaded()
     /* This is where we'd do stuff that relies on the mod or other plugins
      * being initialized (for example, cvars added and events registered).
      */
-    on_metamod_all_plugins_loaded_callback->ScriptContext().Reset();
-    on_metamod_all_plugins_loaded_callback->Execute();
+    // The managed OnMetamodAllPluginsLoaded listener and its alias OnAllPluginsLoaded.
+    for (auto* callback : { on_metamod_all_plugins_loaded_callback, on_all_plugins_loaded_callback })
+    {
+        callback->ScriptContext().Reset();
+        callback->Execute();
+    }
 
     if (globals::entityManager.Func_OnTakeDamage)
     {

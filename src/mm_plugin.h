@@ -50,6 +50,8 @@ class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener, p
     void ConsolePrint(const char* message) override;
     const char* GameDirectory() override;
     void* MetaFactory(const char* name) override;
+    HostMode Mode() override;
+    bool IsMetamodLoaded() override;
 
   public:
     const char* GetAuthor() override;

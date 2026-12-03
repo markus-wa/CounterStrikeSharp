@@ -75,13 +75,33 @@ With Metamod, `SearchPaths` then starts like this:
 ```
 
 > [!WARNING]
-> Never put the CounterStrikeSharp line above Metamod's. The server then loads the Proxy instead of Metamod: CounterStrikeSharp runs, but Metamod and all Metamod plugins silently do not load.
+> Never put the CounterStrikeSharp line above Metamod's. The server then loads the Proxy instead of Metamod: CounterStrikeSharp runs, but Metamod and all Metamod plugins do not load. CounterStrikeSharp logs a warning about it at startup (`gameinfo=above_metamod`).
 
 In Proxy Mode the console shows `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp core started`. Under Metamod, `meta list` still lists CounterStrikeSharp: that is the Bootstrap, which hands Metamod's API to CounterStrikeSharp.
 
+> [!NOTE]
+> Known issue: in Proxy Mode, with or without Metamod, the server writes files meant for `csgo/` into `csgo/addons/counterstrikesharp/proxy/` instead. SourceTV demos (`tv_record`) land there, and `writeid` fails with `Couldn't open cfg/banned_user.cfg`. If you rely on either, stay in Plugin Mode until this is fixed. Separately, `console.log` from `-condebug` is written to the directory of the first `Game` line: `csgo/addons/metamod/` whenever Metamod is installed (in Plugin Mode too), `csgo/addons/counterstrikesharp/proxy/` in Proxy Mode without Metamod.
+
 ### Which mode am I in?
 
-At startup CounterStrikeSharp logs one block stating the active mode, whether Metamod is loaded, where its `gameinfo.gi` line sits relative to Metamod's, and why that mode was chosen. Panels and scripts can read the same facts from `addons/counterstrikesharp/status/loader.json`.
+At every start CounterStrikeSharp logs one line with the active mode, whether Metamod is loaded, where its `gameinfo.gi` line sits relative to Metamod's, and why, for example:
+
+```
+CSSharp: Loader status: mode=proxy metamod=yes gameinfo=below_metamod proxy_abi=3 core_abi=3: the Proxy runs the core, Metamod loaded and handed over its API
+```
+
+Panels and scripts can read the same facts from `game/csgo/addons/counterstrikesharp/status/loader.json` (under the `+css_basepath` directory instead, if you set one), replaced at every start:
+
+| Field | Values |
+| --- | --- |
+| `mode` | `plugin`, `proxy`, or `none` (the Proxy could not start CounterStrikeSharp) |
+| `metamod_loaded` | `true`, `false`, or `null` (unknown) |
+| `gameinfo_line` | `absent`, `no_metamod_line`, `above_metamod`, `below_metamod`, or `null` (not read) |
+| `reason` | why, as in the log line |
+| `proxy_abi_version`, `core_abi_version` | numbers, or `null` |
+| `time` | when it was written, in Unix seconds |
+
+If the file is missing, or its `time` is older than the server's start, nothing reported this start: CounterStrikeSharp did not load at all (for example, neither its line nor Metamod's is in `gameinfo.gi`, or it failed before it could report), and an old file describes an earlier start. The status tells how CounterStrikeSharp was loaded, not that it then started: `CounterStrikeSharp.API Loaded Successfully.` in the console does. Plugins can check `Server.HostMode` (see [Plugin Mode and Proxy Mode](../features/plugin-mode-and-proxy-mode.md)).
 
 ### Rolling back
 
@@ -98,9 +118,11 @@ Add the CounterStrikeSharp line again to return to Proxy Mode.
 
 ### When CounterStrikeSharp fails to load
 
-If the Proxy cannot load or start CounterStrikeSharp (core missing, of another version, or failing to start), it fails open: it logs one line starting with `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it:` and the reason, and the server keeps running without CounterStrikeSharp.
+If the Proxy cannot load or start CounterStrikeSharp (core missing, of another version, or failing to start), it fails open: it logs `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it:` with the reason, writes `mode` `none` to `loader.json`, and the server keeps running without CounterStrikeSharp.
 
-Servers that must never run without their plugins, such as tournament servers, can add the launch parameter `-css_fail_closed` to the server command line. The Proxy then logs `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp is not loaded and -css_fail_closed is set, stopping the server:` with the reason, and the server exits with code 1 before any map loads. Plugin Mode ignores the parameter, and it only applies while the line is in `gameinfo.gi`: after a game update removed the line, the server starts in Plugin Mode or without CounterStrikeSharp, so check the active mode (see [Which mode am I in?](#which-mode-am-i-in)).
+Servers that must never run without their plugins, such as tournament servers, can add `-css_fail_closed` to the server command line. It is a switch without a value: write it with `-`, not `+`, and note that `-css_fail_closed 0` still turns it on. The Proxy then logs `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp is not loaded and -css_fail_closed is set, stopping the server:` with the reason, and the server exits with code 1 before any map loads.
+
+Only the Proxy reads `-css_fail_closed`, so it protects only while CounterStrikeSharp's line is in `gameinfo.gi`. Plugin Mode ignores it, and after a game update removed the line the server starts in Plugin Mode (with Metamod) or without CounterStrikeSharp (without Metamod) regardless. Check the active mode after every update (see [Which mode am I in?](#which-mode-am-i-in)).
 
 ### Hosting panels
 

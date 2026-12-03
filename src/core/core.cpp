@@ -1,6 +1,8 @@
 #include "core/core.h"
 
 #include <cstdio>
+#include <fstream>
+#include <sstream>
 
 #include "convar.h"
 #include "core/detours.h"
@@ -10,6 +12,7 @@
 #include "core/game_system.h"
 #include "core/gameconfig.h"
 #include "core/global_listener.h"
+#include "core/loader_status.h"
 #include "core/log.h"
 #ifndef _WIN32
 #include "core/own_host.h"
@@ -97,6 +100,26 @@ void Core::AttachMetamod(IHost* metamodHost)
 #endif
 }
 
+// The boot checker: how the core was loaded and why, as one log line (a warning too on a wrong gameinfo.gi line order)
+// and the status file. Reads gameinfo.gi, never writes it.
+static void ReportLoaderStatus(IHost& host)
+{
+    const bool proxyMode = host.Mode() == HostMode::Proxy, metamodLoaded = host.IsMetamodLoaded();
+    std::ifstream file(utils::GameDirectory() + "/gameinfo.gi", std::ios::binary);
+    std::stringstream text;
+    text << file.rdbuf();
+    const GameinfoLine line = file.is_open() ? ParseGameinfo(text.str().c_str()) : GameinfoLine::Unknown;
+    const char* reason = LoaderReason(proxyMode, metamodLoaded, line);
+    const int proxyAbiVersion = proxyMode ? kCoreAbiVersion : 0; // the Proxy only starts a core of its own version
+    const LoaderStatus status{ proxyMode ? "proxy" : "plugin", metamodLoaded, line, reason, proxyAbiVersion, kCoreAbiVersion };
+    char message[1024];
+    FormatLoaderStatus(status, message, sizeof(message));
+    CSSHARP_CORE_INFO("{}", message);
+    if (const char* warning = LoaderWarning(line)) CSSHARP_CORE_WARN("{}", warning);
+    const std::string root = utils::GetRootDirectory();
+    if (!WriteLoaderStatus(root.c_str(), status)) CSSHARP_CORE_WARN("Could not write {}/{}", root, kLoaderStatusFile);
+}
+
 bool Core::Start(IHost& host, char* error, size_t maxlen)
 {
     if (m_running)
@@ -158,6 +181,8 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
             return false;
         }
         CSSHARP_CORE_INFO("Current root directory: {}", utils::GetRootDirectory());
+        // In Proxy Mode under Metamod, the Bootstrap has handed Metamod's API over before this start.
+        ReportLoaderStatus(host);
 
         auto coreconfig_path = std::string(utils::ConfigsDirectory() + "/core");
         globals::coreConfig = new CCoreConfig(coreconfig_path);

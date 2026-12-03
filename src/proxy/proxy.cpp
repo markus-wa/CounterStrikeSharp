@@ -26,6 +26,7 @@
 #include <unistd.h>
 
 #include "core/host.h"
+#include "core/loader_status.h"
 #include "proxy/argument_matcher.h"
 #include "proxy/slot_patch.h"
 #include "proxy/strip_components.h"
@@ -48,6 +49,7 @@ char g_gameDirectory[PATH_MAX]; // .../csgo
 CreateInterfaceFn g_serverFactory;
 CreateInterfaceFn g_engineFactory;
 ICore* g_core;
+int g_coreAbiVersion; // the core's, once its entry answered
 bool g_coreStartTried;
 SlotPatch g_connect, g_init, g_shutdown;
 
@@ -122,21 +124,42 @@ bool LoadServer()
     return true;
 }
 
-// Whether the server was launched with -css_fail_closed. Read from the process's own command line, as the Proxy imports
-// nothing from tier0 (its CommandLine()) and parses no config files.
-bool FailClosed()
+// Feeds the process's own command line to matcher, as the Proxy imports nothing from tier0 (its CommandLine()) and
+// parses no config files. False with errno when it cannot be read.
+bool ReadArguments(ArgumentMatcher& matcher)
 {
     FILE* file = fopen("/proc/self/cmdline", "re");
-    if (!file)
-    {
-        Log("Proxy Mode: could not read /proc/self/cmdline (%s), -css_fail_closed is not checked", strerror(errno));
-        return false;
-    }
-    ArgumentMatcher matcher("-css_fail_closed");
+    if (!file) return false;
     for (int c; (c = getc(file)) != EOF;)
         matcher.Feed(static_cast<char>(c));
     fclose(file);
-    return matcher.Found();
+    return true;
+}
+
+// Whether the server was launched with -css_fail_closed.
+bool FailClosed()
+{
+    ArgumentMatcher matcher("-css_fail_closed");
+    if (ReadArguments(matcher)) return matcher.Found();
+    Log("Proxy Mode: could not read /proc/self/cmdline (%s), -css_fail_closed is not checked", strerror(errno));
+    return false;
+}
+
+// The boot checker's line and status file (core/loader_status.h) for a core that does not run, in the core's root
+// directory (<csgo>/addons/counterstrikesharp, or +css_basepath's), so there is one status file. What the core would
+// add (Metamod loaded, the gameinfo.gi line) stays unknown: the Proxy parses no files.
+void ReportFailure(const char* reason)
+{
+    const LoaderStatus status{ "none", -1, GameinfoLine::Unknown, reason, kCoreAbiVersion, g_coreAbiVersion };
+    char line[1024], basePath[PATH_MAX] = "/addons/counterstrikesharp", root[PATH_MAX];
+    FormatLoaderStatus(status, line, sizeof(line));
+    Log("%s", line);
+    ArgumentMatcher matcher("+css_basepath", basePath, sizeof(basePath));
+    ReadArguments(matcher);
+    if (snprintf(root, sizeof(root), "%s%s%s", g_gameDirectory, basePath[0] == '/' ? "" : "/", basePath) >=
+            static_cast<int>(sizeof(root)) ||
+        !WriteLoaderStatus(root, status))
+        Log("Proxy Mode: could not write %s/%s", root, kLoaderStatusFile);
 }
 
 // CounterStrikeSharp will not run: by default the server runs on without it (fail open). With -css_fail_closed (a
@@ -144,6 +167,7 @@ bool FailClosed()
 // core's FailMode crash: no destructors or exit handlers, the process is mid load and the game's teardown is not safe.
 void Fail(const char* reason)
 {
+    ReportFailure(reason);
     if (!FailClosed()) return Log("Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it: %s", reason);
     Log("Proxy Mode: CounterStrikeSharp is not loaded and -css_fail_closed is set, stopping the server: %s", reason);
     fflush(nullptr);
@@ -192,7 +216,7 @@ void StartCore()
         snprintf(error, sizeof(error), "%.400s has no CounterStrikeSharpCore export", path);
         return Fail(error);
     }
-    ICore* core = GetCore(entry, error, sizeof(error));
+    ICore* core = GetCore(entry, error, sizeof(error), &g_coreAbiVersion);
     if (!core) return Fail(error);
     if (!g_engineFactory) return Fail("the engine never called ISource2ServerConfig::Connect");
 

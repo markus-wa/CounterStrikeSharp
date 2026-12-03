@@ -24,7 +24,6 @@ set(SOURCE_FILES
     src/mm_plugin.cpp
     src/mm_plugin.h
     libraries/hl2sdk-cs2/entity2/entityidentity.cpp
-    libraries/hl2sdk-cs2/entity2/entitysystem.cpp
     libraries/hl2sdk-cs2/entity2/entitykeyvalues.cpp
     libraries/dotnet/hostfxr.h
     libraries/dotnet/coreclr_delegates.h
@@ -163,12 +162,17 @@ target_include_directories(
 if(LINUX)
     include("makefiles/linux.base.cmake")
     target_sources(${PROJECT_NAME} PRIVATE src/core/tier0_linux.cpp src/core/tier0_own.h src/core/tier0_own.cpp)
+    # Instead of the SDK's entitysystem.cpp, whose listener and pooled-string code Linux does not compile.
+    target_sources(${PROJECT_NAME} PRIVATE src/core/entity_system_linux.cpp)
     set_target_properties(${PROJECT_NAME} PROPERTIES
                           PREFIX ""
                           LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/linuxsteamrt64"
     )
 elseif(WIN32)
     include("makefiles/windows.base.cmake")
+    # shortcut: Windows still compiles the SDK's entity listener and pooled-string code (its hard-coded listener-vector
+    # layout and tier0's CAtomicMutex), until Windows signatures for the engine's listener functions are verified live.
+    target_sources(${PROJECT_NAME} PRIVATE libraries/hl2sdk-cs2/entity2/entitysystem.cpp)
     set_target_properties(${PROJECT_NAME} PROPERTIES
                           PREFIX ""
                           LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/win64"

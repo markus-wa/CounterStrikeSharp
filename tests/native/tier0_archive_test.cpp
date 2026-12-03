@@ -122,7 +122,6 @@ TEST_CASE("archive: tier0 rows without fallback resolve on every past tier0 that
         }
     }
     if (Stubs().empty()) return;
-    CHECK(alternatives.count("_Z21ThreadAtomicNotifyOnePKj") == 1);
     CHECK(alternatives.count("_ZN10CUtlBufferC1EiiNS_13BufferFlags_tE") == 1);
     CHECK(alternatives.count("_ZN10CUtlBufferC1EPKviNS_13BufferFlags_tE") == 1);
 }

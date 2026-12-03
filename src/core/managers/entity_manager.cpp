@@ -109,7 +109,8 @@ void EntityManager::OnShutdown()
     globals::callbackManager.ReleaseCallback(on_player_take_damage_post_callback);
 
     globals::callbackManager.ReleaseCallback(check_transmit);
-    if (globals::entitySystem) globals::entitySystem->RemoveListenerEntity(&entityListener);
+    if (globals::entitySystem && bindings::IsEngineFeatureAvailable(bindings::features::EntityLifecycleEvents))
+        globals::entitySystem->RemoveListenerEntity(&entityListener);
 }
 
 void CEntityListener::OnEntitySpawned(CEntityInstance* pEntity)

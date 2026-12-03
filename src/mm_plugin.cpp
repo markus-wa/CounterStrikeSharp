@@ -244,7 +244,8 @@ KHook::Return<void> CounterStrikeSharpMMPlugin::Hook_StartupServer(INetworkServe
                                                                    const char*)
 {
     globals::entitySystem = GameEntitySystem();
-    globals::entitySystem->AddListenerEntity(&globals::entityManager.entityListener);
+    if (bindings::ShouldRegisterHooks(bindings::features::EntityLifecycleEvents, "entity listener"))
+        globals::entitySystem->AddListenerEntity(&globals::entityManager.entityListener);
 
     globals::timerSystem.OnStartupServer();
 

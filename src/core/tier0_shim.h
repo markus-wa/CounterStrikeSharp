@@ -76,10 +76,7 @@
     X(CUtlBuffer_CUtlBuffer_Memory, NONE, "_ZN10CUtlBufferC1EPKviNS_13BufferFlags_tE", "_ZN10CUtlBufferC1EPKvii") \
     X(CUtlBuffer_ParseToken, NONE, "_ZN10CUtlBuffer10ParseTokenEPK14characterset_tPcib")                          \
     X(CUtlBuffer_AddNullTermination, NONE, "_ZN10CUtlBuffer18AddNullTerminationEv")                               \
-    X(CSplitString_Split, NONE, "_ZN12CSplitString5SplitEPKciPS1_ib")                                             \
-    /* Engine bindings replace these in ticket 06. AG2 (Apr 2026) made the argument const. */                     \
-    X(CAtomicMutex_AcquireLock, NONE, "_ZN12CAtomicMutex11AcquireLockEy")                                         \
-    X(ThreadAtomicNotifyOne, NONE, "_Z21ThreadAtomicNotifyOnePKj", "_Z21ThreadAtomicNotifyOnePj")
+    X(CSplitString_Split, NONE, "_ZN12CSplitString5SplitEPKciPS1_ib")
 
 // g_pMemAlloc is looked up before the table exists (the table allocates), by these names.
 #define CSSHARP_TIER0_MEMALLOC_NAMES "g_pMemAlloc"

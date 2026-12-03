@@ -76,6 +76,16 @@ const std::vector<EngineFeatureDeclaration> kEngineFeatures{
     { std::string(features::EntityAddIoEvent), { Signature("CEntitySystem_AddEntityIOEvent") } },
     { std::string(features::EntityEmitSound), { Signature("CBaseEntity_EmitSoundFilter") } },
     { std::string(features::EntityDispatchSpawn), { Signature("CBaseEntity_DispatchSpawn") } },
+#ifdef _WIN32
+    // shortcut: no Bindings on Windows, it still compiles the SDK's listener code, until Windows signatures of the
+    // engine's listener functions are verified live.
+    { std::string(features::EntityLifecycleEvents), {} },
+#else
+    // Our entity listener, added to and removed from the engine's listener vector by the engine's own functions
+    // (core/entity_system_linux.cpp).
+    { std::string(features::EntityLifecycleEvents),
+      { Signature("CGameEntitySystem_AddListenerEntity"), Signature("CGameEntitySystem_RemoveListenerEntity") } },
+#endif
     // Take damage
     { std::string(features::EntityTakeDamageHooks),
       { Signature("CBaseEntity_TakeDamageOld"), ClassSlot(slots::CBaseEntity_IsPlayerPawn) } },

@@ -20,6 +20,7 @@
 #include "core/slot_binding_keys.h"
 #include "core/slot_hooks.h"
 #include "core/verified_cvar.h"
+#include "core/managers/con_command_manager.h"
 #include "core/managers/entity_manager.h"
 #include "core/tick_scheduler.h"
 #include "core/timer_system.h"
@@ -300,10 +301,12 @@ Core::Hook_StartupServer(INetworkServerService* hookThis, const GameSessionConfi
 
 bool Core::CanStop(char* error, size_t maxlen)
 {
-    // The game system is registered from Start until the engine shuts it down with the server (CGameSystem::Shutdown).
-    // shortcut: with cssharp.server/game-system-events disabled there is none, so `meta unload` stops the core as before
-    // (and freezes inside the console command's own DispatchConCommand hook); refuse on another signal once one exists.
-    if (!CGameSystem::sm_Factory) return true;
+    // While the server runs, either signal holds: the game system is registered from Start until the engine shuts it down
+    // with the server (CGameSystem::Shutdown), and `meta unload` is a console command inside our DispatchConCommand hook,
+    // whose removal in Stop would wait for that very call to return.
+    // shortcut: with cssharp.server/game-system-events and cssharp.commands/console-dispatch both disabled neither holds, so
+    // `meta unload` stops the core and a later `meta load` starts .NET again; refuse that in Start if it is ever needed.
+    if (!CGameSystem::sm_Factory && !globals::conCommandManager.IsDispatching()) return true;
     snprintf(error, maxlen, "CounterStrikeSharp cannot be unloaded while the server runs; restart the server instead");
     return false;
 }

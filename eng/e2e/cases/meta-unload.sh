@@ -7,44 +7,48 @@
 # removed, and .NET cannot start again in the same process. Unloading it used to freeze the server: `meta unload` runs
 # inside CounterStrikeSharp's own DispatchConCommand hook, whose removal waited for that same call to return.
 # unload:       `meta unload` is refused with the reason; the console keeps working, `meta load` of it again finds it
-#               loaded, the smoke test passes afterwards, and at quit the core stops and the server exits by itself.
+#               loaded, the smoke test passes afterwards, and at quit the core stops and the engine shuts down past it.
+# no game system: as unload, with cssharp.server/game-system-events disabled: refused because it runs inside the
+#               console command hook.
 # force unload: `meta force_unload` drops it anyway (Metamod removes all of its hooks, so no smoke test); the console
-#               keeps working, `meta load` of it again is refused because the core already runs, and the server exits
-#               by itself at quit.
+#               keeps working, `meta load` of it again is refused because the core already runs, and at quit the core is
+#               not stopped through the dropped plugin's freed hooks.
+# At quit each case checks that the engine got past unloading Metamod's plugins (CNetworkSystem::Shutdown), not the exit
+# code: plain Plugin Mode quits end in 137 or 139 at times after that line, unrelated to unloading.
 # Exits non-zero if any case fails; each case's output dir is printed by run.sh.
 set -uo pipefail
 
 run=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/run.sh
 bootstrap=addons/counterstrikesharp/bin/linuxsteamrt64/counterstrikesharp
-
+refused='^Unload failed: CounterStrikeSharp cannot be unloaded while the server runs; restart the server instead$'
+shut_down='^CNetworkSystem::Shutdown\(\)$'
+reload=(--exec 'echo D18_AFTER_UNLOAD' --exec "meta load $bootstrap" --exec 'meta list' --expect-log '^D18_AFTER_UNLOAD$')
 status=0
-# run.sh, failing the case also when the server needed SIGKILL at quit (exit code 137).
-case_run() {
-    local name=$1 log
-    shift
-    echo "== meta-unload: $name"
-    log=$(mktemp)
-    "$run" "$@" 2>&1 | tee "$log"
-    if [ "${PIPESTATUS[0]}" != 0 ]; then
-        echo "meta-unload: $name failed"; status=1
-    elif grep -q '^server_exit_code: 137$' "$log"; then
-        echo "meta-unload: $name failed: the server did not exit at quit (killed)"; status=1
-    fi
-    rm -f "$log"
-}
 
-case_run "unload refused" "$@" --require-smoke-pass \
-    --exec 'meta unload 1' --exec 'echo D18_AFTER_UNLOAD' --exec "meta load $bootstrap" --exec 'meta list' \
-    --expect-log '^Unload failed: CounterStrikeSharp cannot be unloaded while the server runs; restart the server instead$' \
-    --expect-log '^D18_AFTER_UNLOAD$' \
+echo "== meta-unload: unload refused"
+"$run" "$@" --require-smoke-pass --exec 'meta unload 1' "${reload[@]}" \
+    --expect-log "$refused" \
     --expect-log '^Plugin "CounterStrikeSharp" is already loaded as 1\.$' \
-    --expect-log 'Stopping CounterStrikeSharp'
+    --expect-log 'Stopping CounterStrikeSharp' --expect-log "$shut_down" ||
+    status=1
 
-case_run "force unload" "$@" --no-build --no-smoke \
-    --exec 'meta force_unload 1' --exec 'echo D18_AFTER_UNLOAD' --exec "meta load $bootstrap" --exec 'meta list' \
+echo "== meta-unload: unload refused without the game system"
+"$run" "$@" --no-build --no-smoke \
+    --gamedata-jq '.IGameSystem_InitAllSystems_pFirst.signatures.linux = "DE AD BE EF 13 37 C0 DE 42 42"' \
+    --exec 'meta unload 1' "${reload[@]}" \
+    --expect-log '^ +cssharp\.server/game-system-events disabled \(IGameSystem_InitAllSystems_pFirst: not found\)' \
+    --expect-no-log 'Initialized GameSystem' \
+    --expect-log "$refused" \
+    --expect-log '^Plugin "CounterStrikeSharp" is already loaded as 1\.$' \
+    --expect-log 'Stopping CounterStrikeSharp' --expect-log "$shut_down" ||
+    status=1
+
+echo "== meta-unload: force unload"
+"$run" "$@" --no-build --no-smoke --exec 'meta force_unload 1' "${reload[@]}" \
     --expect-log '^Plugin 1 force unloaded\.$' \
-    --expect-log '^D18_AFTER_UNLOAD$' \
     --expect-log 'CounterStrikeSharp is already running in this process' \
-    --expect-no-log '^ +\[0[0-9]\] CounterStrikeSharp '
+    --expect-no-log '^ +\[0[0-9]\] CounterStrikeSharp ' \
+    --expect-no-log 'Stopping CounterStrikeSharp' --expect-log "$shut_down" ||
+    status=1
 
 exit $status

@@ -72,8 +72,9 @@ class ICore
     // Start, on the own host built from the Proxy's services (Proxy Mode).
     virtual bool StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen) = 0;
     // Whether Stop is safe now: false, with the reason in error, while the server runs. The engine keeps calling the
-    // core's game system, which cannot be removed, and .NET cannot start again in the same process. Metamod unloads its
-    // plugins after the server's Shutdown, and by then the engine has shut the game system down.
+    // core's game system, which cannot be removed, `meta unload` runs inside the core's own console command hook, and
+    // .NET cannot start again in the same process. Metamod unloads its plugins after the server's Shutdown, outside any
+    // console command, and by then the engine has shut the game system down.
     virtual bool CanStop(char* error, size_t maxlen) = 0;
     virtual void Stop() = 0;
 

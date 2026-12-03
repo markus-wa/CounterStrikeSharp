@@ -126,7 +126,9 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
     m_core = LoadCore(error, maxlen);
     if (!m_core) return false;
     ismm->AddListener(this, this);
-    return m_core->Start(*this, error, maxlen);
+    if (!m_core->Start(*this, error, maxlen)) return false;
+    m_startedBy = id;
+    return true;
 }
 
 bool CounterStrikeSharpMMPlugin::Unload(char* error, size_t maxlen)
@@ -137,6 +139,11 @@ bool CounterStrikeSharpMMPlugin::Unload(char* error, size_t maxlen)
         m_core->AttachMetamod(nullptr);
         return true;
     }
+    // Only the Metamod plugin that started the core stops it. Metamod also unloads a Load it refused (at the latest at
+    // quit), for instance one that found the core already running after `meta force_unload` had dropped the plugin that
+    // started it and freed the KHook instance the core's hooks were on.
+    auto* plugins = static_cast<SourceMM::ISmmPluginManager*>(g_SMAPI->MetaFactory(MMIFACE_PLMANAGER, nullptr, nullptr));
+    if (!plugins->Query(m_startedBy, nullptr, nullptr, nullptr)) return true;
     // Refused while the server runs: `meta unload` keeps CounterStrikeSharp loaded. `meta force_unload` drops it anyway,
     // and Metamod then removes every hook of the core's KHook instance (Metamod's per-plugin one): the core is left
     // without hooks until the server restarts.

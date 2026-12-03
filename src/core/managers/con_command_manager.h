@@ -109,8 +109,11 @@ class ConCommandManager : public GlobalClass
         const char* name, const CCommandContext& ctx, const CCommand& args, HookMode mode, CommandCallingContext callingContext);
 
     CommandCallingContext GetCommandCallingContext(CCommand* args);
+    // Whether a console command runs inside our DispatchConCommand hooks now (game thread).
+    bool IsDispatching() const { return m_dispatchDepth > 0; }
 
   private:
+    int m_dispatchDepth = 0; // pre-hook in, post-hook out: KHook runs the post hooks also when a pre hook supersedes
     std::vector<ConCommandInfo*> m_cmd_list;
     std::map<std::string, ConCommandInfo*, CaseInsensitiveComparator> m_cmd_lookup;
     std::map<const CCommand*, CommandCallingContext> m_cmd_contexts;

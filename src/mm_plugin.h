@@ -66,6 +66,7 @@ class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener, p
   private:
     ICore* m_core = nullptr;
     bool m_proxyMode = false;
+    PluginId m_startedBy = 0; // the Metamod plugin whose Load started the core (Plugin Mode); 0 below Pl_MinId: none
 };
 
 extern CounterStrikeSharpMMPlugin gPlugin;

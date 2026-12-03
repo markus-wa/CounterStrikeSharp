@@ -15,7 +15,7 @@ on:
     tags:
       - "v*"
   pull_request:
-    branches: ["main"]
+    branches: ["main", "hardening/**"]
 
 jobs:
   setup:
@@ -202,7 +202,7 @@ jobs:
   build_managed:
     needs: setup
     permissions:
-      contents: write
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - name: Prepare env

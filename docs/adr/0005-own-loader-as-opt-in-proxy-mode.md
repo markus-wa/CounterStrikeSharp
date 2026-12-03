@@ -19,7 +19,7 @@ Amended by ADR-0007: `dlsym` for tier0 and checked struct layouts are in scope a
   - No SDK or tier0 imports.
   - Absolute paths derived from its own location.
   - Pure pass-through of interface pointers.
-  - Hooks only `ISource2ServerConfig` slot 0 and `ISource2Server` slots 3/5, restoring a slot only if it still holds the Proxy's own pointer.
+  - Hooks only `ISource2ServerConfig` slot 0 and `ISource2Server` slots 3/4 (Init, Shutdown), restoring a slot only if it still holds the Proxy's own pointer.
   - No byte signatures.
   - Loads only a core with a matching ABI version.
 - **Failure handling:** fail open by default, so the server runs without CounterStrikeSharp and logs loudly. Fail closed with `-css_fail_closed`.

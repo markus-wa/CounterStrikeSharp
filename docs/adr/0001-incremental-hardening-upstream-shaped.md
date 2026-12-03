@@ -6,6 +6,8 @@ Work happens in the markus-wa fork, but every change is shaped as an upstreamabl
 
 Amended in spec B grilling: regenerating Slot Bindings (vtable slot indices, including existing entity vfunc offsets) by alignment moved from T2 into T1, because it is the same mechanism as the boot-time Vtable Check (ADR-0003). Detecting wrong-but-unique signatures moved the other way, into T2, because it needs a second independent anchor.
 
+Amended by ADR-0007: `dlsym` for tier0 and checked struct layouts move from the ideal stack into scope as spec E, because E01 measured them as where the outage hours left after A–C come from, and both ship incrementally. No compiled engine headers stays out.
+
 For now no upstream PRs are opened; PRs target the fork. The upstream-shaped constraint stays so that upstreaming remains an option.
 
 ## Considered Options

@@ -8,6 +8,8 @@ CounterStrikeSharp gains a second way to load: a **Proxy** `libserver.so`/`serve
 
 **Amends ADR-0001.** ADR-0001 left the own loader out of T1 as part of the "ideal stack" rewrite. It returns as a separate spec (D) because it's cheap, ships incrementally and keeps the plugin API additive. The rest of the ideal stack is still out: no compiled engine headers, `dlsym` for tier0, extracted struct layouts. Those are what would actually move outage hours.
 
+Amended by ADR-0007: `dlsym` for tier0 and checked struct layouts are in scope as spec E. Only no compiled engine headers stays out of the ideal stack.
+
 ## Decisions
 
 - **Code split:** a thin Metamod **Bootstrap** plugin is the only code that links Metamod headers. The core runs behind a **Host** seam with two implementations: `MetamodHost` (Plugin Mode) and `OwnHost` (Proxy Mode).

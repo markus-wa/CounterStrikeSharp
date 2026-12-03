@@ -3,9 +3,9 @@
 Status: ready-for-agent
 
 Part of the incremental hardening effort (`.scratch/incremental-hardening/`).
-- **Governed by:** ADR-0001 (upstream-shaped, plugin API additive) and ADR-0002 (fail soft per Engine Feature, Resolution Report, `FailMode`).
-- **Contradicts ADR-0001 and ADR-0005**, which leave "`dlsym` for tier0, extracted struct layouts" out of the incremental package. Worth reopening because E01 measured them: they are where all of the outage hours left after A–C come from, and both halves ship incrementally without a rewrite. An ADR amending 0001/0005 is still to be written.
-- **Vocabulary:** `GLOSSARY.md` (Binding, Engine Feature, Resolution Report, Kill Switch, Vtable Check).
+- **Governed by:** ADR-0007 (this spec's scope decision), ADR-0001 (upstream-shaped, plugin API additive) and ADR-0002 (fail soft per Engine Feature, Resolution Report, `FailMode`).
+- **ADR-0007 amends ADR-0001 and ADR-0005**, which left "`dlsym` for tier0, extracted struct layouts" out of the incremental package, on E01's measurements.
+- **Vocabulary:** `GLOSSARY.md` (Binding, Engine Feature, Resolution Report, Kill Switch, Vtable Check, Layout Check).
 - **Evidence:** `research/findings.md` (same as E01's answer, `issues/01-investigate-tier0-imports-and-struct-layouts.md`). Backtest: `.scratch/incremental-hardening/research/specsplit/e_split.py` on top of `specsplit/split.py` and the G1 model.
 - **Base branch for code:** `hardening/spec-c`. Ticket branches start from it and never carry `.scratch/` (`docs/agents/issue-tracker.md`).
 - **Dependencies:** spec A's fail-soft path and Resolution Report (done), spec C's Kill Switch and `FailMode` (done). Independent of spec D, but only D removes the Metamod floor (see Backtest).

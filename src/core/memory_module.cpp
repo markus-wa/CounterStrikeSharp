@@ -13,11 +13,17 @@
 #include <Psapi.h>
 #include <winternl.h>
 #else
+#include <dlfcn.h>
 #include <elf.h>
 #include <fcntl.h>
+#include <libgen.h>
 #include <link.h>
+#include <locale>
+#include <stdio.h>
+#include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <unistd.h>
 #endif
 
@@ -174,19 +180,6 @@ CModule::CModule(std::string_view path, std::uint64_t base)
 }
 #else
 #ifdef __linux__
-#include "dbg.h"
-#include "sys/mman.h"
-#include <dlfcn.h>
-#include <elf.h>
-#include <fcntl.h>
-#include <libgen.h>
-#include <link.h>
-#include <locale>
-#include <stdio.h>
-#include <string.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-
 #include "tier0/memdbgon.h"
 #endif
 

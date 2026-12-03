@@ -492,7 +492,7 @@ TEST_CASE("archive: tier0 own and real code grow and free each other's CBufferSt
         CHECK((string.string.allocated & tier0own::BufferString::kInline) == 0);
         realAllocates ? ownInsert() : realInsert();
         CHECK(string.Text() == text + text);
-        realAllocates ? tier0own::BufferStringPurge(string.string, 0, kRealAllocator) : purge(&string, 0);
+        realAllocates ? purge(&string, 0) : tier0own::BufferStringPurge(string.string, 0, kRealAllocator);
         CHECK(string.string.length == 0);
         CHECK((string.string.allocated & tier0own::BufferString::kInline) != 0);
 

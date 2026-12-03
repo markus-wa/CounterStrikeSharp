@@ -25,6 +25,7 @@ set(SOURCE_FILES
     src/core/core.h
     src/core/host.cpp
     src/core/host.h
+    src/core/loader_status.h
     libraries/hl2sdk-cs2/entity2/entityidentity.cpp
     libraries/hl2sdk-cs2/entity2/entitysystem.cpp
     libraries/hl2sdk-cs2/entity2/entitykeyvalues.cpp
@@ -181,7 +182,8 @@ if(LINUX)
     # the C driver without the C++ runtime, so it imports only libc and libdl; --no-undefined fails the link otherwise.
     # -Bsymbolic: its own CreateInterface is its own, not the first in the global scope (libtier0 exports one too), so
     # LoadServer's "it is the Proxy itself" check compares the right address.
-    add_library(counterstrikesharp_proxy SHARED src/proxy/proxy.cpp src/proxy/slot_patch.h src/proxy/strip_components.h src/core/host.h)
+    add_library(counterstrikesharp_proxy SHARED src/proxy/proxy.cpp src/proxy/argument_matcher.h src/proxy/slot_patch.h src/proxy/strip_components.h
+        src/core/host.h src/core/loader_status.h)
     target_include_directories(counterstrikesharp_proxy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_options(counterstrikesharp_proxy PRIVATE -fno-exceptions -fno-rtti -fno-threadsafe-statics)
     target_link_options(counterstrikesharp_proxy PRIVATE -Wl,--no-undefined -Wl,--as-needed -Wl,-Bsymbolic)

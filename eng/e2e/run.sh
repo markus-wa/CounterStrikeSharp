@@ -52,12 +52,17 @@
 #                                     through a symlink one directory too deep
 #                                     (csgo/addons/unreachable/counterstrikesharp/proxy), so the Proxy cannot find the real
 #                                     server and Metamod falls back to Plugin Mode
+#                             proxy-above-metamod  The wrong order: Metamod installed, but
+#                                     `Game csgo/addons/counterstrikesharp/proxy` above `Game csgo/addons/metamod`, so the
+#                                     engine loads the Proxy and Metamod never loads
 #
 # Run:
 #   --map NAME              Map to boot (default: de_dust2; competitive, warmup held).
 #   --server-arg ARG        Extra server command line argument, before +map. Repeatable.
 #   --exec CMD              Server console command to issue after load, before the
 #                           smoke test. Repeatable.
+#   --wait-log REGEX        Between --exec commands (in command-line order): wait up to --boot-timeout
+#                           for a console line matching REGEX. Repeatable.
 #   --ready-regex REGEX     Also wait for a console line matching REGEX before the smoke test.
 #                           Repeatable. Built in: Native Tests plugin loaded, map activated.
 #   --no-css-ready          Do not wait for the Native Tests plugin (for runs where CounterStrikeSharp
@@ -76,7 +81,8 @@
 #
 # Output:
 #   --out DIR               Output dir (default: $CSS_E2E_HOME/runs/<timestamp>). Holds the logs and,
-#                           when the server wrote one, the Gamedata cache as gamedata-cache/.
+#                           when the server wrote them, the Gamedata cache as gamedata-cache/ and the loader
+#                           status as loader.json (its path under csgo/addons in loader-status-paths.txt).
 #
 # Exit codes: 0 ok, 1 setup/build error, 2 boot failure (exit or timeout before load),
 #             3 server died after load, 4 smoke test timed out, 5 checks failed.
@@ -156,7 +162,8 @@ while [ $# -gt 0 ]; do
         --no-css-ready) ready=("${ready[@]:1}"); do_smoke=0 ;;
         --map) map=$2; shift ;;
         --server-arg) server_args+=("$2"); shift ;;
-        --exec) execs+=("$2"); shift ;;
+        --exec) execs+=("exec:$2"); shift ;;
+        --wait-log) execs+=("wait:$2"); shift ;;
         --ready-regex) ready+=("$2"); shift ;;
         --no-smoke) do_smoke=0 ;;
         --boot-timeout) boot_timeout=$2; shift ;;
@@ -420,7 +427,12 @@ case $gameinfo in
         ln -s ../counterstrikesharp "$addons/unreachable/counterstrikesharp"
         gameinfo_lines=(csgo/addons/metamod csgo/addons/unreachable/counterstrikesharp/proxy)
         ;;
-    *) die "--gameinfo: unknown mode $gameinfo (plugin, proxy, proxy-metamod or proxy-unreachable)" ;;
+    proxy-above-metamod)
+        log "installing Metamod ($MM_BUILD), CounterStrikeSharp (its gameinfo.gi line above Metamod's) and plugins"
+        cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
+        gameinfo_lines=(csgo/addons/counterstrikesharp/proxy csgo/addons/metamod)
+        ;;
+    *) die "--gameinfo: unknown mode $gameinfo (plugin, proxy, proxy-metamod, proxy-unreachable or proxy-above-metamod)" ;;
 esac
 if [ -n "$upgrade_from" ]; then
     [ -d "$upgrade_from/addons" ] || die "--upgrade-from: no addons/ in $upgrade_from"
@@ -577,7 +589,16 @@ else
     # The bot tests raise bot_quota on an empty server: bots must join without a human
     # and spawn alive (held warmup), or every test bot wait times out.
     send "bot_join_after_player 0; mp_warmup_pausetimer 1"
-    for c in "${execs[@]}"; do send "$c"; sleep 1; done
+    for c in "${execs[@]}"; do
+        case $c in
+            exec:*) send "${c#exec:}"; sleep 1 ;;
+            wait:*)
+                deadline=$(( $(date +%s) + boot_timeout ))
+                until grep -qE -- "${c#wait:}" "$console" || ! alive || [ "$(date +%s)" -ge "$deadline" ]; do sleep 1; done
+                grep -qE -- "${c#wait:}" "$console" && log "console matched /${c#wait:}/" || log "console did not match /${c#wait:}/"
+                ;;
+        esac
+    done
     if [ "$do_smoke" = 1 ]; then
         send "css_smoke_test $run_id"
         deadline=$(( $(date +%s) + smoke_timeout ))
@@ -622,6 +643,11 @@ cp "$native_log" "$out/counterstrikesharp-native.log" 2>/dev/null || true
 # As the server left it, to compare with gamedata.installed.json (the runtime never writes Gamedata).
 cp "$gd" "$out/gamedata.after-run.json" 2>/dev/null || true
 [ -d "$(dirname "$gd")/cache" ] && cp -r "$(dirname "$gd")/cache" "$out/gamedata-cache"
+# The loader status, wherever CounterStrikeSharp's root is (+css_basepath moves it); loader-status-paths.txt lists every
+# status/loader.json under csgo/addons, so a case can check there is one.
+(cd "$addons" && find . -path '*/status/loader.json' | sed 's|^\./||') >"$out/loader-status-paths.txt"
+loader_status=$(head -n1 "$out/loader-status-paths.txt")
+[ -n "$loader_status" ] && cp "$addons/$loader_status" "$out/loader.json"
 if [ -d "$addons/counterstrikesharp/logs" ]; then
     cp -a "$addons/counterstrikesharp/logs" "$out/css-logs"
 fi

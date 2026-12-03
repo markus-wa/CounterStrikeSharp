@@ -12,6 +12,14 @@ typedef void* (*CreateInterfaceFn)(const char* pName, int* pReturnCode);
 
 namespace counterstrikesharp {
 
+// How CounterStrikeSharp was loaded (GLOSSARY.md: Plugin Mode, Proxy Mode). The managed API's Server.HostMode has the
+// same values.
+enum class HostMode : int
+{
+    Plugin = 0,
+    Proxy = 1,
+};
+
 // What the core runs on (Host in GLOSSARY.md): every service it needs from whatever loaded it. The core reaches Metamod
 // only through this; the Metamod host in the Bootstrap (mm_plugin.cpp) implements it in Plugin Mode. The host drives the
 // core's lifecycle (start, level start/end, all-plugins-loaded) through ICore.
@@ -28,6 +36,9 @@ class IHost
     // An interface exposed through Metamod (by Metamod or one of its plugins). Null when there is none or Metamod is not
     // reachable (in Proxy Mode: while the Bootstrap has not handed Metamod's API over, ICore::AttachMetamod).
     virtual void* MetaFactory(const char* name) = 0;
+    virtual HostMode Mode() = 0;
+    // Whether Metamod's API is reachable, so that MetaFactory can find something.
+    virtual bool IsMetamodLoaded() = 0;
 
   protected:
     ~IHost() = default;
@@ -41,7 +52,7 @@ void* FindInterface(CreateInterfaceFn factory, const char* name, bool anyVersion
 // The version of the contract in this header (IHost, ICore, ProxyServices, the core's entry): the Bootstrap, the Proxy and
 // the core each build it in, and a host only drives a core of its own version, so that a mixed install fails with a clear
 // reason instead of crashing. Bump it on any change to these types.
-constexpr int kCoreAbiVersion = 2;
+constexpr int kCoreAbiVersion = 3;
 
 // What the Proxy hands the core in Proxy Mode, from which the core builds the own host (core/own_host.cpp).
 struct ProxyServices
@@ -84,11 +95,12 @@ using CoreEntryFn = ICore* (*)(int hostAbiVersion, int* coreAbiVersion);
 
 // The core from its entry, or null with the reason in error when the core's ABI version is not this binary's. Checked on
 // both sides: the entry refuses a host of another version, and this refuses a core of another one (also one older than
-// this check, which writes no version).
-inline ICore* GetCore(CoreEntryFn entry, char* error, size_t maxlen)
+// this check, which writes no version). The core's version goes to coreAbiVersionOut too, when given.
+inline ICore* GetCore(CoreEntryFn entry, char* error, size_t maxlen, int* coreAbiVersionOut = nullptr)
 {
     int coreAbiVersion = 0;
     ICore* core = entry(kCoreAbiVersion, &coreAbiVersion);
+    if (coreAbiVersionOut) *coreAbiVersionOut = coreAbiVersion;
     if (core && coreAbiVersion == kCoreAbiVersion) return core;
     snprintf(error, maxlen, "the CounterStrikeSharp core has ABI version %d, this binary needs %d (mixed install?)", coreAbiVersion,
              kCoreAbiVersion);

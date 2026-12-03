@@ -13,8 +13,10 @@
 // (hl2sdk-cs2 public/appframework/iappsystem.h; thunks are free functions taking `this` first, the member call ABI).
 //
 // Fails open: when the core is missing, cannot load, has another ABI version or fails to start, one log line says why
-// and the server runs on without CounterStrikeSharp.
+// and the server runs on without CounterStrikeSharp. With -css_fail_closed on the server's command line it stops the
+// server instead, before the real Init (Fail).
 #include <dlfcn.h>
+#include <errno.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -24,6 +26,8 @@
 #include <unistd.h>
 
 #include "core/host.h"
+#include "core/loader_status.h"
+#include "proxy/argument_matcher.h"
 #include "proxy/slot_patch.h"
 #include "proxy/strip_components.h"
 
@@ -45,6 +49,7 @@ char g_gameDirectory[PATH_MAX]; // .../csgo
 CreateInterfaceFn g_serverFactory;
 CreateInterfaceFn g_engineFactory;
 ICore* g_core;
+int g_coreAbiVersion; // the core's, once its entry answered
 bool g_coreStartTried;
 SlotPatch g_connect, g_init, g_shutdown;
 
@@ -119,6 +124,56 @@ bool LoadServer()
     return true;
 }
 
+// Feeds the process's own command line to matcher, as the Proxy imports nothing from tier0 (its CommandLine()) and
+// parses no config files. False with errno when it cannot be read.
+bool ReadArguments(ArgumentMatcher& matcher)
+{
+    FILE* file = fopen("/proc/self/cmdline", "re");
+    if (!file) return false;
+    for (int c; (c = getc(file)) != EOF;)
+        matcher.Feed(static_cast<char>(c));
+    fclose(file);
+    return true;
+}
+
+// Whether the server was launched with -css_fail_closed.
+bool FailClosed()
+{
+    ArgumentMatcher matcher("-css_fail_closed");
+    if (ReadArguments(matcher)) return matcher.Found();
+    Log("Proxy Mode: could not read /proc/self/cmdline (%s), -css_fail_closed is not checked", strerror(errno));
+    return false;
+}
+
+// The boot checker's line and status file (core/loader_status.h) for a core that does not run, in the core's root
+// directory (<csgo>/addons/counterstrikesharp, or +css_basepath's), so there is one status file. What the core would
+// add (Metamod loaded, the gameinfo.gi line) stays unknown: the Proxy parses no files.
+void ReportFailure(const char* reason)
+{
+    const LoaderStatus status{ "none", -1, GameinfoLine::Unknown, reason, kCoreAbiVersion, g_coreAbiVersion };
+    char line[1024], basePath[PATH_MAX] = "/addons/counterstrikesharp", root[PATH_MAX];
+    FormatLoaderStatus(status, line, sizeof(line));
+    Log("%s", line);
+    ArgumentMatcher matcher("+css_basepath", basePath, sizeof(basePath));
+    ReadArguments(matcher);
+    if (snprintf(root, sizeof(root), "%s%s%s", g_gameDirectory, basePath[0] == '/' ? "" : "/", basePath) >=
+            static_cast<int>(sizeof(root)) ||
+        !WriteLoaderStatus(root, status))
+        Log("Proxy Mode: could not write %s/%s", root, kLoaderStatusFile);
+}
+
+// CounterStrikeSharp will not run: by default the server runs on without it (fail open). With -css_fail_closed (a
+// tournament never runs a match without its plugins) the server stops before the real Init, with exit code 1. Like the
+// core's FailMode crash: no destructors or exit handlers, the process is mid load and the game's teardown is not safe.
+void Fail(const char* reason)
+{
+    ReportFailure(reason);
+    if (!FailClosed()) return Log("Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it: %s", reason);
+    Log("Proxy Mode: CounterStrikeSharp is not loaded and -css_fail_closed is set, stopping the server: %s", reason);
+    fflush(nullptr);
+    _exit(1);
+}
+
 bool MakeWritable(void** slot)
 {
     const auto page = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));
@@ -131,8 +186,9 @@ void Patch(SlotPatch& patch, void* iface, int index, void* thunk)
     if (patch.slot) return;
     if (!MakeWritable(&vtable[index]))
     {
-        Log("Proxy Mode: could not make vtable slot %d writable, CounterStrikeSharp will not load", index);
-        return;
+        char reason[64];
+        snprintf(reason, sizeof(reason), "could not make vtable slot %d writable", index);
+        return Fail(reason);
     }
     patch.Install(vtable, index, thunk);
 }
@@ -142,36 +198,34 @@ void Restore(SlotPatch& patch)
     if (patch.slot && MakeWritable(patch.slot)) patch.Restore();
 }
 
-void FailOpen(const char* reason) { Log("Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it: %s", reason); }
-
 void StartCore()
 {
     char path[PATH_MAX], error[512];
     if (snprintf(path, sizeof(path), "%s/counterstrikesharp_core.so", g_coreDirectory) >= static_cast<int>(sizeof(path)))
-        return FailOpen("the core's path is too long");
+        return Fail("the core's path is too long");
     // Never unloaded, also after a failed start (as in Plugin Mode): it may have started threads or the .NET runtime.
     void* lib = dlopen(path, RTLD_NOW);
     if (!lib)
     {
         snprintf(error, sizeof(error), "could not load the core: %s", dlerror());
-        return FailOpen(error);
+        return Fail(error);
     }
     const auto entry = reinterpret_cast<CoreEntryFn>(dlsym(lib, "CounterStrikeSharpCore"));
     if (!entry)
     {
         snprintf(error, sizeof(error), "%.400s has no CounterStrikeSharpCore export", path);
-        return FailOpen(error);
+        return Fail(error);
     }
-    ICore* core = GetCore(entry, error, sizeof(error));
-    if (!core) return FailOpen(error);
-    if (!g_engineFactory) return FailOpen("the engine never called ISource2ServerConfig::Connect");
+    ICore* core = GetCore(entry, error, sizeof(error), &g_coreAbiVersion);
+    if (!core) return Fail(error);
+    if (!g_engineFactory) return Fail("the engine never called ISource2ServerConfig::Connect");
 
     const ProxyServices services{ g_engineFactory, g_serverFactory, g_gameDirectory };
     if (!core->StartOnOwnHost(services, error, sizeof(error)))
     {
         char reason[sizeof(error) + 64];
         snprintf(reason, sizeof(reason), "the core failed to start: %s", error[0] ? error : "see its log");
-        return FailOpen(reason);
+        return Fail(reason);
     }
     g_core = core;
     Log("Proxy Mode: CounterStrikeSharp core started (ABI version %d)", kCoreAbiVersion);

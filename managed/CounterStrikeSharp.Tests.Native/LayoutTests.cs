@@ -18,7 +18,6 @@ public class LayoutTests
     [Theory]
     [InlineData("sizeof(CEntityIdentity)", 0x70)]
     [InlineData("CEntityIdentity::m_EHandle", 0x10)]
-    [InlineData("CEntityInstance::m_pEntity", 0x10)]
     [InlineData("CPlayerPawnComponent::m_pPawn", 0x38)]
     [InlineData("CBaseEntity::m_nSubclassID.m_pVData", 4)]
     public void SchemaReadLayout_EqualsTheConstantItReplaced(string key, int constant)
@@ -34,7 +33,7 @@ public class LayoutTests
     [Theory]
     [InlineData(EngineFeature.EntityLookup)]
     [InlineData(EngineFeature.PlayerServicesPawn)]
-    [InlineData(EngineFeature.EntityVdata)]
+    [InlineData(EngineFeature.EntityVData)]
     public void LayoutEngineFeatures_AreAvailable(EngineFeature feature)
     {
         Assert.True(EngineFeatures.IsAvailable(feature), EngineFeatures.GetStatus(feature).ToString());

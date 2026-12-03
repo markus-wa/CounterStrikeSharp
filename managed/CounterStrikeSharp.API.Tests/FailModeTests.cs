@@ -174,7 +174,7 @@ public class FailModeTests : IDisposable
         [
             new BindingResult("sizeof(CEntityIdentity)", BindingKind.Layout, false, BindingFailureReason.LayoutMismatch, 0, 0, 0, "server"),
             new BindingResult("CEntityIdentity::m_EHandle", BindingKind.Layout, true, BindingFailureReason.None, 0, 0, 0x10, "server"),
-            new BindingResult("CEntityInstance::m_pEntity", BindingKind.Layout, true, BindingFailureReason.None, 0, 0, 0x10, "server"),
+            new BindingResult("CEntityInstance::m_pEntity", BindingKind.SchemaField, true, BindingFailureReason.None, 0, 0, 0x10, "server"),
             new BindingResult("CBaseEntity::m_nSubclassID.m_pVData", BindingKind.Layout, true, BindingFailureReason.None, 0, 0, 4, "server"),
         ], []), [ManagedEngineFeatures.EntityLookup, ManagedEngineFeatures.EntityVData]);
 

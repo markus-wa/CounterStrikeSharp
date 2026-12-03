@@ -16,13 +16,11 @@ using namespace counterstrikesharp::bindings;
 
 namespace {
 
-// The five layouts as the current build lays them out (the constants the Layout Checks replaced).
+// The layouts as the current build lays them out (the constants the Layout Checks replaced).
 std::map<std::string, SchemaClassLayout, std::less<>> CurrentSchema()
 {
     return {
         { "CEntityIdentity", { 0x70, { { "m_nameStringTableIndex", 0x14, 4 }, { "m_name", 0x18, 8 }, { "m_flags", 0x30, 4 } } } },
-        { "CEntityInstance",
-          { 0x30, { { "m_iszPrivateVScripts", 0x8, 8 }, { "m_pEntity", 0x10, 8 }, { "m_CScriptComponent", 0x28, 8 } } } },
         { "CPlayerPawnComponent", { 72, { { "__m_pChainEntity", 0x8, 40 }, { "m_pComponentGraphController", 0x30, 8 } } } },
         { "CBaseEntity", { 0x700, { { "m_flMoveDoneTime", 1528, 4 }, { "m_nSubclassID", 1532, 4 }, { "m_flAnimTime", 1544, 4 } } } },
     };
@@ -41,7 +39,6 @@ std::vector<BindingDeclaration> LayoutDeclarations()
 {
     return { { std::string(layouts::EntityIdentitySize), BindingKind::Layout, "server" },
              { std::string(layouts::EntityIdentityHandle), BindingKind::Layout, "server" },
-             { std::string(layouts::EntityInstanceIdentity), BindingKind::Layout, "server" },
              { std::string(layouts::PawnComponentPawn), BindingKind::Layout, "server" },
              { std::string(layouts::SubclassVData), BindingKind::Layout, "server" } };
 }
@@ -58,8 +55,7 @@ ResolutionReport ResolveOver(std::map<std::string, SchemaClassLayout, std::less<
 const std::vector<EngineFeatureDeclaration> kFeatures{
     { "test/entity-lookup",
       { { std::string(layouts::EntityIdentitySize), BindingKind::Layout },
-        { std::string(layouts::EntityIdentityHandle), BindingKind::Layout },
-        { std::string(layouts::EntityInstanceIdentity), BindingKind::Layout } } },
+        { std::string(layouts::EntityIdentityHandle), BindingKind::Layout } } },
     { "test/services-pawn", { { std::string(layouts::PawnComponentPawn), BindingKind::Layout } } },
     { "test/vdata", { { std::string(layouts::SubclassVData), BindingKind::Layout } } },
 };
@@ -85,7 +81,6 @@ TEST_CASE("Layout Bindings derive from the schema the values they replace")
     }
     CHECK(report.Find(layouts::EntityIdentitySize)->offset == 0x70);
     CHECK(report.Find(layouts::EntityIdentityHandle)->offset == 0x10);
-    CHECK(report.Find(layouts::EntityInstanceIdentity)->offset == 0x10);
     CHECK(report.Find(layouts::PawnComponentPawn)->offset == 0x38);
     CHECK(report.Find(layouts::SubclassVData)->offset == 4);
     CHECK(Disabled(report).empty());
@@ -95,10 +90,12 @@ TEST_CASE("Layout Bindings follow the schema across the incidents they cover")
 {
     auto schema = CurrentSchema();
 
-    SUBCASE("Oct 2025: CEntityIdentity grew to 0x78")
+    SUBCASE("Oct 2025: before, CEntityIdentity was 0x78 with the handle at the same place")
     {
         schema["CEntityIdentity"].size = 0x78;
-        CHECK(ResolveOver(schema).Find(layouts::EntityIdentitySize)->offset == 0x78);
+        const auto report = ResolveOver(schema);
+        CHECK(report.Find(layouts::EntityIdentitySize)->offset == 0x78);
+        CHECK(report.Find(layouts::EntityIdentityHandle)->offset == 0x10);
     }
     SUBCASE("Jan 2026: before m_pComponentGraphController the pawn sat at +0x30")
     {
@@ -123,7 +120,7 @@ TEST_CASE("A missing schema class or field fails its Layout Bindings with Layout
         const auto report = ResolveOver(schema);
         CHECK(report.Find(layouts::EntityIdentitySize)->reason == FailureReason::LayoutMismatch);
         CHECK(report.Find(layouts::EntityIdentityHandle)->reason == FailureReason::LayoutMismatch);
-        CHECK(report.Find(layouts::EntityInstanceIdentity)->Resolved());
+        CHECK(report.Find(layouts::PawnComponentPawn)->Resolved());
         CHECK(Disabled(report) == std::vector<std::string>{ "test/entity-lookup" });
         CHECK(DescribeUnavailable(report, kFeatures[0]) ==
               "Engine Feature test/entity-lookup is disabled (sizeof(CEntityIdentity): layout mismatch)");
@@ -148,7 +145,7 @@ TEST_CASE("A missing schema class or field fails its Layout Bindings with Layout
     }
 }
 
-TEST_CASE("A derived layout that would overlap the fields around it fails with LayoutMismatch")
+TEST_CASE("A derived layout that does not fit between the fields around it fails with LayoutMismatch")
 {
     auto schema = CurrentSchema();
 
@@ -167,6 +164,24 @@ TEST_CASE("A derived layout that would overlap the fields around it fails with L
         schema["CBaseEntity"].fields[2].offset = 1540;
         CHECK(ResolveOver(schema).Find(layouts::SubclassVData)->reason == FailureReason::LayoutMismatch);
     }
+    SUBCASE("the hole after m_nSubclassID has room for another pointer")
+    {
+        schema["CBaseEntity"].fields[2].offset = 1552;
+        CHECK(ResolveOver(schema).Find(layouts::SubclassVData)->reason == FailureReason::LayoutMismatch);
+    }
+    SUBCASE("m_nSubclassID is the last field: the class end bounds the hole")
+    {
+        schema["CBaseEntity"].fields.pop_back();
+        schema["CBaseEntity"].size = 1544;
+        CHECK(ResolveOver(schema).Find(layouts::SubclassVData)->offset == 4);
+        schema["CBaseEntity"].size = 1540;
+        CHECK(ResolveOver(schema).Find(layouts::SubclassVData)->reason == FailureReason::LayoutMismatch);
+    }
+    SUBCASE("a member the schema does not list could sit before the identity handle")
+    {
+        schema["CEntityIdentity"].fields[0].offset = 0x18;
+        CHECK(ResolveOver(schema).Find(layouts::EntityIdentityHandle)->reason == FailureReason::LayoutMismatch);
+    }
 }
 
 TEST_CASE("Every core Layout Binding is declared, whatever Gamedata holds")
@@ -182,6 +197,10 @@ TEST_CASE("Every core Layout Binding is declared, whatever Gamedata holds")
         CHECK(found->kind == BindingKind::Layout);
         CHECK(found->library == "server");
     }
+    // Entity lookups also need CEntityInstance::m_pEntity, a plain schema field.
+    CHECK(std::any_of(declarations.begin(), declarations.end(), [](const BindingDeclaration& declaration) {
+        return declaration.key == "CEntityInstance::m_pEntity" && declaration.kind == BindingKind::SchemaField;
+    }));
 }
 
 TEST_CASE("The report names Layout Bindings and LayoutMismatch for managed")
@@ -238,7 +257,6 @@ TEST_CASE("On the committed schema dump the derived layouts equal the constants 
 
     CHECK(DeriveLayout(layouts::EntityIdentitySize, find) == 0x70);
     CHECK(DeriveLayout(layouts::EntityIdentityHandle, find) == 0x10);
-    CHECK(DeriveLayout(layouts::EntityInstanceIdentity, find) == 0x10);
     CHECK(DeriveLayout(layouts::PawnComponentPawn, find) == 0x38);
     CHECK(DeriveLayout(layouts::SubclassVData, find) == 4);
 }

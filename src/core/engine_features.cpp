@@ -160,12 +160,12 @@ const std::vector<BindingDeclaration> kCompiledInterfaceSlots{
     Slot(slots::CSchemaSystem_FindTypeScopeForModule),
 };
 
-// Layouts read from the schema. Only managed helpers read them (entity lookups, *Services.Pawn, GetVData), so managed
-// declares their Engine Features. shortcut: native code still reads the identity handle, m_pEntity and the identity size
-// through the SDK's compiled CEntityIdentity/CEntityInstance (GetEntityInstance, GetEntityIndex, GetRefEHandle); move
-// those to the derived values when a layout change reaches them.
+// Layouts read from the schema, and the schema field entity lookups need with them. Only managed helpers read them
+// (entity lookups, *Services.Pawn, GetVData), so managed declares their Engine Features. shortcut: native code still
+// reads the identity handle, m_pEntity and the identity size through the SDK's compiled CEntityIdentity/CEntityInstance
+// (GetEntityInstance, GetEntityIndex, GetRefEHandle); move those to the derived values when a layout change reaches them.
 const std::vector<BindingDeclaration> kLayouts{
-    Layout(layouts::EntityIdentitySize), Layout(layouts::EntityIdentityHandle), Layout(layouts::EntityInstanceIdentity),
+    Layout(layouts::EntityIdentitySize), Layout(layouts::EntityIdentityHandle), SchemaField("CEntityInstance", "m_pEntity"),
     Layout(layouts::PawnComponentPawn),  Layout(layouts::SubclassVData),
 };
 

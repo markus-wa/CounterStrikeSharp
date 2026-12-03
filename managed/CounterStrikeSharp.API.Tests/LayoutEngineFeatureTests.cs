@@ -15,6 +15,9 @@ public class LayoutEngineFeatureTests : IDisposable
     private static BindingResult Layout(string key, long value) =>
         new(key, BindingKind.Layout, true, BindingFailureReason.None, 0, 0, value, "server");
 
+    private static BindingResult Field(string key, long value) =>
+        new(key, BindingKind.SchemaField, true, BindingFailureReason.None, 0, 0, value, "server");
+
     private static BindingResult Mismatch(string key) =>
         new(key, BindingKind.Layout, false, BindingFailureReason.LayoutMismatch, 0, 0, 0, "server");
 
@@ -23,7 +26,7 @@ public class LayoutEngineFeatureTests : IDisposable
     [
         Layout("sizeof(CEntityIdentity)", 0x78),
         Layout("CEntityIdentity::m_EHandle", 0x18),
-        Layout("CEntityInstance::m_pEntity", 0x20),
+        Field("CEntityInstance::m_pEntity", 0x20),
         Layout("CPlayerPawnComponent::m_pPawn", 0x40),
         Layout("CBaseEntity::m_nSubclassID.m_pVData", 8),
     ];
@@ -90,9 +93,9 @@ public class LayoutEngineFeatureTests : IDisposable
     [Fact]
     public void ALayoutMismatchDisablesOnlyItsEngineFeatureAndIsItsReason()
     {
-        Install([..MovedLayouts.Where(b => b.Key != "CBaseEntity::m_nSubclassID.m_pVData"), Mismatch("CBaseEntity::m_nSubclassID.m_pVData")]);
+        Install([.. MovedLayouts.Where(b => b.Key != "CBaseEntity::m_nSubclassID.m_pVData"), Mismatch("CBaseEntity::m_nSubclassID.m_pVData")]);
 
-        var status = EngineFeatures.GetStatus(EngineFeature.EntityVdata);
+        var status = EngineFeatures.GetStatus(EngineFeature.EntityVData);
         Assert.False(status.IsAvailable);
         Assert.Equal("CBaseEntity::m_nSubclassID.m_pVData", status.FailedBinding);
         Assert.Equal(BindingFailureReason.LayoutMismatch, status.Reason);
@@ -110,7 +113,7 @@ public class LayoutEngineFeatureTests : IDisposable
     public void ADisabledEntityLookupOrServicesPawnThrowsTheTypedException()
     {
         Install(Mismatch("sizeof(CEntityIdentity)"), Layout("CEntityIdentity::m_EHandle", 0x10),
-            Layout("CEntityInstance::m_pEntity", 0x10), Mismatch("CPlayerPawnComponent::m_pPawn"));
+            Field("CEntityInstance::m_pEntity", 0x10), Mismatch("CPlayerPawnComponent::m_pPawn"));
 
         var lookup = Assert.Throws<EngineFeatureUnavailableException>(() => EntitySystem.GetEntityByIndex(1));
         Assert.Equal("cssharp.entity/lookup", lookup.EngineFeature);
@@ -130,7 +133,7 @@ public class LayoutEngineFeatureTests : IDisposable
         Assert.Equal(0x78, EntitySystem.CurrentLayout.IdentitySize);
 
         Install(Layout("sizeof(CEntityIdentity)", 0x70), Layout("CEntityIdentity::m_EHandle", 0x10),
-            Layout("CEntityInstance::m_pEntity", 0x10));
+            Field("CEntityInstance::m_pEntity", 0x10));
         Assert.Equal(new EntitySystem.Layout(0x70, 0x10, 0x10), EntitySystem.CurrentLayout);
     }
 }

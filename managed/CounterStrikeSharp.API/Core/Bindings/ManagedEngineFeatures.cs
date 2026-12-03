@@ -91,11 +91,11 @@ internal static class ManagedEngineFeatures
         [BindingDeclaration.Signature("CCSNavArea_IsValidNavMesh")]);
 
     // Struct layouts read from the schema (Layout Checks; keys from src/core/layouts.h). Entity lookups by index and handle,
-    // and an entity's handle from its pointer.
+    // and an entity's handle from its pointer, which also need the schema field CEntityInstance::m_pEntity.
     public static readonly EngineFeatureDeclaration EntityLookup = new("cssharp.entity/lookup",
     [
         BindingDeclaration.Layout(Layouts.EntityIdentitySize), BindingDeclaration.Layout(Layouts.EntityIdentityHandle),
-        BindingDeclaration.Layout(Layouts.EntityInstanceIdentity)
+        new(Layouts.EntityInstanceIdentity, BindingKind.SchemaField)
     ]);
 
     public static readonly EngineFeatureDeclaration PlayerServicesPawn = new("cssharp.player/services-pawn",
@@ -151,7 +151,7 @@ internal static class ManagedEngineFeatures
         EntityVData,
     ];
 
-    /// <summary>Layout Binding keys, as native names them (<c>bindings::layouts</c>).</summary>
+    /// <summary>Layout Binding keys, as native names them (<c>bindings::layouts</c>), and the schema field entity lookups need.</summary>
     internal static class Layouts
     {
         public const string EntityIdentitySize = "sizeof(CEntityIdentity)";

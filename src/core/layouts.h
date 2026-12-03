@@ -5,6 +5,9 @@
 // derived from the server schema's class sizes and field offsets, so it follows the game. A layout whose class or field
 // the schema lacks, or whose derived value cannot be the layout, fails with LayoutMismatch. Pure: the schema arrives as
 // SchemaClassLayout, so tests/native drives it with a fake schema.
+// shortcut: the identity handle, pawn pointer and VData pointer are not schema fields but inferred from the fields around
+// them, confirmed only by the live smoke suite (LayoutTests: services-pawn round trip, VData RTTI probe); confirm them at
+// boot with ticket 08's self-tests.
 
 #include <cstdint>
 #include <functional>
@@ -40,8 +43,6 @@ inline constexpr std::string_view EntityIdentitySize = "sizeof(CEntityIdentity)"
 // CEntityIdentity's entity handle (not a schema field): right before its first schema field, after the instance and class
 // pointers.
 inline constexpr std::string_view EntityIdentityHandle = "CEntityIdentity::m_EHandle";
-// CEntityInstance's pointer to its CEntityIdentity.
-inline constexpr std::string_view EntityInstanceIdentity = "CEntityInstance::m_pEntity";
 // CPlayerPawnComponent's pointer to its pawn (not a schema field): right after m_pComponentGraphController.
 inline constexpr std::string_view PawnComponentPawn = "CPlayerPawnComponent::m_pPawn";
 // The entity's VData pointer (not a schema field), relative to CBaseEntity::m_nSubclassID: the first pointer-aligned
@@ -50,7 +51,8 @@ inline constexpr std::string_view SubclassVData = "CBaseEntity::m_nSubclassID.m_
 } // namespace layouts
 
 // The value of the named layout read through findClass; nullopt (LayoutMismatch) when a class or field it needs is
-// missing, the key names no layout, or the value cannot be the layout (it would overlap the fields around it).
+// missing, the key names no layout, or the value cannot be the layout (it would overlap the fields around it, or leave
+// room for a member the schema does not list).
 std::optional<std::int64_t> DeriveLayout(std::string_view key, const SchemaClassFinder& findClass);
 
 } // namespace counterstrikesharp::bindings

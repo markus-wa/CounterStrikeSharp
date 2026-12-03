@@ -36,16 +36,10 @@ std::optional<std::int64_t> IdentityHandle(const SchemaClassLayout& identity)
     const auto first = NextFieldOffset(identity, -1);
     if (!first) return std::nullopt;
     const std::int64_t handle = *first - kEntityHandleSize;
-    // m_pInstance and m_pClass come first.
-    if (handle < 2 * kPointerSize) return std::nullopt;
+    // Right after m_pInstance and m_pClass: overlapping them, or leaving room for a member the schema does not list,
+    // means the handle is not where it is inferred.
+    if (handle < 2 * kPointerSize || handle >= 2 * kPointerSize + kEntityHandleSize) return std::nullopt;
     return handle;
-}
-
-std::optional<std::int64_t> InstanceIdentity(const SchemaClassLayout& instance)
-{
-    const auto* field = FindField(instance, "m_pEntity");
-    if (field == nullptr) return std::nullopt;
-    return field->offset;
 }
 
 std::optional<std::int64_t> PawnComponentPawn(const SchemaClassLayout& component)
@@ -63,8 +57,9 @@ std::optional<std::int64_t> SubclassVData(const SchemaClassLayout& entity)
     if (subclass == nullptr || subclass->size <= 0) return std::nullopt;
     const std::int64_t end = subclass->offset + subclass->size;
     const std::int64_t vdata = (end + kPointerSize - 1) / kPointerSize * kPointerSize;
-    const auto next = NextFieldOffset(entity, subclass->offset);
-    if (next && *next < vdata + kPointerSize) return std::nullopt;
+    // The pointer fills the hole up to the next field (or the class end): it must fit, and no other pointer may.
+    const auto holeEnd = NextFieldOffset(entity, subclass->offset).value_or(entity.size);
+    if (holeEnd < vdata + kPointerSize || holeEnd >= vdata + 2 * kPointerSize) return std::nullopt;
     return vdata - subclass->offset;
 }
 
@@ -78,7 +73,6 @@ struct SchemaLayout
 constexpr SchemaLayout kSchemaLayouts[]{
     { layouts::EntityIdentitySize, "CEntityIdentity", IdentitySize },
     { layouts::EntityIdentityHandle, "CEntityIdentity", IdentityHandle },
-    { layouts::EntityInstanceIdentity, "CEntityInstance", InstanceIdentity },
     { layouts::PawnComponentPawn, "CPlayerPawnComponent", PawnComponentPawn },
     { layouts::SubclassVData, "CBaseEntity", SubclassVData },
 };

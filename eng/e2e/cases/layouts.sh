@@ -14,7 +14,7 @@ set -uo pipefail
 
 run=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/run.sh
 
-layouts_passed='jq -e "[.tests[] | select(.name | startswith(\"NativeTestsPlugin.LayoutTests.\"))] | length == 11 and all(.outcome == \"passed\")" "$E2E_RESULTS"'
+layouts_passed='jq -e "[.tests[] | select(.name | startswith(\"NativeTestsPlugin.LayoutTests.\"))] | length == 10 and all(.outcome == \"passed\")" "$E2E_RESULTS"'
 rename_field='game/csgo/bin/linuxsteamrt64/libserver.so:m_pComponentGraphController:m_pComponentGraphControllex'
 pawn_disabled='^ +cssharp\.player/services-pawn disabled \(CPlayerPawnComponent::m_pPawn: layout mismatch\)'
 

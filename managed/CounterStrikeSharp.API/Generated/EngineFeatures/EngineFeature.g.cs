@@ -82,7 +82,7 @@ public enum EngineFeature
     EntityTriggerTouchHooks = 1371977122,
 
     /// <summary><c>cssharp.entity/vdata</c></summary>
-    EntityVdata = 1737141979,
+    EntityVData = 1737141979,
 
     /// <summary><c>cssharp.events/fire-event-to-client</c></summary>
     EventsFireEventToClient = 418056366,
@@ -311,7 +311,7 @@ public static class EngineFeatureNames
     public const string EntityTriggerTouchHooks = "cssharp.entity/trigger-touch-hooks";
 
     /// <summary><c>cssharp.entity/vdata</c></summary>
-    public const string EntityVdata = "cssharp.entity/vdata";
+    public const string EntityVData = "cssharp.entity/vdata";
 
     /// <summary><c>cssharp.events/fire-event-to-client</c></summary>
     public const string EventsFireEventToClient = "cssharp.events/fire-event-to-client";
@@ -492,7 +492,7 @@ public static class EngineFeatureNames
         EngineFeature.EntityTakeDamageHooks => EntityTakeDamageHooks,
         EngineFeature.EntityTeleport => EntityTeleport,
         EngineFeature.EntityTriggerTouchHooks => EntityTriggerTouchHooks,
-        EngineFeature.EntityVdata => EntityVdata,
+        EngineFeature.EntityVData => EntityVData,
         EngineFeature.EventsFireEventToClient => EventsFireEventToClient,
         EngineFeature.EventsGameEvents => EventsGameEvents,
         EngineFeature.GameRulesFindPickerEntity => GameRulesFindPickerEntity,

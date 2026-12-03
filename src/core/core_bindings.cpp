@@ -190,8 +190,7 @@ void* GetBindingAddress(std::string_view key)
 std::optional<std::int64_t> GetBindingOffset(std::string_view key)
 {
     const auto* binding = coreReport.Find(key);
-    if (binding == nullptr || !binding->Resolved() ||
-        (binding->kind != BindingKind::Offset && binding->kind != BindingKind::SchemaField && binding->kind != BindingKind::Layout))
+    if (binding == nullptr || !binding->Resolved() || (binding->kind != BindingKind::Offset && binding->kind != BindingKind::SchemaField))
         return std::nullopt;
     return binding->offset;
 }

@@ -36,6 +36,8 @@
 #                           'api/CounterStrikeSharp.API.dll' to make .NET fail to start. Repeatable.
 #   --install FILE:PATH     Install FILE as PATH (relative to addons/counterstrikesharp) after installing, replacing
 #                           what is there, e.g. a stub core. Repeatable.
+#   --upgrade-from DIR      Install DIR/addons (an extracted earlier release, without runtime) first and this package
+#                           over it, as an operator upgrading in place does.
 #   --addons DIR            Copy DIR/addons (e.g. an extracted Metamod plugin release) into csgo/addons after
 #                           installing. Repeatable.
 #   --mm-fixture            Install the fixture Metamod plugin (tests/mm-fixture, built with the package) as
@@ -133,6 +135,7 @@ gamedata_file=""
 gamedata_cache=""
 gamedata_jq=() core_jq=() server_patches=() plugins=() plugin_projects=() execs=() server_args=() removals=() installs=() addon_dirs=() addon_removals=()
 gameinfo=plugin
+upgrade_from=""
 # Boot is done when every one of these extended regexes matches a console line.
 ready=('Finished loading plugin Native Tests' 'Host activate: Loading \(')
 expect=() expect_not=() checks=()
@@ -154,6 +157,7 @@ while [ $# -gt 0 ]; do
         --plugin-project) plugin_projects+=("$2"); shift ;;
         --remove-installed) removals+=("$2"); shift ;;
         --install) installs+=("$2"); shift ;;
+        --upgrade-from) upgrade_from=$(realpath "$2"); shift ;;
         --addons) addon_dirs+=("$(realpath "$2")"); shift ;;
         --mm-fixture) addon_dirs+=("$PKG/fixtures/mm-fixture") ;;
         --remove-addon) addon_removals+=("$2"); shift ;;
@@ -439,6 +443,11 @@ case $gameinfo in
         ;;
     *) die "--gameinfo: unknown mode $gameinfo (plugin, proxy, proxy-metamod, proxy-unreachable or proxy-above-metamod)" ;;
 esac
+if [ -n "$upgrade_from" ]; then
+    [ -d "$upgrade_from/addons" ] || die "--upgrade-from: no addons/ in $upgrade_from"
+    cp -a "$upgrade_from/addons/." "$addons/"
+    log "installed $upgrade_from, upgrading it in place"
+fi
 cp -a "$PKG/addons/." "$addons/"
 cp -a --reflink=auto "$E2E_HOME/dotnet-$DOTNET_VERSION" "$addons/counterstrikesharp/dotnet"
 rm -f "$addons/counterstrikesharp/dotnet/.extracted"

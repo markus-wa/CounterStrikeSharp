@@ -182,6 +182,9 @@ jobs:
       - name: No new tier0 imports
         run: eng/tier0/link-guard.sh
 
+      - name: No compiled entity reads
+        run: eng/layouts/entity-reads-guard.sh
+
       - name: Native tests
         run: |
           cmake -S tests/native -B build-tests -G Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}

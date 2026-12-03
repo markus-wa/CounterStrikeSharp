@@ -47,3 +47,9 @@ _Avoid_: Binding (Bindings are CounterStrikeSharp's own)
 **Game update**:
 A new CS2 build shipped by Valve. It may move or remove things Bindings point at.
 _Avoid_: patch (ambiguous with binary patches)
+
+## Loading
+
+**tier0 shim**:
+The core's in-tree definitions of the tier0 symbols it uses (Linux), one table row each: own code, or a trampoline resolved once at load by `dlsym` against the already-loaded `libtier0.so` by its name or alternative names, with own code as the fallback where one exists. The core has no `NEEDED` entry on `libtier0.so`. A missing row without a fallback makes the core refuse to start, naming the symbol. The term as in ADR-0007 and the code (`tier0_shim.h`).
+_Avoid_: tier0 wrapper, tier0 stubs; "shim" alone (never for the Proxy or the Bootstrap)

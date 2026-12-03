@@ -55,10 +55,6 @@ ResolutionReport HealthyReport()
 std::vector<EngineFeatureDeclaration> Catalog()
 {
     std::vector<EngineFeatureDeclaration> features(NativeEngineFeatures().begin(), NativeEngineFeatures().end());
-    features.push_back({ "cssharp.entity/lookup",
-                         { { std::string(layouts::EntityIdentitySize), BindingKind::Layout },
-                           { std::string(layouts::EntityIdentityHandle), BindingKind::Layout },
-                           { "CEntityInstance::m_pEntity", BindingKind::SchemaField } } });
     features.push_back({ "cssharp.player/services-pawn", { { std::string(layouts::PawnComponentPawn), BindingKind::Layout } } });
     features.push_back({ "cssharp.entity/vdata", { { std::string(layouts::SubclassVData), BindingKind::Layout } } });
     return features;

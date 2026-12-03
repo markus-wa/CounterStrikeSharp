@@ -65,8 +65,6 @@ constexpr std::string_view kSchemaClasses[]{ "CEntityIdentity", "CEntityInstance
                                              "CCSPlayerController" };
 constexpr std::int64_t kMaxClassSize = 0x100000;
 
-constexpr std::int64_t kEntityHandleIndexMask = 0x7FFF;
-constexpr std::int64_t kIdentitiesPerChunk = 512;
 constexpr int kTicksPerSecond = 64; // CS2's fixed tick interval is 1/64 s
 
 } // namespace

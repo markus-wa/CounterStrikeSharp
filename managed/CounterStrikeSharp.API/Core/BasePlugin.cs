@@ -232,6 +232,10 @@ namespace CounterStrikeSharp.API.Core
 
             var wrappedHandler = new Func<int, IntPtr, HookResult>((i, ptr) =>
             {
+                if (!Bindings.ListenerEngineFeatures.CanResolveCommandCaller(EngineFeatures.Current, i,
+                        "Command listener on player commands", Logger ?? Application.Instance.Logger, this))
+                    return HookResult.Continue;
+
                 var caller = (i != -1) ? new CCSPlayerController(NativeAPI.GetEntityFromIndex(i + 1)) : null;
 
                 var command = new CommandInfo(ptr, caller);

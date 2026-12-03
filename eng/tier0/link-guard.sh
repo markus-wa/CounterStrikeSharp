@@ -32,7 +32,13 @@ if readelf -d "$core" | grep -q 'NEEDED.*\[libtier0\.so\]'; then
     status=1
 fi
 for sym in $imported; do
-    echo "::error::New tier0 import $(named "$sym"). Define it in-tree: a row of src/core/tier0_shim.h or own code in src/core/tier0_linux.cpp."
+    case "$sym" in
+        # Not tier0: the SDK's compiled entity lookup, deliberately left undefined (src/core/entity_system_linux.cpp).
+        *13CEntitySystem17GetEntityIdentity*)
+            echo "::error::Compiled entity read $(named "$sym"), through CHandle::Get, GetEntityInstance or the like. Use src/core/entity_lookup.h (ByIndex, ByHandle, HandleOf, DesignerNameOf)." ;;
+        *)
+            echo "::error::New tier0 import $(named "$sym"). Define it in-tree: a row of src/core/tier0_shim.h or own code in src/core/tier0_linux.cpp." ;;
+    esac
     # What `ld -y` would say: the objects that reference it, the core's own and the SDK's static libraries'.
     find "$build/CMakeFiles/counterstrikesharp.dir" -name '*.o' -print0 |
         xargs -0 nm -A --undefined-only "$root"/libraries/hl2sdk-cs2/lib/linux64/*.a |

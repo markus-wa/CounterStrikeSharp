@@ -65,8 +65,10 @@ CEntityInstance* GetEntityFromIndex(ScriptContext& script_context)
     }
 
     auto entityIndex = script_context.GetArgument<int>(0);
+    const auto layout = RequireEntityLayout(script_context);
+    if (!layout) return nullptr;
 
-    return globals::entitySystem->GetEntityInstance(CEntityIndex(entityIndex));
+    return entities::ByIndex(*layout, entityIndex);
 }
 
 int GetUserIdFromIndex(ScriptContext& scriptContext)
@@ -81,7 +83,10 @@ int GetUserIdFromIndex(ScriptContext& scriptContext)
 const char* GetDesignerName(ScriptContext& scriptContext)
 {
     auto entity = scriptContext.GetArgument<CEntityInstance*>(0);
-    return entity->GetClassname();
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return nullptr;
+
+    return entities::DesignerNameOf(*layout, entity);
 }
 
 void* GetEntityPointerFromHandle(ScriptContext& scriptContext)
@@ -93,13 +98,10 @@ void* GetEntityPointerFromHandle(ScriptContext& scriptContext)
     }
 
     auto handle = scriptContext.GetArgument<CEntityHandle*>(0);
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return nullptr;
 
-    if (!handle->IsValid())
-    {
-        return nullptr;
-    }
-
-    return globals::entitySystem->GetEntityInstance(*handle);
+    return entities::ByHandle(*layout, *handle);
 }
 
 void DispatchSpawn(ScriptContext& scriptContext)
@@ -412,34 +414,19 @@ void* GetEntityPointerFromRef(ScriptContext& scriptContext)
     }
 
     auto ref = scriptContext.GetArgument<unsigned int>(0);
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return nullptr;
 
-    if (ref == INVALID_EHANDLE_INDEX)
-    {
-        return nullptr;
-    }
-
-    CBaseHandle hndl(ref);
-
-    return globals::entitySystem->GetEntityInstance(hndl);
+    return entities::ByHandle(*layout, CEntityHandle(ref));
 }
 
 unsigned int GetRefFromEntityPointer(ScriptContext& scriptContext)
 {
     auto* pEntity = scriptContext.GetArgument<CEntityInstance*>(0);
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return INVALID_EHANDLE_INDEX;
 
-    if (pEntity == nullptr)
-    {
-        return INVALID_EHANDLE_INDEX;
-    }
-
-    auto hndl = pEntity->GetRefEHandle();
-
-    if (hndl == INVALID_EHANDLE_INDEX)
-    {
-        return INVALID_EHANDLE_INDEX;
-    }
-
-    return hndl.ToInt();
+    return entities::HandleOf(*layout, pEntity).ToInt();
 }
 
 bool IsRefValidEntity(ScriptContext& scriptContext)
@@ -451,20 +438,10 @@ bool IsRefValidEntity(ScriptContext& scriptContext)
     }
 
     auto ref = scriptContext.GetArgument<unsigned int>(0);
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return false;
 
-    if (ref == INVALID_EHANDLE_INDEX)
-    {
-        return false;
-    }
-
-    CBaseHandle hndl(ref);
-
-    if (!hndl.IsValid())
-    {
-        return false;
-    }
-
-    return globals::entitySystem->GetEntityInstance(hndl) != nullptr;
+    return entities::ByHandle(*layout, CEntityHandle(ref)) != nullptr;
 }
 
 void PrintToConsole(ScriptContext& scriptContext)

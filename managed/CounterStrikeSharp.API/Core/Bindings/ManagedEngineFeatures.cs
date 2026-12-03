@@ -91,7 +91,8 @@ internal static class ManagedEngineFeatures
         [BindingDeclaration.Signature("CCSNavArea_IsValidNavMesh")]);
 
     // Struct layouts read from the schema (Layout Checks; keys from src/core/layouts.h). Entity lookups by index and handle,
-    // and an entity's handle from its pointer, which also need the schema field CEntityInstance::m_pEntity.
+    // and an entity's handle from its pointer, which also need the schema field CEntityInstance::m_pEntity. Native-owned
+    // (native entity reads need the identity's m_flags and m_designerName too); same name, so the Bindings union.
     public static readonly EngineFeatureDeclaration EntityLookup = new("cssharp.entity/lookup",
     [
         BindingDeclaration.Layout(Layouts.EntityIdentitySize), BindingDeclaration.Layout(Layouts.EntityIdentityHandle),

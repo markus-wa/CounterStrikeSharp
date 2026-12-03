@@ -118,14 +118,12 @@ class CCSCustomHudLayout : public GlobalClass
     // check it first and raise a native error instead of reading at offset 0.
     static const char* FindMissingSchemaField();
 
-    CCSCustomHudLayoutState& GetLayoutState(CCSPlayerController* pController = nullptr);
-    void SetHasClass(std::string sPanelId, std::string sClassName, bool bHasClass, CCSPlayerController* pController = nullptr);
-    void SetDialogVariableString(std::string sPanelId,
-                                 std::string sVariableName,
-                                 std::string sValue,
-                                 CCSPlayerController* pController = nullptr);
-    void SetInputCaptureEnabled(bool bEnable, CCSPlayerController* pController);
-    bool IsInputCaptureEnabled(CCSPlayerController* pController);
+    // A player's layout state by player slot; a negative slot means the global layout state.
+    CCSCustomHudLayoutState& GetLayoutState(int playerSlot = -1);
+    void SetHasClass(std::string sPanelId, std::string sClassName, bool bHasClass, int playerSlot = -1);
+    void SetDialogVariableString(std::string sPanelId, std::string sVariableName, std::string sValue, int playerSlot = -1);
+    void SetInputCaptureEnabled(bool bEnable, int playerSlot);
+    bool IsInputCaptureEnabled(int playerSlot);
 
   private:
     KHook::Return<void>

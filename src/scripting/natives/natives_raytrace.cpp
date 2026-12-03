@@ -15,6 +15,7 @@
  */
 
 #include "scripting/autonative.h"
+#include "scripting/engine_feature_natives.h"
 #include "scripting/script_engine.h"
 #include "core/cs2_sdk/interfaces/navphysicsinterface.h"
 #include "core/cs2_sdk/schema.h"
@@ -87,7 +88,8 @@ static void FillResult(CSSTraceResult* out, const CGameTrace& trace)
     out->m_bExactHitPoint = trace.m_bExactHitPoint ? 1 : 0;
 }
 
-// Raises a native error naming the schema field if one it needs is missing (never reads at offset 0).
+// Raises a native error naming the schema field if one it needs is missing (never reads at offset 0), or while
+// cssharp.entity/lookup is disabled (an entity to ignore needs its owner looked up).
 static std::optional<CTraceFilter> BuildFilter(
     ScriptContext& script_context, CEntityInstance* pIgnore, uint64_t interactsAs, uint64_t interactsWith, uint64_t interactsExclude)
 {
@@ -114,8 +116,11 @@ static std::optional<CTraceFilter> BuildFilter(
             return std::nullopt;
         }
 
+        const auto layout = RequireEntityLayout(script_context);
+        if (!layout) return std::nullopt;
+
         auto ownerHandle = *reinterpret_cast<CEntityHandle*>((uintptr_t)pIgnore + ownerField->offset);
-        pOwner = globals::entitySystem->GetEntityInstance(ownerHandle);
+        pOwner = entities::ByHandle(*layout, ownerHandle);
 
         auto* pColl = *reinterpret_cast<uint8_t**>((uintptr_t)pIgnore + collField->offset);
         if (pColl)

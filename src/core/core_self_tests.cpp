@@ -76,7 +76,7 @@ void RunIdentitySelfTest(CEntityInstance* entity)
 {
     const auto identitySize = GetBindingOffset(layouts::EntityIdentitySize);
     const auto handleOffset = GetBindingOffset(layouts::EntityIdentityHandle);
-    const auto instanceIdentity = GetBindingOffset("CEntityInstance::m_pEntity");
+    const auto instanceIdentity = GetBindingOffset(kInstanceIdentityKey);
     if (!identitySize || !handleOffset || !instanceIdentity || globals::entitySystem == nullptr) return;
     // Reads inside the live entity and its identity only; the chunk array is checked in the child.
     const auto* identity = Read<const void*>(entity, *instanceIdentity);
@@ -84,7 +84,7 @@ void RunIdentitySelfTest(CEntityInstance* entity)
     const auto index = Read<std::uint32_t>(identity, *handleOffset) & 0x7FFF;
     if (index % 512 == 0) return; // the first entity of a chunk would not show the identity size
     const auto* chunks = reinterpret_cast<const void* const*>(&globals::entitySystem->m_EntityList);
-    const EntityLayout layout{ *identitySize, *handleOffset, *instanceIdentity };
+    const EntityLayout layout{ .identitySize = *identitySize, .handleOffset = *handleOffset, .instanceIdentity = *instanceIdentity };
     RunLate(kIdentityKeys, [=] {
         return CheckEntityIdentity(entity, chunks, layout);
     });

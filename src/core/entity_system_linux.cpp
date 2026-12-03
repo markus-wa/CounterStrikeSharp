@@ -17,16 +17,23 @@
 // The part of the SDK's entity2/entitysystem.cpp the core links, on Linux, which does not compile that file. Adding and
 // removing an entity listener call the engine's own functions (Gamedata signatures of Engine Feature
 // cssharp.entity/lifecycle-events), so the engine owns its listener vector's layout. Nothing here touches the engine's
-// pooled-string table, so the core needs neither its lock (tier0's CAtomicMutex) nor its layout. The rest follows the
-// SDK's code.
+// pooled-string table, so the core needs neither its lock (tier0's CAtomicMutex) nor its layout. Entity identities are
+// read through the entity layouts in the Resolution Report (core/entity_lookup.h), not the SDK's compiled
+// CEntityIdentity, so neither GetEntityIdentity nor entity2/entityidentity.cpp is linked: a core call into the SDK's
+// compiled lookups (GetEntityInstance, CHandle::Get) fails the link guard.
+
+#include <cstring>
 
 #include "core/core_bindings.h"
+#include "core/entity_lookup.h"
+#include "core/cs2_sdk/schema.h"
 
 #include "entity2/entityclass.h"
 #include "entity2/entityidentity.h"
 #include "entity2/entityinstance.h"
 #include "engine2/igameresourceservice.h"
 #include "gameentitysystem.h"
+#include "tier0/tier0_strtools.h"
 
 CGameEntitySystem* GameEntitySystem()
 {
@@ -34,32 +41,6 @@ CGameEntitySystem* GameEntitySystem()
 
     return static_cast<CGameEntitySystem*>(
         static_cast<CGameResourceService*>(g_pGameResourceServiceServer)->m_pEntityResourceManifestHandler);
-}
-
-CEntityIdentity* CEntitySystem::GetEntityIdentity(CEntityIndex entnum)
-{
-    if (entnum.Get() <= -1 || entnum.Get() >= (MAX_TOTAL_ENTITIES - 1)) return nullptr;
-
-    CEntityIdentity* pChunkToUse = m_EntityList.m_pIdentityChunks[entnum.Get() / MAX_ENTITIES_IN_LIST];
-    if (!pChunkToUse) return nullptr;
-
-    CEntityIdentity* pIdentity = &pChunkToUse[entnum.Get() % MAX_ENTITIES_IN_LIST];
-    if (pIdentity->GetEntityIndex() != entnum) return nullptr;
-
-    return pIdentity;
-}
-
-CEntityIdentity* CEntitySystem::GetEntityIdentity(const CEntityHandle& hEnt)
-{
-    if (!hEnt.IsValid()) return nullptr;
-
-    CEntityIdentity* pChunkToUse = m_EntityList.m_pIdentityChunks[hEnt.GetEntryIndex() / MAX_ENTITIES_IN_LIST];
-    if (!pChunkToUse) return nullptr;
-
-    CEntityIdentity* pIdentity = &pChunkToUse[hEnt.GetEntryIndex() % MAX_ENTITIES_IN_LIST];
-    if (pIdentity->GetRefEHandle() != hEnt) return nullptr;
-
-    return pIdentity;
 }
 
 CEntityClass* CEntitySystem::FindClassByName(const char* szClassName)
@@ -76,23 +57,38 @@ CEntityClass* CEntitySystem::FindClassByName(const char* szClassName)
 // string; this compares names (ignoring case, as the pool does) on the active entities instead, as the SDK does for a
 // wildcard. Of several entities with one name the engine's index gives the most recently named; the active list starts
 // at the most recently added entity, so this finds the same one (live test NameLookupFindsTheMostRecentlyNamedEntity...).
+// Reads the identities through the entity layouts and the schema; no entity is found while cssharp.entity/lookup is
+// disabled (warned once) or a field it reads is missing from the schema (logged once).
 // shortcut: an entity renamed after a newer one took the name is found after it, not before; look the name up through
 // an engine binding if a plugin depends on that. O(active entities) per lookup, fine for GetEHandle's rare calls.
 CEntityHandle CEntitySystem::FindFirstEntityHandleByName(const char* szName, WorldGroupId_t hWorldGroupId)
 {
+    using namespace counterstrikesharp;
     if (!szName || !*szName) return CEntityHandle();
 
-    if (szName[0] == '!')
-    {
-        CEntityInstance* pEntity = FindEntityProcedural(szName);
-        return pEntity ? pEntity->GetRefEHandle() : CEntityHandle();
-    }
+    static bool warned = false;
+    const auto layout = entities::LayoutForHook(warned, "entity name lookups (CEntityKeyValues::GetEHandle)");
+    if (!layout) return CEntityHandle();
 
-    for (CEntityIdentity* pIdentity = m_EntityList.m_pFirstActiveEntity; pIdentity; pIdentity = pIdentity->m_pNext)
+    if (szName[0] == '!') return entities::HandleOf(*layout, FindEntityProcedural(szName));
+
+    static const auto next = schema::FindField("CEntityIdentity", "m_pNext");
+    static const auto name = schema::FindField("CEntityIdentity", "m_name");
+    static const auto worldGroup = schema::FindField("CEntityIdentity", "m_worldGroupId");
+    if (!next || !name || !worldGroup) return CEntityHandle();
+
+    const auto read = [](const std::byte* identity, std::int64_t offset, auto value) {
+        std::memcpy(&value, identity + offset, sizeof(value));
+        return value;
+    };
+    for (auto* identity = reinterpret_cast<const std::byte*>(m_EntityList.m_pFirstActiveEntity); identity;
+         identity = read(identity, next->offset, static_cast<const std::byte*>(nullptr)))
     {
-        if ((pIdentity->m_flags & EF_MARKED_FOR_DELETE) != 0 || !pIdentity->m_name.IsValid()) continue;
-        if (hWorldGroupId != WorldGroupId_t() && hWorldGroupId != pIdentity->m_worldGroupId) continue;
-        if (pIdentity->NameMatches(szName)) return pIdentity->m_pInstance->GetRefEHandle();
+        const auto* identityName = read(identity, name->offset, static_cast<const char*>(nullptr));
+        if ((read(identity, layout->flagsOffset, std::uint32_t{}) & EF_MARKED_FOR_DELETE) != 0 || identityName == nullptr) continue;
+        if (hWorldGroupId != WorldGroupId_t() && hWorldGroupId != read(identity, worldGroup->offset, WorldGroupId_t())) continue;
+        if (V_CompareNameWithWildcards(szName, identityName) == 0)
+            return entities::HandleOf(*layout, read(identity, 0, static_cast<const CEntityInstance*>(nullptr)));
     }
     return CEntityHandle();
 }

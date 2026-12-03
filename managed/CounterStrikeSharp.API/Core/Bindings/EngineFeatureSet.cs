@@ -103,7 +103,8 @@ internal sealed class EngineFeatureSet
     /// <summary>
     /// The startup report: one block with the build id, how many Engine Features are available, and each disabled one
     /// with its failed Binding and reason. Same wording as native ("Engine Feature X disabled (Key: reason)"). Then where
-    /// Gamedata came from (feed snapshot or bundled, with any feed warnings), every
+    /// Gamedata came from (feed snapshot or bundled, with any feed warnings), the tier0 symbols not resolved by their first
+    /// name, every
     /// Heal with its evidence and the vtables whose size changed since Gamedata was generated (same wording as the
     /// native log), Slot Bindings used without a Vtable Check, whether the operator turned Heal off, and the Kill Switches
     /// in Gamedata (blank Bindings, then disabled Engine Features with their reasons, marked when carried forward, forced
@@ -129,6 +130,11 @@ internal sealed class EngineFeatureSet
         if (Report.Gamedata != null)
         {
             text.Append("\n  ").Append(Report.Gamedata.Line);
+        }
+
+        foreach (var line in Report.Tier0)
+        {
+            text.Append("\n  ").Append(line);
         }
 
         foreach (var binding in Report.Bindings.Where(b => b is { Healed: true, Slot: not null }))

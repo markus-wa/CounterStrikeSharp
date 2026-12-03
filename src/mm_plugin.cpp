@@ -27,6 +27,7 @@
 #include "core/log.h"
 #include "core/slot_binding_keys.h"
 #include "core/slot_hooks.h"
+#include "core/tier0_shim.h"
 #include "core/verified_cvar.h"
 #include "core/managers/entity_manager.h"
 #include "core/tick_scheduler.h"
@@ -82,6 +83,13 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
     if (!KHook::__exported__khook)
     {
         snprintf(error, maxlen, "CounterStrikeSharp requires Metamod with KHook (plugin API 18)");
+        return false;
+    }
+    if (const std::string& missing = counterstrikesharp::tier0::Boot().missing; !missing.empty())
+    {
+        // Metamod's error buffer cuts the line after one or two symbols: then the console gets all of it.
+        if (missing.size() >= maxlen) ismm->ConPrintf("%s\n", missing.c_str());
+        snprintf(error, maxlen, "%s", missing.c_str());
         return false;
     }
     struct LoadGuard

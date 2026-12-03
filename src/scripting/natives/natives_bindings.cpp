@@ -25,19 +25,21 @@
 #include "core/coreconfig.h"
 #include "core/globals.h"
 #include "core/log.h"
+#include "core/tier0_shim.h"
 #include "scripting/autonative.h"
 #include "scripting/script_engine.h"
 
 namespace counterstrikesharp {
 
 // The core Resolution Report and the native Engine Feature catalog, as JSON (see bindings::ResolutionReportToJson), plus
-// "gamedata": the provenance of the Gamedata the Bindings were resolved against (feed::ProvenanceToJson). Managed
-// reads it once at startup.
+// "gamedata": the provenance of the Gamedata the Bindings were resolved against (feed::ProvenanceToJson), and "tier0": the
+// tier0 shim's carried rows (tier0::FormatCarried). Managed reads it once at startup.
 static std::string GetResolutionReport(ScriptContext& script_context)
 {
     auto report =
         nlohmann::json::parse(bindings::ResolutionReportToJson(bindings::CoreResolutionReport(), bindings::NativeEngineFeatures()));
     report["gamedata"] = feed::ProvenanceToJson(CoreGamedata().provenance);
+    report["tier0"] = tier0::Boot().carried;
     return report.dump();
 }
 

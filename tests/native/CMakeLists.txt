@@ -12,7 +12,7 @@
 # new test files in CSSHARP_TEST_SOURCES. Also builds the offline Gamedata
 # generator (gamedata-generator, Linux only); see tooling/gamedata-generator/main.cpp.
 # Real-build tests (archive_test.cpp) read ~/dev/cs2-builds (or $CSSHARP_BUILD_ARCHIVE)
-# and skip what is absent.
+# and skip what is absent; tier0_archive_test.cpp also reads $CSSHARP_TIER0_STUBS.
 cmake_minimum_required(VERSION 3.18)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -38,6 +38,8 @@ set(CSSHARP_TESTED_SOURCES
     ${CSSHARP_ROOT}/src/core/sha256.cpp
     ${CSSHARP_ROOT}/src/core/gamedata_feed.cpp
     ${CSSHARP_ROOT}/src/core/angle_math.cpp
+    ${CSSHARP_ROOT}/src/core/tier0_shim.cpp
+    ${CSSHARP_ROOT}/src/core/tier0_own.cpp
 )
 
 set(CSSHARP_TEST_SOURCES
@@ -60,6 +62,7 @@ set(CSSHARP_TEST_SOURCES
     http_client_test.cpp
     gamedata_feed_test.cpp
     angle_math_test.cpp
+    tier0_shim_test.cpp
     layouts_test.cpp
 )
 
@@ -78,13 +81,13 @@ set(CSSHARP_GENERATOR_DIR ${CSSHARP_ROOT}/tooling/gamedata-generator)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(APPEND CSSHARP_TESTED_SOURCES ${CSSHARP_GENERATOR_DIR}/build_archive.cpp ${CSSHARP_GENERATOR_DIR}/generator.cpp)
     list(APPEND CSSHARP_TEST_SOURCES generator_test.cpp archive_test.cpp icvar_archive_test.cpp game_class_slot_archive_test.cpp
-         never_moved_archive_test.cpp contract_archive_test.cpp)
+         never_moved_archive_test.cpp contract_archive_test.cpp tier0_archive_test.cpp)
 endif()
 
 add_executable(native_tests ${CSSHARP_TEST_SOURCES} ${CSSHARP_TESTED_SOURCES})
 # The real-transport tests run a local cpp-httplib server on a thread.
 find_package(Threads REQUIRED)
-target_link_libraries(native_tests PRIVATE zydis monocypher Threads::Threads)
+target_link_libraries(native_tests PRIVATE zydis monocypher Threads::Threads ${CMAKE_DL_LIBS})
 
 target_include_directories(native_tests PRIVATE
     ${CSSHARP_ROOT}/src

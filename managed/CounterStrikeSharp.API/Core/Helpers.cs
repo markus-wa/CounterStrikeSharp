@@ -24,13 +24,10 @@ namespace CounterStrikeSharp.API.Core
 {
     public static class Helpers
     {
-        // The core's native entry, handed over by the core before Bootstrap.Run.
-        private static unsafe delegate* unmanaged<IntPtr, void> invokeNative;
-
-        [UnmanagedCallersOnly]
-        internal static unsafe void SetInvokeNative(IntPtr function) => invokeNative = (delegate* unmanaged<IntPtr, void>)function;
+        private const string dllPath = "counterstrikesharp_core";
 
         [SecurityCritical]
-        public static unsafe void InvokeNative(IntPtr ptr) => invokeNative(ptr);
+        [DllImport(dllPath, EntryPoint = "InvokeNative")]
+        public static extern void InvokeNative(IntPtr ptr);
     }
 }

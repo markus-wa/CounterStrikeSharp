@@ -53,8 +53,8 @@ class ICore
     ~ICore() = default;
 };
 
-// The core library's one export, CounterStrikeSharpCore (core/core.cpp), which a Host looks up after loading the
-// library: the one core.
+// The core library's entry, its export CounterStrikeSharpCore (core/core.cpp), which a Host looks up after loading the
+// library. (Its other export, InvokeNative, is the managed API's.)
 using CoreEntryFn = ICore* (*)();
 
 } // namespace counterstrikesharp

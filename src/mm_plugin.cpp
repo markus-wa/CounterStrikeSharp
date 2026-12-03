@@ -34,17 +34,18 @@ CounterStrikeSharpMMPlugin gPlugin;
 
 // The core library in this binary's directory (bin/<platform>/). Never unloaded: it hosts the .NET runtime, which
 // cannot be unloaded, so it stays loaded after `meta unload` and a later Load gets the same core back, as the single
-// binary before the split did.
+// binary before the split did. The Bootstrap pins itself for the same reason: the core keeps pointing at its host
+// (globals::host) after Stop, so `meta unload` must not unmap it, which the single binary never was either.
 static ICore* LoadCore(char* error, size_t maxlen)
 {
     CoreEntryFn entry = nullptr;
 #ifdef _WIN32
     HMODULE self = nullptr;
     std::wstring path(32768, L'\0');
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(&LoadCore), &self))
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&LoadCore),
+                            &self))
     {
-        snprintf(error, maxlen, "Could not locate the CounterStrikeSharp Bootstrap: error %lu", GetLastError());
+        snprintf(error, maxlen, "Could not locate and pin the CounterStrikeSharp Bootstrap: error %lu", GetLastError());
         return nullptr;
     }
     path.resize(GetModuleFileNameW(self, path.data(), static_cast<DWORD>(path.size())));
@@ -58,9 +59,10 @@ static ICore* LoadCore(char* error, size_t maxlen)
     entry = reinterpret_cast<CoreEntryFn>(GetProcAddress(core, "CounterStrikeSharpCore"));
 #else
     Dl_info self{};
-    if (!dladdr(reinterpret_cast<void*>(&LoadCore), &self) || !self.dli_fname)
+    if (!dladdr(reinterpret_cast<void*>(&LoadCore), &self) || !self.dli_fname ||
+        !dlopen(self.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE))
     {
-        snprintf(error, maxlen, "Could not locate the CounterStrikeSharp Bootstrap");
+        snprintf(error, maxlen, "Could not locate and pin the CounterStrikeSharp Bootstrap");
         return nullptr;
     }
     std::string path(self.dli_fname);

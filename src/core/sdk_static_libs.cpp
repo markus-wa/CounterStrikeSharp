@@ -71,10 +71,7 @@ void MatrixInitialize(matrix3x4_t& mat, const Vector& vecOrigin, const Vector& v
     }
 }
 
-void AngleVectors(const QAngle& angles, Vector* forward)
-{
-    counterstrikesharp::anglemath::AngleVectors(angles.Base(), forward->Base(), nullptr, nullptr);
-}
+void AngleVectors(const QAngle& angles, Vector* forward) { AngleVectors(angles, forward, nullptr, nullptr); }
 
 void AngleVectors(const QAngle& angles, Vector* forward, Vector* right, Vector* up)
 {

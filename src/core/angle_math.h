@@ -18,7 +18,9 @@
 
 // The SDK's AngleVectors and VectorAngles, which the core used to take from mathlib.a (core/sdk_static_libs.cpp wraps
 // them in the SDK signatures). Same operations in the same order as mathlib_base, so results are bit-identical where
-// the compiler emits the same instructions (Linux x86-64). Pure (no SDK types), so tests/native covers them.
+// the compiler emits the same instructions. Pure (no SDK types), so tests/native covers them.
+// shortcut: bit-identity checked on Linux x86-64 only; on Windows (sin/cos, MSVC /fp mode) results may differ from
+// mathlib.lib in the last bits, compare there once a Windows test or e2e run exists.
 // Angles are {pitch, yaw, roll} in degrees, vectors {x, y, z}.
 namespace counterstrikesharp::anglemath {
 

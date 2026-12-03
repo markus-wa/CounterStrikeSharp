@@ -18,17 +18,15 @@
 
 #include <cfloat>
 #include <cmath>
+#include <numbers>
 #include <xmmintrin.h>
 
 namespace counterstrikesharp::anglemath {
 namespace {
 
-constexpr double kPi = 3.14159265358979323846; // M_PI
-constexpr float kPiF = static_cast<float>(kPi); // M_PI_F
-
-// mathlib.h DEG2RAD / RAD2DEG.
-float Deg2Rad(float x) { return x * (kPiF / 180.f); }
-float Rad2Deg(float x) { return x * (180.f / kPiF); }
+// mathlib.h DEG2RAD / RAD2DEG (M_PI_F).
+float Deg2Rad(float x) { return x * (std::numbers::pi_v<float> / 180.f); }
+float Rad2Deg(float x) { return x * (180.f / std::numbers::pi_v<float>); }
 
 // mathlib.h SinCos: x87 fsincos on POSIX, sin/cos on Windows x64.
 void SinCos(float radians, float* sine, float* cosine)
@@ -90,11 +88,12 @@ void VectorAngles(const float* forward, float* angles)
     }
     else
     {
-        yaw = std::atan2(forward[1], forward[0]) * 180 / kPi;
+        // In double (M_PI), unlike the float Rad2Deg of the pseudo-up overload: mathlib_base does it this way.
+        yaw = std::atan2(forward[1], forward[0]) * 180 / std::numbers::pi;
         if (yaw < 0) yaw += 360;
 
         float tmp = std::sqrt(forward[0] * forward[0] + forward[1] * forward[1]);
-        pitch = std::atan2(-forward[2], tmp) * 180 / kPi;
+        pitch = std::atan2(-forward[2], tmp) * 180 / std::numbers::pi;
         if (pitch < 0) pitch += 360;
     }
     angles[0] = pitch;

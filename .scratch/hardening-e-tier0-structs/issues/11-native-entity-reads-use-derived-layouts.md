@@ -12,13 +12,29 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks). Proposed by 
 
 **Blocked by:** 06 (both touch `entity_system_linux.cpp` / the entity2 sources)
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (PR #70 in review; then merge into `hardening/spec-e`)
 
 **Tier:** 2 add-on · must (proposed)
 
 **Size / risk:** M · med. Per-hook fail-soft semantics; needs live validation.
 
-- [ ] No core call into the SDK's compiled entity lookups remains (grep guard in CI)
-- [ ] Doctest: the helpers over a fake identity chunk with moved layouts; feature disabled → the helpers return the failure
-- [ ] Live: smoke green; e2e with an identity layout broken: entity natives and hooks fail soft, the server stays up; `FailMode: crash` stops it after the report
-- [ ] Windows builds and behaves as today
+- [x] No core call into the SDK's compiled entity lookups remains (grep guard in CI)
+- [x] Doctest: the helpers over a fake identity chunk with moved layouts; feature disabled → the helpers return the failure
+- [x] Live: smoke green; e2e with an identity layout broken: entity natives and hooks fail soft, the server stays up; `FailMode: crash` stops it after the report
+- [x] Windows builds and behaves as today (built in CI, not run on a Windows server)
+
+## Comments
+
+- 2026-12-04 (agent): Implemented on `spec-e/11-native-entity-reads-derived-layouts` (base `hardening/spec-e` bc5dff03), draft PR markus-wa/CounterStrikeSharp#70, head 444eb26e (+ 8529fab4: GLOSSARY "tier0 shim" copied from `hardening/plan`).
+  - `src/core/entity_layout.{h,cpp}` (pure: by index, by handle, handle of, designer name over a given `EntityLayout`) and `src/core/entity_lookup.{h,cpp}` (core adapter: current report, `LayoutForHook` warn-once). Natives take the layout via `RequireEntityLayout` (typed "Engine Feature cssharp.entity/lookup is disabled (…)" error).
+  - `cssharp.entity/lookup` is native-owned (same id, no new public name). It now also needs `CEntityIdentity::m_flags` (GetRefEHandle's EF_IS_INVALID_EHANDLE serial adjustment) and `CEntityIdentity::m_designerName`; managed's declaration unions with it.
+  - Disabled behaviour: natives throw (entities, voice, events SetEntityIndex, raytrace filter owner, custom HUD). Hooks skip and warn once each: `player_chat` event and chat triggers, team voice flags (not applied), RunThink button events, HUD clicks, entity output hooks by class name, the Linux name lookup (`CEntityKeyValues::GetEHandle` finds nothing).
+  - Guards: Linux no longer defines `CEntitySystem::GetEntityIdentity` nor links `entityidentity.cpp`, so any new compiled lookup (incl. `CHandle::Get`) fails the tier0 link guard. `eng/layouts/entity-reads-guard.sh` (CI step "No compiled entity reads") greps `src/` on every OS; checked to fail on an injected `GetEntityInstance(`.
+  - Evidence: doctest 242 pass (`entity_layout_test.cpp` 5 cases / 39 assertions); API.Tests 351, `EngineFeature` enum regen no diff; live smoke 274/0/4, `LayoutTests` 11/11 (native == managed lookups for the pawn); `layouts.sh` with the identity self-test forced failed: only `cssharp.entity/lookup` disabled, 64 entity-dependent smoke tests fail, none crash, "skipping player button events" logged once, server stays up; with `FailMode: crash` fatal after the self-test, exit 1; other `layouts.sh` cases and `entity-lifecycle.sh` ok; CI green first try incl. build_windows.
+  - Deviations:
+    - Also moved the designer-name reads (`GetDesignerName`, entity output hooks) and the Linux name lookup: same compiled `CEntityIdentity`, not in the ticket's 21-site list.
+    - The ticket's "player connect" hook has no entity read at base; the player hook moved is RunThink (button events).
+    - Voice natives: added the missing `return` after "Invalid sender" / missing player (null deref before).
+    - Windows: same lookups; the identity self-test isn't run there (NotRun → feature available), so behaviour is as today. Its name lookup still uses the compiled `CEntityIdentity` (`shortcut:` in `CMakeLists.txt`).
+    - `shortcut:` the identity chunk array (`CEntitySystem::m_EntityList`) is still read at its compiled offset, as managed does (`entity_lookup.h`).
+  - Open for Markus: managed `EntitySystem` ignores `m_flags` (no EF_IS_INVALID_EHANDLE adjustment) while native now matches the SDK; align managed? The managed command listener (`BasePlugin` → `GetEntityFromIndex`) now throws while lookup is disabled (before: a wrong read).

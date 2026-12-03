@@ -160,7 +160,7 @@ Linux first. Windows keeps Plugin Mode until the Windows Proxy follows, so it's 
 
 ### Boot checker and status
 
-- At core start, and in the Proxy on failure, one log block states:
+- At core start, and in the Proxy on failure, one log line states (the Proxy parses no files, so on its failure path Metamod and the line's position are unknown):
   - the active mode (Plugin or Proxy)
   - whether Metamod is loaded
   - whether `gameinfo.gi` contains the CounterStrikeSharp line and where it sits relative to Metamod's

@@ -105,9 +105,9 @@ internal sealed class EngineFeatureSet
     /// with its failed Binding and reason. Same wording as native ("Engine Feature X disabled (Key: reason)"). Then where
     /// Gamedata came from (feed snapshot or bundled, with any feed warnings), every
     /// Heal with its evidence and the vtables whose size changed since Gamedata was generated (same wording as the
-    /// native log), Slot Bindings used without a Vtable Check, whether the operator turned Heal off, and the Kill Switches
-    /// in Gamedata (blank Bindings, then disabled Engine Features with their reasons, marked when carried forward, forced
-    /// on or naming no Engine Feature of this version).
+    /// native log), Slot Bindings used without a Vtable Check, Layout Bindings not self-tested or still pending, whether
+    /// the operator turned Heal off, and the Kill Switches in Gamedata (blank Bindings, then disabled Engine Features with
+    /// their reasons, marked when carried forward, forced on or naming no Engine Feature of this version).
     /// </summary>
     public string FormatStartupReport()
     {
@@ -145,11 +145,24 @@ internal sealed class EngineFeatureSet
                 .Append($"Gamedata recorded {vtable.Key.RecordedVtableSize} ({string.Join(", ", vtable.Select(b => b.Key))})");
         }
 
-        var unverified = Report.Bindings.Where(b => b.Unverified).Select(b => b.Key).ToList();
+        var unverified = Report.Bindings.Where(b => b is { Unverified: true, Kind: BindingKind.Slot }).Select(b => b.Key).ToList();
         if (unverified.Count > 0)
         {
             text.Append($"\n  {unverified.Count} Slot Binding(s) unverified (no Vtable Check on this platform or no fingerprint ")
                 .Append($"window in Gamedata): {string.Join(", ", unverified)}");
+        }
+
+        var notSelfTested = Report.Bindings.Where(b => b is { Unverified: true, Kind: BindingKind.Layout }).Select(b => b.Key).ToList();
+        if (notSelfTested.Count > 0)
+        {
+            text.Append($"\n  {notSelfTested.Count} Layout Binding(s) not self-tested (see the Layout self-test log lines): ")
+                .Append(string.Join(", ", notSelfTested));
+        }
+
+        var pending = Report.Bindings.Where(b => b.Pending).Select(b => b.Key).ToList();
+        if (pending.Count > 0)
+        {
+            text.Append($"\n  {pending.Count} Layout self-test(s) pending, run once the game does: {string.Join(", ", pending)}");
         }
 
         if (!Report.HealEnabled)

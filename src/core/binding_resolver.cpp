@@ -533,10 +533,12 @@ std::string FormatBindingSummary(const ResolutionReport& report)
     std::size_t failedCount = 0;
     std::size_t unverifiedCount = 0;
     std::size_t healedCount = 0;
+    std::size_t pendingCount = 0;
     for (const auto& binding : bindings)
     {
         if (binding.status == BindingStatus::Unverified) ++unverifiedCount;
         if (binding.status == BindingStatus::Healed) ++healedCount;
+        if (binding.status == BindingStatus::Pending) ++pendingCount;
         if (binding.Resolved()) continue;
         failed += (failedCount++ == 0 ? "" : ", ") + binding.key + " (" + DescribeFailure(binding) + ")";
     }
@@ -548,6 +550,7 @@ std::string FormatBindingSummary(const ResolutionReport& report)
     const std::string separator = failedCount == 0 ? ", " : "; ";
     if (healedCount > 0) line += separator + std::to_string(healedCount) + " healed";
     if (unverifiedCount > 0) line += separator + std::to_string(unverifiedCount) + " unverified";
+    if (pendingCount > 0) line += separator + std::to_string(pendingCount) + " pending self-test";
     if (!report.HealEnabled()) line += separator + "healing off";
     return line;
 }
@@ -626,6 +629,8 @@ const char* StatusName(BindingStatus status)
             return "Unverified";
         case BindingStatus::Healed:
             return "Healed";
+        case BindingStatus::Pending:
+            return "Pending";
     }
     return "Unknown";
 }

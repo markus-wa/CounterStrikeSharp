@@ -144,8 +144,19 @@ static void ResolveNetworkedFlags(SchemaClassTable& table, const char* className
     table.networkResolved = true;
 }
 
+namespace {
+// False once the schema system self-test failed (core/self_tests.h): our reads of the schema system's structs are wrong,
+// so no field is found (managed schema access throws SchemaFieldNotFoundException) instead of reading garbage.
+bool SchemaUsable()
+{
+    const auto* binding = counterstrikesharp::bindings::CoreResolutionReport().Find(counterstrikesharp::bindings::layouts::SchemaSystem);
+    return binding == nullptr || binding->Resolved();
+}
+} // namespace
+
 int16_t schema::FindChainOffset(const char* className)
 {
+    if (!SchemaUsable()) return 0;
     CSchemaSystemTypeScope* pType = counterstrikesharp::globals::schemaSystem->FindTypeScopeForModule(MODULE_PREFIX "server" MODULE_EXT);
 
     if (!pType) return false;
@@ -174,6 +185,7 @@ int16_t schema::FindChainOffset(const char* className)
 
 schema::FieldLookup schema::LookupField(const char* className, uint32_t classKey, const char* memberName, uint32_t memberKey)
 {
+    if (!SchemaUsable()) return { SchemaFieldStatus::ClassMissing, { 0, 0 } };
     static SchemaTableMap_t schemaTableMap;
     auto tableMapIndex = schemaTableMap.Find(classKey);
     if (!schemaTableMap.IsValidIndex(tableMapIndex))

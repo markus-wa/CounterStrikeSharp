@@ -23,3 +23,11 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Proxy, Host seam, KHook).
 - [ ] Proxy slot restore unit-tested with two stacked fake hookers, restored in either order
 - [ ] Core with a wrong ABI version or missing: server runs vanilla, one clear log line
 - [ ] Plugin Mode unaffected; Windows build unaffected
+
+## Comments
+
+- 2026-12-03 (agent): Carried from D01–D04 reviews:
+  - The Bootstrap↔core ABI constant is checked on both sides: in the Bootstrap too, not only in the Proxy (today a mixed install mismatches the `ICore` vtable silently). `ICore` guards against a second Start.
+  - A version script so the core exports only `CounterStrikeSharpCore` and `InvokeNative` (today it also exports `CreateInterface` and the interfaces.a/mathlib globals).
+  - Keep `Threads::Threads` on `css_own_khook`, and link the core with `--exclude-libs` (ALL or `libcss_own_khook.a`).
+  - Add `tests/khook-instance` to CI (not wired anywhere yet).

@@ -22,9 +22,13 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (tier0 shim). E01 ticket 2. B
 
 **Size / risk:** M · med. `g_pMemAlloc` must be set before `memoverride`'s `operator new` runs in static init; needs a live boot. Data symbols read by inline header code must compile against the in-tree definitions.
 
-- [ ] `readelf -d` shows no `NEEDED` on `libtier0.so`; 02's guard passes with an empty tier0 list
+- [ ] `readelf -d` shows no `NEEDED` on `libtier0.so` (CI check); 02's guard passes with an empty tier0 list
 - [ ] Doctest: rows resolve by first or alternative name and fall back, against a fake export table; a missing no-fallback row refuses start with the symbol named
 - [ ] Offline replay: every no-fallback row resolves by at least one name against each archived SDK `libtier0.so` stub where the symbol exists; the AG2 and `CUtlBuffer` re-manglings resolve by alternative name
 - [ ] Live boot on the laptop: `g_pMemAlloc` is set before the first static-init `operator new`; native test suite and e2e pass as on the base
 - [ ] Live: with `Msg` hidden (fake name list), the fallback logs to stdout and the tier0 block reports it
 - [ ] Windows builds and behaves as today
+
+## Comments
+
+- 2026-12-03 (agent): From the E02/E04 reviews. `Plat_ExitProcess` is this ticket's: E04 dropped interfaces.a, but `memory_module.cpp` calls it directly, so it stays in `eng/tier0/imports.txt`. `GetCPUInformation` left with mathlib.a (E04); 02's guard reports 64 imports on `hardening/spec-e`. The guard skips weak undefined references, so the `readelf -d` NEEDED check is what catches a weak tier0 reference.

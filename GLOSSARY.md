@@ -59,7 +59,7 @@ _Avoid_: patch (ambiguous with binary patches)
 ## Loading
 
 **Host**:
-What CounterStrikeSharp's core runs on: the provider of engine and server factories, level start/end, console output and the KHook instance. One of two kinds per process: the Metamod host or the own host.
+What CounterStrikeSharp's core runs on: the provider of engine and server factories, level start/end, console output, the game directory, the KHook instance and, when Metamod is reachable, its API (`MetaFactory`). One of two kinds per process: the Metamod host or the own host.
 _Avoid_: platform, environment
 
 **Plugin Mode**:

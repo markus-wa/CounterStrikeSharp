@@ -26,6 +26,13 @@ If the standalone build can't supply an instance for the pointer, build and vali
 
 - Spike on `hardening/d02-khook-spike` (base `hardening/spec-c`), draft PR markus-wa/CounterStrikeSharp#43. Adds `src/core/own_khook.{h,cpp}`, `makefiles/own_khook.cmake` (static lib `css_own_khook`) and `tests/khook-instance` (standalone CMake + doctest, Linux; needs metamod-source → khook → safetyhook submodules). Not wired into the core build or CI: that's D05. All checks pass in RelWithDebInfo and Debug (GCC 16).
 - Left for a live run: stacking next to real CS2Fixes/MultiAddonManager on shared slots, and whether anything calls a shared hooked target after Metamod's Disconnect (live matrix 3, tickets 06/11).
+- 2026-12-03 (agent, review round): PR markus-wa/CounterStrikeSharp#45 (branch `spec-d/02-khook-instance-spike`, base `hardening/spec-d`, supersedes #43), fix 2e96864a. Merged into `hardening/spec-d`.
+  - The spike tests now run in CI's sniper toolchain (GCC 10, glibc 2.31). This needed `Threads::Threads` on `css_own_khook`, and libpthread loaded at process start, which the game server already does. D05: keep the Threads link and add `--exclude-libs` (ALL or `libcss_own_khook.a`) to the core link.
+  - dlclose join now asserted: the test core is built without STB_GNU_UNIQUE, so it really unloads. The real core keeps unique symbols and stays mapped, so it reaches StopWorkers at exit instead. Mutation check: removing StopWorkers aborts both paths.
+  - The Metamod-shutdown hazard test is split: `metamod-shutdown-then-function` (exit 0 = core hook silently gone) and `-then-slot` (SIGSEGV).
+  - Verified "-O2 inlines all forwarders": a sniper Release core has no out-of-line `KHook::*` forwarder.
+  - Spec wording: "never shut down" means never `KHook::Shutdown()`. StopWorkers joins the 2 workers at exit/dlclose and frees nothing.
+  - CI green incl. build_windows (nothing of the spike is built on Windows). Not wired into the core build or CI: D05.
 
 ## Answer
 

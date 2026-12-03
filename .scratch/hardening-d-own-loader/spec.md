@@ -85,6 +85,7 @@ Linux first. Windows keeps Plugin Mode until the Windows Proxy follows, so it's 
   - the engine and server interface factories
   - level start/end notifications
   - console print
+  - the game directory (needed before Gamedata is read, so it can't go through a Slot Binding)
   - the KHook instance
   - an optional Metamod API (null when Metamod isn't reachable)
   - all-plugins-loaded
@@ -111,7 +112,7 @@ Linux first. Windows keeps Plugin Mode until the Windows Proxy follows, so it's 
   - Own host: a statically linked standalone KHook instance.
 - Ticket 02 verifies that a standalone KHook build can supply an instance for that pointer. If it can't, the fallback is a thin adapter with the same API.
 - The own KHook is built with hidden symbol visibility, and with `--exclude-libs,ALL` on Linux, so Metamod's KHook calls can never bind to it.
-- The own KHook instance is never shut down and its JIT memory is never freed, because Metamod's KHook may chain through it. Leaking at process exit is fine.
+- The own KHook instance never gets `KHook::Shutdown()` and its JIT memory is never freed, because Metamod's KHook may chain through it. At exit or dlclose, StopWorkers joins its 2 worker threads and frees nothing. Leaking at process exit is fine.
 - In Proxy Mode with Metamod plugins, both instances hook shared slots (GameFrame, ClientCommand, RegisterLoopMode). Metamod plugins hook in their `Load()` before the core starts, so CounterStrikeSharp's hooks are the outer ones. This is documented, and today's interleaving isn't reproduced.
 
 ### Proxy (Linux first)

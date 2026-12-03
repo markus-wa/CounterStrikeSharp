@@ -64,6 +64,7 @@ set(CSSHARP_TEST_SOURCES
     gamedata_feed_test.cpp
     angle_math_test.cpp
     tier0_shim_test.cpp
+    tier0_utl_test.cpp
     layouts_test.cpp
     self_tests_test.cpp
 )

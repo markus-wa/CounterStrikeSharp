@@ -100,7 +100,7 @@ Add the CounterStrikeSharp line again to return to Proxy Mode.
 
 If the Proxy cannot load or start CounterStrikeSharp (core missing, of another version, or failing to start), it fails open: it logs one line starting with `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it:` and the reason, and the server keeps running without CounterStrikeSharp.
 
-Servers that must never run without their plugins, such as tournament servers, can add the launch parameter `-css_fail_closed`: the Proxy then stops the server start with the reason instead. Plugin Mode ignores the parameter, and it only applies while the line is in `gameinfo.gi`: after a game update removed the line, check the active mode (see [Which mode am I in?](#which-mode-am-i-in)).
+Servers that must never run without their plugins, such as tournament servers, can add the launch parameter `-css_fail_closed` to the server command line. The Proxy then logs `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp is not loaded and -css_fail_closed is set, stopping the server:` with the reason, and the server exits with code 1 before any map loads. Plugin Mode ignores the parameter, and it only applies while the line is in `gameinfo.gi`: after a game update removed the line, the server starts in Plugin Mode or without CounterStrikeSharp, so check the active mode (see [Which mode am I in?](#which-mode-am-i-in)).
 
 ### Hosting panels
 

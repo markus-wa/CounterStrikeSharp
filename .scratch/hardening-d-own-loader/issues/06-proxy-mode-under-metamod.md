@@ -17,3 +17,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Bootstrap and core split, Proxy
 - [ ] With `metamod.2.cs2.so` removed: server and CounterStrikeSharp run; `MetaFactory` returns null
 - [ ] gameinfo with only the Metamod line: Plugin Mode, unchanged behaviour (automatic fallback)
 - [ ] `meta unload` of the Bootstrap in Proxy Mode: no crash, `MetaFactory` returns null afterwards
+
+## Comments
+
+- 2026-12-03: From D02 (PR markus-wa/CounterStrikeSharp#43): Metamod's KHook::Shutdown (on Disconnect) with the core's hooks outer silently drops the core's inline hook and the next call through the shared slot SIGSEGVs (30/30 in the spike). Live-check whether anything calls a shared hooked target after Disconnect; if so, this ticket needs a mitigation (KHook never restores vtable slots).

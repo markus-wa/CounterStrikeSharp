@@ -5,6 +5,7 @@ using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using CounterStrikeSharp.API.Modules.Entities;
 using CounterStrikeSharp.API.Modules.Memory;
 using CounterStrikeSharp.API.Modules.Utils;
 
@@ -117,5 +118,6 @@ public partial class CEntityInstance : IEquatable<CEntityInstance>
 public partial class CEntityIdentity
 {
     public unsafe CEntityInstance EntityInstance => new(Unsafe.Read<IntPtr>((void*)Handle));
-    public unsafe CHandle<CEntityInstance> EntityHandle => new(this.Handle + 0x10);
+    /// <exception cref="EngineFeatureUnavailableException">Engine Feature <c>cssharp.entity/lookup</c> is disabled</exception>
+    public CHandle<CEntityInstance> EntityHandle => new(this.Handle + EntitySystem.CurrentLayout.HandleOffset);
 }

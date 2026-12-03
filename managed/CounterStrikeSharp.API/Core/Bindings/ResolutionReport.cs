@@ -13,6 +13,7 @@ internal enum BindingKind
     RttiVtable,
     SchemaField,
     Slot,
+    Layout,
 }
 
 /// <summary>

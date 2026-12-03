@@ -98,6 +98,10 @@ public class EngineFeatureCatalogTests : IDisposable
         ["cssharp.server/loop-mode"] = ["IEngineServiceMgr::RegisterLoopMode", "IEngineServiceMgr::FindService"],
         ["cssharp.server/global-vars"] = ["INetworkServerService::GetIGameServer", "INetworkGameServer::GetGlobals"],
         ["cssharp.network/user-messages"] = ["IGameEventSystem::PostEventAbstract", "IGameEventSystem::PostEventAbstract_Filter"],
+        // Layouts read from the schema (Layout Checks)
+        ["cssharp.entity/lookup"] = ["sizeof(CEntityIdentity)", "CEntityIdentity::m_EHandle", "CEntityInstance::m_pEntity"],
+        ["cssharp.player/services-pawn"] = ["CPlayerPawnComponent::m_pPawn"],
+        ["cssharp.entity/vdata"] = ["CBaseEntity::m_nSubclassID.m_pVData"],
     };
 
     public void Dispose() => EngineFeatures.Reset();

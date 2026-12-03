@@ -31,7 +31,6 @@
 #include "core/signature.h"
 #include "dbg.h"
 #include "log.h"
-#include "metamod_oslink.h"
 
 namespace counterstrikesharp::modules {
 
@@ -187,7 +186,7 @@ CModule::CModule(std::string_view path, std::uint64_t base)
 // https://github.com/alliedmodders/sourcemod/blob/master/core/logic/MemoryUtils.cpp#L502-L587
 // https://github.com/komashchenko/DynLibUtils/blob/5eb95475170becfcc64fd5d32d14ec2b76dcb6d4/module_linux.cpp#L95
 // https://github.com/Source2ZE/CS2Fixes/blob/e1a7aebee8b846b9c6be514dba890646b04a7792/src/utils/plat_unix.cpp#L53
-int GetModuleInformation(HINSTANCE hModule, std::vector<Section>& m_sections)
+int GetModuleInformation(void* hModule, std::vector<Section>& m_sections)
 {
     link_map* lmap;
     if (dlinfo(hModule, RTLD_DI_LINKMAP, &lmap) != 0)
@@ -240,7 +239,7 @@ CModule::CModule(std::string_view path, dl_phdr_info* info)
     m_pszPath = path.data();
     m_baseAddress = info->dlpi_addr;
 
-    auto module = dlmount(m_pszModule.c_str());
+    auto module = dlopen(m_pszModule.c_str(), RTLD_NOW);
     GetModuleInformation(module, m_sections);
 
     for (auto i = 0; i < info->dlpi_phnum; i++)

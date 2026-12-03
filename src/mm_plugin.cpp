@@ -15,6 +15,13 @@
 #include "mm_plugin.h"
 
 #include <cstdio>
+#include <string>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 #define VERSION_STRING  "v" SEMVER " @ " GITHUB_SHA
 #define BUILD_TIMESTAMP __DATE__ " " __TIME__
@@ -25,6 +32,57 @@ namespace counterstrikesharp {
 
 CounterStrikeSharpMMPlugin gPlugin;
 
+// The core library in this binary's directory (bin/<platform>/). Never unloaded: it hosts the .NET runtime, which
+// cannot be unloaded, so it stays loaded after `meta unload` and a later Load gets the same core back, as the single
+// binary before the split did. The Bootstrap pins itself for the same reason: the core keeps pointing at its host
+// (globals::host) after Stop, so `meta unload` must not unmap it, which the single binary never was either.
+static ICore* LoadCore(char* error, size_t maxlen)
+{
+    CoreEntryFn entry = nullptr;
+#ifdef _WIN32
+    HMODULE self = nullptr;
+    std::wstring path(32768, L'\0');
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&LoadCore),
+                            &self))
+    {
+        snprintf(error, maxlen, "Could not locate and pin the CounterStrikeSharp Bootstrap: error %lu", GetLastError());
+        return nullptr;
+    }
+    path.resize(GetModuleFileNameW(self, path.data(), static_cast<DWORD>(path.size())));
+    path.erase(path.find_last_of(L"\\/") + 1).append(L"counterstrikesharp_core.dll");
+    HMODULE core = LoadLibraryW(path.c_str());
+    if (!core)
+    {
+        snprintf(error, maxlen, "Could not load counterstrikesharp_core.dll next to the Bootstrap: error %lu", GetLastError());
+        return nullptr;
+    }
+    entry = reinterpret_cast<CoreEntryFn>(GetProcAddress(core, "CounterStrikeSharpCore"));
+#else
+    Dl_info self{};
+    if (!dladdr(reinterpret_cast<void*>(&LoadCore), &self) || !self.dli_fname ||
+        !dlopen(self.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE))
+    {
+        snprintf(error, maxlen, "Could not locate and pin the CounterStrikeSharp Bootstrap");
+        return nullptr;
+    }
+    std::string path(self.dli_fname);
+    path.erase(path.find_last_of('/') + 1).append("counterstrikesharp_core.so");
+    void* core = dlopen(path.c_str(), RTLD_NOW);
+    if (!core)
+    {
+        snprintf(error, maxlen, "Could not load the CounterStrikeSharp core: %s", dlerror());
+        return nullptr;
+    }
+    entry = reinterpret_cast<CoreEntryFn>(dlsym(core, "CounterStrikeSharpCore"));
+#endif
+    if (!entry)
+    {
+        snprintf(error, maxlen, "The CounterStrikeSharp core library has no CounterStrikeSharpCore export");
+        return nullptr;
+    }
+    return entry();
+}
+
 bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, size_t maxlen, bool late)
 {
     PLUGIN_SAVEVARS();
@@ -33,25 +91,27 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
         snprintf(error, maxlen, "CounterStrikeSharp requires Metamod with KHook (plugin API 18)");
         return false;
     }
+    m_core = LoadCore(error, maxlen);
+    if (!m_core) return false;
     ismm->AddListener(this, this);
-    return m_core.Start(*this, error, maxlen);
+    return m_core->Start(*this, error, maxlen);
 }
 
 bool CounterStrikeSharpMMPlugin::Unload(char* error, size_t maxlen)
 {
-    m_core.Stop();
+    m_core->Stop();
     return true;
 }
 
-void CounterStrikeSharpMMPlugin::AllPluginsLoaded() { m_core.OnAllPluginsLoaded(); }
+void CounterStrikeSharpMMPlugin::AllPluginsLoaded() { m_core->OnAllPluginsLoaded(); }
 
 void CounterStrikeSharpMMPlugin::OnLevelInit(
     char const* pMapName, char const* pMapEntities, char const* pOldLevel, char const* pLandmarkName, bool loadGame, bool background)
 {
-    m_core.OnLevelStart(pMapName);
+    m_core->OnLevelStart(pMapName);
 }
 
-void CounterStrikeSharpMMPlugin::OnLevelShutdown() { m_core.OnLevelEnd(); }
+void CounterStrikeSharpMMPlugin::OnLevelShutdown() { m_core->OnLevelEnd(); }
 
 CreateInterfaceFn CounterStrikeSharpMMPlugin::EngineFactory() { return g_SMAPI->GetEngineFactory(); }
 

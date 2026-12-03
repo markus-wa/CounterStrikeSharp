@@ -37,7 +37,6 @@
 #include "core/vtable_fingerprint.h"
 #include "interface.h"
 #include "tier0/tier0_strtools.h"
-#undef snprintf
 
 namespace counterstrikesharp::modules {
 

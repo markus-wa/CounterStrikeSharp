@@ -14,16 +14,15 @@ namespace counterstrikesharp {
 
 // CounterStrikeSharp's core, run by a Host: the host starts and stops it and forwards its level and all-plugins-loaded
 // events; everything the core needs from the host goes through IHost.
-class Core
+class Core final : public ICore
 {
   public:
-    // False, with the reason in error, when CounterStrikeSharp cannot run; the host then gives up loading it.
-    bool Start(IHost& host, char* error, size_t maxlen);
-    void Stop();
+    bool Start(IHost& host, char* error, size_t maxlen) override;
+    void Stop() override;
 
-    void OnLevelStart(const char* mapName);
-    void OnLevelEnd();
-    void OnAllPluginsLoaded();
+    void OnLevelStart(const char* mapName) override;
+    void OnLevelEnd() override;
+    void OnAllPluginsLoaded() override;
 
   private:
     KHook::Return<void> Hook_GameFrame(IServerGameDLL* hookThis, bool simulating, bool bFirstTick, bool bLastTick);

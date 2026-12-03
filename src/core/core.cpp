@@ -53,6 +53,18 @@ DLL_EXPORT void InvokeNative(counterstrikesharp::fxNativeContext& context)
     counterstrikesharp::ScriptEngine::InvokeNative(context);
 }
 
+// The KHook instance every hook of the core goes through (khook.hpp's forwarding functions): the Host's, set at Start
+// before the first hook and never switched while hooks are live.
+namespace KHook {
+IKHook* __exported__khook = nullptr;
+}
+
+DLL_EXPORT counterstrikesharp::ICore* CounterStrikeSharpCore()
+{
+    static counterstrikesharp::Core core;
+    return &core;
+}
+
 namespace counterstrikesharp {
 
 static ScriptCallback* on_activate_callback;

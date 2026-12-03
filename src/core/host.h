@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 namespace KHook {
 class IKHook;
 }
@@ -10,8 +12,8 @@ typedef void* (*CreateInterfaceFn)(const char* pName, int* pReturnCode);
 namespace counterstrikesharp {
 
 // What the core runs on (Host in GLOSSARY.md): every service it needs from whatever loaded it. The core reaches Metamod
-// only through this; the Metamod host (mm_plugin.cpp) implements it in Plugin Mode. The host drives the core's
-// lifecycle (start, level start/end, all-plugins-loaded) through Core (core/core.h).
+// only through this; the Metamod host in the Bootstrap (mm_plugin.cpp) implements it in Plugin Mode. The host drives the
+// core's lifecycle (start, level start/end, all-plugins-loaded) through ICore.
 class IHost
 {
   public:
@@ -34,5 +36,25 @@ class IHost
 // version from 001 up. Null when there is none. Same search as Metamod's VInterfaceMatch, so that every Host finds the
 // same interfaces, except that a name without a 3-digit version is tried only as is (Metamod's search never ends there).
 void* FindInterface(CreateInterfaceFn factory, const char* name, bool anyVersion);
+
+// The core library (counterstrikesharp_core.so/.dll) as its Host drives it.
+class ICore
+{
+  public:
+    // False, with the reason in error, when CounterStrikeSharp cannot run; the host then gives up loading it.
+    virtual bool Start(IHost& host, char* error, size_t maxlen) = 0;
+    virtual void Stop() = 0;
+
+    virtual void OnLevelStart(const char* mapName) = 0;
+    virtual void OnLevelEnd() = 0;
+    virtual void OnAllPluginsLoaded() = 0;
+
+  protected:
+    ~ICore() = default;
+};
+
+// The core library's entry, its export CounterStrikeSharpCore (core/core.cpp), which a Host looks up after loading the
+// library. (Its other export, InvokeNative, is the managed API's.)
+using CoreEntryFn = ICore* (*)();
 
 } // namespace counterstrikesharp

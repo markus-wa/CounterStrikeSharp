@@ -50,6 +50,9 @@
 #                                     through a symlink one directory too deep
 #                                     (csgo/addons/unreachable/counterstrikesharp/proxy), so the Proxy cannot find the real
 #                                     server and Metamod falls back to Plugin Mode
+#                             proxy-above-metamod  The wrong order: Metamod installed, but
+#                                     `Game csgo/addons/counterstrikesharp/proxy` above `Game csgo/addons/metamod`, so the
+#                                     engine loads the Proxy and Metamod never loads
 #
 # Run:
 #   --map NAME              Map to boot (default: de_dust2; competitive, warmup held).
@@ -74,7 +77,7 @@
 #
 # Output:
 #   --out DIR               Output dir (default: $CSS_E2E_HOME/runs/<timestamp>). Holds the logs and,
-#                           when the server wrote one, the Gamedata cache as gamedata-cache/.
+#                           when the server wrote them, the Gamedata cache as gamedata-cache/ and loader-status.json.
 #
 # Exit codes: 0 ok, 1 setup/build error, 2 boot failure (exit or timeout before load),
 #             3 server died after load, 4 smoke test timed out, 5 checks failed.
@@ -416,7 +419,12 @@ case $gameinfo in
         ln -s ../counterstrikesharp "$addons/unreachable/counterstrikesharp"
         gameinfo_lines=(csgo/addons/metamod csgo/addons/unreachable/counterstrikesharp/proxy)
         ;;
-    *) die "--gameinfo: unknown mode $gameinfo (plugin, proxy, proxy-metamod or proxy-unreachable)" ;;
+    proxy-above-metamod)
+        log "installing Metamod ($MM_BUILD), CounterStrikeSharp (its gameinfo.gi line above Metamod's) and plugins"
+        cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
+        gameinfo_lines=(csgo/addons/counterstrikesharp/proxy csgo/addons/metamod)
+        ;;
+    *) die "--gameinfo: unknown mode $gameinfo (plugin, proxy, proxy-metamod, proxy-unreachable or proxy-above-metamod)" ;;
 esac
 cp -a "$PKG/addons/." "$addons/"
 cp -a --reflink=auto "$E2E_HOME/dotnet-$DOTNET_VERSION" "$addons/counterstrikesharp/dotnet"
@@ -613,6 +621,7 @@ cp "$native_log" "$out/counterstrikesharp-native.log" 2>/dev/null || true
 # As the server left it, to compare with gamedata.installed.json (the runtime never writes Gamedata).
 cp "$gd" "$out/gamedata.after-run.json" 2>/dev/null || true
 [ -d "$(dirname "$gd")/cache" ] && cp -r "$(dirname "$gd")/cache" "$out/gamedata-cache"
+cp "$addons/counterstrikesharp/loader-status.json" "$out/" 2>/dev/null || true
 if [ -d "$addons/counterstrikesharp/logs" ]; then
     cp -a "$addons/counterstrikesharp/logs" "$out/css-logs"
 fi

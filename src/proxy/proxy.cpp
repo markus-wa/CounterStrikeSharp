@@ -24,6 +24,7 @@
 #include <unistd.h>
 
 #include "core/host.h"
+#include "core/loader_status.h"
 #include "proxy/slot_patch.h"
 #include "proxy/strip_components.h"
 
@@ -45,6 +46,7 @@ char g_gameDirectory[PATH_MAX]; // .../csgo
 CreateInterfaceFn g_serverFactory;
 CreateInterfaceFn g_engineFactory;
 ICore* g_core;
+int g_coreAbiVersion; // the core's, once its entry answered
 bool g_coreStartTried;
 SlotPatch g_connect, g_init, g_shutdown;
 
@@ -142,7 +144,25 @@ void Restore(SlotPatch& patch)
     if (patch.slot && MakeWritable(patch.slot)) patch.Restore();
 }
 
-void FailOpen(const char* reason) { Log("Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it: %s", reason); }
+// The boot checker's line and status file (core/loader_status.h) for a core that does not run. What the core would add
+// (Metamod loaded, the gameinfo.gi line) stays unknown: the Proxy parses no files.
+void ReportFailure(const char* reason)
+{
+    const LoaderStatus status{ "none", -1, GameinfoLine::Unknown, reason, kCoreAbiVersion, g_coreAbiVersion };
+    char line[1024], path[PATH_MAX];
+    FormatLoaderStatus(status, line, sizeof(line));
+    Log("%s", line);
+    // g_coreDirectory is <addon dir>/bin/linuxsteamrt64.
+    if (snprintf(path, sizeof(path), "%s/../../loader-status.json", g_coreDirectory) >= static_cast<int>(sizeof(path)) ||
+        !WriteLoaderStatus(path, status))
+        Log("Proxy Mode: could not write %s", path);
+}
+
+void FailOpen(const char* reason)
+{
+    Log("Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it: %s", reason);
+    ReportFailure(reason);
+}
 
 void StartCore()
 {
@@ -162,7 +182,7 @@ void StartCore()
         snprintf(error, sizeof(error), "%.400s has no CounterStrikeSharpCore export", path);
         return FailOpen(error);
     }
-    ICore* core = GetCore(entry, error, sizeof(error));
+    ICore* core = GetCore(entry, error, sizeof(error), &g_coreAbiVersion);
     if (!core) return FailOpen(error);
     if (!g_engineFactory) return FailOpen("the engine never called ISource2ServerConfig::Connect");
 

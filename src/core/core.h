@@ -27,6 +27,9 @@ class Core final : public ICore
     void OnAllPluginsLoaded() override;
 
   private:
+    // Start, on the Bootstrap's Metamod host (Plugin Mode) or the own host (Proxy Mode).
+    bool StartOn(IHost& host, bool proxyMode, char* error, size_t maxlen);
+
     KHook::Return<void> Hook_GameFrame(IServerGameDLL* hookThis, bool simulating, bool bFirstTick, bool bLastTick);
     KHook::Return<void>
     Hook_StartupServer(INetworkServerService* hookThis, const GameSessionConfiguration_t& config, ISource2WorldSession*, const char*);
@@ -43,6 +46,7 @@ class Core final : public ICore
     // runs) is refused: it would switch the KHook instance under live hooks.
     bool m_running = false;
     AllPluginsLoadedGate m_allPluginsLoaded;
+    bool m_metamodAttached = false; // ICore::AttachMetamod
 };
 
 } // namespace counterstrikesharp

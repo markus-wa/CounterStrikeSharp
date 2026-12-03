@@ -26,17 +26,31 @@ namespace {
 class OwnKHook final : public IKHook
 {
   public:
-    HookID_t SetupHook(void* function, void* context, void* removed_function, void* pre, void* post, void* make_return,
-                       void* make_call_original, unsigned int stack_size, bool async) override
+    HookID_t SetupHook(void* function,
+                       void* context,
+                       void* removed_function,
+                       void* pre,
+                       void* post,
+                       void* make_return,
+                       void* make_call_original,
+                       unsigned int stack_size,
+                       bool async) override
     {
-        return KHook::SetupHook(function, context, removed_function, pre, post, make_return, make_call_original, stack_size,
-                                async);
+        return KHook::SetupHook(function, context, removed_function, pre, post, make_return, make_call_original, stack_size, async);
     }
-    HookID_t SetupVirtualHook(void** vtable, int index, void* context, void* removed_function, void* pre, void* post,
-                              void* make_return, void* make_call_original, unsigned int stack_size, bool async) override
+    HookID_t SetupVirtualHook(void** vtable,
+                              int index,
+                              void* context,
+                              void* removed_function,
+                              void* pre,
+                              void* post,
+                              void* make_return,
+                              void* make_call_original,
+                              unsigned int stack_size,
+                              bool async) override
     {
-        return KHook::SetupVirtualHook(vtable, index, context, removed_function, pre, post, make_return, make_call_original,
-                                       stack_size, async);
+        return KHook::SetupVirtualHook(vtable, index, context, removed_function, pre, post, make_return, make_call_original, stack_size,
+                                       async);
     }
     void RemoveHook(HookID_t id, bool async, void (*hook_removal_fn)(HookID_t, void*), void* context) override
     {
@@ -54,8 +68,8 @@ class OwnKHook final : public IKHook
     {
         return KHook::DoRecall(action, ptr_to_return, return_size, init_op, deinit_op);
     }
-    void SaveReturnValue(Action action, void* ptr_to_return, std::size_t return_size, void* init_op, void* deinit_op,
-                         bool original) override
+    void
+    SaveReturnValue(Action action, void* ptr_to_return, std::size_t return_size, void* init_op, void* deinit_op, bool original) override
     {
         KHook::SaveReturnValue(action, ptr_to_return, return_size, init_op, deinit_op, original);
     }

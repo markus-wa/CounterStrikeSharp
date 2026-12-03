@@ -62,6 +62,7 @@ set(CSSHARP_TEST_SOURCES
     slot_patch_test.cpp
     strip_components_test.cpp
     argument_matcher_test.cpp
+    loader_status_test.cpp
 )
 
 # Vendored x86-64 decoder (plain files, no submodule); the plugin tree may have added it already.

@@ -95,11 +95,12 @@ using CoreEntryFn = ICore* (*)(int hostAbiVersion, int* coreAbiVersion);
 
 // The core from its entry, or null with the reason in error when the core's ABI version is not this binary's. Checked on
 // both sides: the entry refuses a host of another version, and this refuses a core of another one (also one older than
-// this check, which writes no version).
-inline ICore* GetCore(CoreEntryFn entry, char* error, size_t maxlen)
+// this check, which writes no version). The core's version goes to coreAbiVersionOut too, when given.
+inline ICore* GetCore(CoreEntryFn entry, char* error, size_t maxlen, int* coreAbiVersionOut = nullptr)
 {
     int coreAbiVersion = 0;
     ICore* core = entry(kCoreAbiVersion, &coreAbiVersion);
+    if (coreAbiVersionOut) *coreAbiVersionOut = coreAbiVersion;
     if (core && coreAbiVersion == kCoreAbiVersion) return core;
     snprintf(error, maxlen, "the CounterStrikeSharp core has ABI version %d, this binary needs %d (mixed install?)", coreAbiVersion,
              kCoreAbiVersion);

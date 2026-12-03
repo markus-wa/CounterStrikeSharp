@@ -47,3 +47,26 @@ TEST_CASE("ArgumentMatcher needs the argument's terminating NUL")
 }
 
 TEST_CASE("ArgumentMatcher keeps a match once found") { CHECK(Has("-css_fail_closed\0-css_fail_closed2\0-x\0"s)); }
+
+namespace {
+// The value after name, as CommandLine()->ParmValue reads it, or the default.
+std::string Value(const std::string& args, size_t size = 64)
+{
+    char value[64] = "/default";
+    ArgumentMatcher matcher("+css_basepath", value, size);
+    for (char c : args)
+        matcher.Feed(c);
+    return value;
+}
+} // namespace
+
+TEST_CASE("ArgumentMatcher keeps the argument after the first match")
+{
+    CHECK(Value("./cs2\0+css_basepath\0/addons/css2\0+map\0de_dust2\0"s) == "/addons/css2");
+    CHECK(Value("./cs2\0+CSS_BasePath\0/a\0+css_basepath\0/b\0"s) == "/a");
+    CHECK(Value("./cs2\0+css_basepath\0\0"s).empty());
+    CHECK(Value("./cs2\0+css_basepath\0/abcdef\0"s, 4) == "/ab");
+    // No value, or no match: the default stays.
+    CHECK(Value("./cs2\0+css_basepath\0"s) == "/default");
+    CHECK(Value("./cs2\0-dedicated\0/x\0"s) == "/default");
+}

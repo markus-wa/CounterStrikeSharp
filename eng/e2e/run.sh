@@ -46,6 +46,9 @@
 #                                     `Game csgo/addons/counterstrikesharp` above `Game csgo`
 #                             proxy-metamod  Proxy Mode under Metamod: Metamod installed, `Game csgo/addons/metamod`,
 #                                     then `Game csgo/addons/counterstrikesharp`, above `Game csgo`
+#                             proxy-unreachable  As proxy-metamod, but the CounterStrikeSharp line reaches the Proxy
+#                                     through a symlink one directory too deep (csgo/addons/unreachable/counterstrikesharp),
+#                                     so the Proxy cannot find the real server and Metamod falls back to Plugin Mode
 #
 # Run:
 #   --map NAME              Map to boot (default: de_dust2; competitive, warmup held).
@@ -405,7 +408,14 @@ case $gameinfo in
         cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
         gameinfo_lines=(csgo/addons/metamod csgo/addons/counterstrikesharp)
         ;;
-    *) die "--gameinfo: unknown mode $gameinfo (plugin, proxy or proxy-metamod)" ;;
+    proxy-unreachable)
+        log "installing Metamod ($MM_BUILD), CounterStrikeSharp (Proxy Mode, real server unreachable) and plugins"
+        cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
+        mkdir "$addons/unreachable"
+        ln -s ../counterstrikesharp "$addons/unreachable/counterstrikesharp"
+        gameinfo_lines=(csgo/addons/metamod csgo/addons/unreachable/counterstrikesharp)
+        ;;
+    *) die "--gameinfo: unknown mode $gameinfo (plugin, proxy, proxy-metamod or proxy-unreachable)" ;;
 esac
 cp -a "$PKG/addons/." "$addons/"
 cp -a --reflink=auto "$E2E_HOME/dotnet-$DOTNET_VERSION" "$addons/counterstrikesharp/dotnet"

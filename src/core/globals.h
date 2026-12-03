@@ -11,7 +11,6 @@
 #include <engine2/iengineservicemgr.h>
 #include <engine2/inetworkserverservice.h>
 #include <entity2/globalvars_base.h>
-#include "ISmmAPI.h"
 #include "engine2/ivengineserver2.h"
 #include "engine2/networkgameserverbase.h"
 
@@ -35,7 +34,6 @@ class CGlobalEntityList;
 class CDotNetManager;
 class ICvar;
 class IGameEventSystem;
-class CounterStrikeSharpMMPlugin;
 class CGameEntitySystem;
 class IGameEventListener2;
 class CSchemaSystem;
@@ -60,6 +58,7 @@ class ServerManager;
 class VoiceManager;
 class CCoreConfig;
 class CGameConfig;
+class IHost;
 
 namespace globals {
 
@@ -111,8 +110,7 @@ extern TickScheduler tickScheduler;
 
 extern HookManager hookManager;
 extern IGameEventSystem* gameEventSystem;
-extern CounterStrikeSharpMMPlugin* mmPlugin;
-extern ISmmAPI* ismm;
+extern IHost* host;
 extern CCoreConfig* coreConfig;
 extern CGameConfig* gameConfig;
 

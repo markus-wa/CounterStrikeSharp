@@ -10,11 +10,12 @@
 #endif
 
 #include "core/globals.h"
+#include "core/host.h"
 
 namespace counterstrikesharp {
 namespace utils {
 
-// The mod directory (game/csgo). On Linux as Metamod found it to load us, not IVEngineServer2::GetGameDir: this runs
+// The mod directory (game/csgo). On Linux as the Host reports it, not IVEngineServer2::GetGameDir: this runs
 // before Gamedata is read (it locates Gamedata), so that call could not go through a verified Slot Binding. Windows
 // has no Vtable Check and keeps the compiled engine call, as before Slot Bindings.
 static std::string gameDirectory;
@@ -27,7 +28,7 @@ inline std::string GameDirectory()
         globals::engine->GetGameDir(gamePath);
         gameDirectory = std::string(gamePath.Get());
 #else
-        gameDirectory = std::string(globals::ismm->GetBaseDir());
+        gameDirectory = std::string(globals::host->GameDirectory());
 #endif
     }
 

@@ -15,7 +15,6 @@
  *  along with CounterStrikeSharp.  If not, see <https://www.gnu.org/licenses/>. *
  */
 
-#include "mm_plugin.h"
 #include "core/timer_system.h"
 #include "scripting/autonative.h"
 #include "scripting/script_engine.h"

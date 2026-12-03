@@ -6,7 +6,7 @@
 // Pattern for every hook on a Slot Binding (gate first, so a disabled Engine Feature never reaches the hook):
 //   constexpr SlotMethod kGameFrame{ bindings::slots::ISource2Server_GameFrame, &IServerGameDLL::GameFrame };
 //   if (bindings::ShouldRegisterHooks(bindings::features::GameFrame, "GameFrame hook"))
-//       HookSlot(m_hooks, kGameFrame, globals::server, this, nullptr, &CounterStrikeSharpMMPlugin::Hook_GameFrame);
+//       HookSlot(m_hooks, kGameFrame, globals::server, this, nullptr, &Core::Hook_GameFrame);
 
 #include <optional>
 

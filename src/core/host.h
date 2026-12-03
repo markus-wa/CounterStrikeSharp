@@ -26,7 +26,7 @@ class IHost
     // The mod directory (game/csgo).
     virtual const char* GameDirectory() = 0;
     // An interface exposed through Metamod (by Metamod or one of its plugins). Null when there is none or Metamod is not
-    // reachable.
+    // reachable (in Proxy Mode: while the Bootstrap has not handed Metamod's API over, ICore::AttachMetamod).
     virtual void* MetaFactory(const char* name) = 0;
 
   protected:
@@ -41,7 +41,7 @@ void* FindInterface(CreateInterfaceFn factory, const char* name, bool anyVersion
 // The version of the contract in this header (IHost, ICore, ProxyServices, the core's entry): the Bootstrap, the Proxy and
 // the core each build it in, and a host only drives a core of its own version, so that a mixed install fails with a clear
 // reason instead of crashing. Bump it on any change to these types.
-constexpr int kCoreAbiVersion = 1;
+constexpr int kCoreAbiVersion = 2;
 
 // What the Proxy hands the core in Proxy Mode, from which the core builds the own host (core/own_host.cpp).
 struct ProxyServices
@@ -62,8 +62,14 @@ class ICore
     virtual bool StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen) = 0;
     virtual void Stop() = 0;
 
+    // Proxy Mode under Metamod: the Bootstrap hands over Metamod's API as its Metamod host, whose MetaFactory the own
+    // host answers with; null withdraws it (`meta unload` of the Bootstrap). Also before Start: Metamod loads its plugins
+    // before the Proxy starts the core. The Bootstrap then also forwards Metamod's all-plugins-loaded.
+    virtual void AttachMetamod(IHost* metamodHost) = 0;
+
     virtual void OnLevelStart(const char* mapName) = 0;
     virtual void OnLevelEnd() = 0;
+    // Fires the core's all-plugins-loaded once per start: see AllPluginsLoadedGate.
     virtual void OnAllPluginsLoaded() = 0;
 
   protected:
@@ -88,5 +94,33 @@ inline ICore* GetCore(CoreEntryFn entry, char* error, size_t maxlen)
              kCoreAbiVersion);
     return nullptr;
 }
+
+// When the core fires all-plugins-loaded: once per start, at the later of its host's call and, while Metamod's API is
+// attached (Proxy Mode under Metamod), the Bootstrap's. The Proxy calls after the server's Init; Metamod's loader runs
+// that Init from its own Init thunk, then tells its plugins (the Bootstrap among them), so the Bootstrap's call comes
+// last and Metamod plugins have seen their all-plugins-loaded too.
+class AllPluginsLoadedGate
+{
+  public:
+    void Start()
+    {
+        m_calls = 0;
+        m_fired = false;
+    }
+    void SetMetamodAttached(bool attached) { m_metamodAttached = attached; }
+
+    // Whether this call is the one that fires.
+    bool Call()
+    {
+        if (m_fired || ++m_calls < (m_metamodAttached ? 2 : 1)) return false;
+        m_fired = true;
+        return true;
+    }
+
+  private:
+    int m_calls = 0;
+    bool m_fired = false;
+    bool m_metamodAttached = false;
+};
 
 } // namespace counterstrikesharp

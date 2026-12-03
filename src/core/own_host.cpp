@@ -16,6 +16,8 @@
 namespace counterstrikesharp {
 namespace {
 
+IHost* g_metamodHost;
+
 class OwnHostImpl final : public IHost
 {
   public:
@@ -42,8 +44,7 @@ class OwnHostImpl final : public IHost
 
     const char* GameDirectory() override { return m_gameDirectory.c_str(); }
 
-    // shortcut: no Metamod API in Proxy Mode yet, so MetaFactory finds nothing; the Bootstrap hands it over in ticket 06.
-    void* MetaFactory(const char*) override { return nullptr; }
+    void* MetaFactory(const char* name) override { return g_metamodHost ? g_metamodHost->MetaFactory(name) : nullptr; }
 
   private:
     CreateInterfaceFn m_engineFactory;
@@ -139,6 +140,8 @@ class LevelEvents
 };
 
 } // namespace
+
+void SetOwnHostMetamod(IHost* metamodHost) { g_metamodHost = metamodHost; }
 
 IHost& OwnHost(const ProxyServices& services)
 {

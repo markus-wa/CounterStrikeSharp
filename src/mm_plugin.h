@@ -23,8 +23,9 @@
 
 namespace counterstrikesharp {
 
-// The Bootstrap and the Metamod host (Plugin Mode): Metamod loads this plugin, which loads the core library from its own
-// directory and runs it on Metamod's API and KHook. The only code that includes Metamod headers.
+// The Bootstrap and the Metamod host: Metamod loads this plugin, which loads the core library from its own directory. In
+// Plugin Mode it runs the core on Metamod's API and KHook; in Proxy Mode (the Proxy is Metamod's game DLL and runs the
+// core) it only hands the core Metamod's API and all-plugins-loaded. The only code that includes Metamod headers.
 class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener, public IHost
 {
   public:
@@ -62,6 +63,7 @@ class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener, p
 
   private:
     ICore* m_core = nullptr;
+    bool m_proxyMode = false;
 };
 
 extern CounterStrikeSharpMMPlugin gPlugin;

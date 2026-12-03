@@ -64,10 +64,12 @@ public partial class CBaseEntity
     }
 
     /// <exception cref="InvalidOperationException">Entity is not valid</exception>
-    /// <exception cref="EngineFeatureUnavailableException">Engine Feature <c>cssharp.entity/dispatch-spawn</c> is disabled</exception>
+    /// <exception cref="EngineFeatureUnavailableException">Engine Feature <c>cssharp.entity/dispatch-spawn</c>, or with
+    /// <paramref name="keyValues"/> <c>cssharp.entity/key-values</c>, is disabled</exception>
     public void DispatchSpawn(CEntityKeyValues? keyValues)
     {
         EngineFeatures.Current.ThrowIfUnavailable(EngineFeatureNames.EntityDispatchSpawn);
+        if (keyValues != null) EngineFeatures.Current.ThrowIfUnavailable(EngineFeatureNames.EntityKeyValues);
         Guard.IsValidEntity(this);
 
         NativeAPI.DispatchSpawn(Handle, keyValues?.Handle ?? IntPtr.Zero);

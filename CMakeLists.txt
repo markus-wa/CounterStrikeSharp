@@ -93,6 +93,10 @@ set(SOURCE_FILES
     src/core/binding_resolver.cpp
     src/core/layouts.h
     src/core/layouts.cpp
+    src/core/self_tests.h
+    src/core/self_tests.cpp
+    src/core/core_self_tests.h
+    src/core/core_self_tests.cpp
     src/core/engine_features.h
     src/core/engine_features.cpp
     src/core/core_bindings.h

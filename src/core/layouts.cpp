@@ -70,24 +70,43 @@ struct SchemaLayout
     std::optional<std::int64_t> (*derive)(const SchemaClassLayout&);
 };
 
-constexpr SchemaLayout kSchemaLayouts[]{
+// No class: a layout only its self-test confirms.
+constexpr SchemaLayout kLayouts[]{
     { layouts::EntityIdentitySize, "CEntityIdentity", IdentitySize },
     { layouts::EntityIdentityHandle, "CEntityIdentity", IdentityHandle },
     { layouts::PawnComponentPawn, "CPlayerPawnComponent", PawnComponentPawn },
     { layouts::SubclassVData, "CBaseEntity", SubclassVData },
+    { layouts::SchemaSystem, {}, nullptr },
+    { layouts::ConVars, {}, nullptr },
+    { layouts::KeyValues, {}, nullptr },
+    { layouts::GlobalVars, {}, nullptr },
 };
+
+const SchemaLayout* FindLayout(std::string_view key)
+{
+    const auto* layout = std::find_if(std::begin(kLayouts), std::end(kLayouts), [&](const SchemaLayout& candidate) {
+        return candidate.key == key;
+    });
+    return layout == std::end(kLayouts) ? nullptr : layout;
+}
 
 } // namespace
 
 std::optional<std::int64_t> DeriveLayout(std::string_view key, const SchemaClassFinder& findClass)
 {
-    const auto* layout = std::find_if(std::begin(kSchemaLayouts), std::end(kSchemaLayouts), [&](const SchemaLayout& candidate) {
-        return candidate.key == key;
-    });
-    if (layout == std::end(kSchemaLayouts) || !findClass) return std::nullopt;
+    const auto* layout = FindLayout(key);
+    if (layout == nullptr) return std::nullopt;
+    if (layout->derive == nullptr) return 0;
+    if (!findClass) return std::nullopt;
     const auto schemaClass = findClass(layout->className);
     if (!schemaClass) return std::nullopt;
     return layout->derive(*schemaClass);
+}
+
+bool IsSchemaLayout(std::string_view key)
+{
+    const auto* layout = FindLayout(key);
+    return layout != nullptr && layout->derive != nullptr;
 }
 
 } // namespace counterstrikesharp::bindings

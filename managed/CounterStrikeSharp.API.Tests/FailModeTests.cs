@@ -209,6 +209,41 @@ public class FailModeTests : IDisposable
         Assert.Equal([LogLevel.Critical, LogLevel.Error], _logger.Entries.Select(e => e.Level));
     }
 
+    // --- A Layout self-test that runs after startup (native replaces the report) ---
+
+    private static EngineFeatureSet WithVData(bool resolved, bool pending) => new(new ResolutionReport("1.42.0.1/2000950",
+    [
+        new BindingResult("CBaseEntity::m_nSubclassID.m_pVData", BindingKind.Layout, resolved,
+            resolved ? BindingFailureReason.None : BindingFailureReason.LayoutMismatch, 0, 0, 4, "server", Pending: pending),
+    ], []), [ManagedEngineFeatures.EntityVData]);
+
+    [Fact]
+    public void ALateFailedSelfTestLogsTheEngineFeatureItDisabledAndCrashStopsTheServer()
+    {
+        EngineFeatures.Current = WithVData(resolved: true, pending: true);
+
+        var failed = WithVData(resolved: false, pending: false);
+        EngineFeatures.Replace(failed, _logger, FailMode.Crash);
+
+        Assert.Same(failed, EngineFeatures.Current);
+        Assert.Equal(1, _stops);
+        Assert.Equal([LogLevel.Warning, LogLevel.Critical], _logger.Entries.Select(e => e.Level));
+        Assert.Equal("cssharp.entity/vdata disabled (CBaseEntity::m_nSubclassID.m_pVData: layout mismatch)", _logger.Entries[0].Message);
+    }
+
+    [Fact]
+    public void ALateSelfTestWithFailModeDisableOrThatPassedKeepsTheServerRunning()
+    {
+        EngineFeatures.Current = WithVData(resolved: true, pending: true);
+        EngineFeatures.Replace(WithVData(resolved: true, pending: false), _logger, FailMode.Crash);
+        Assert.Empty(_logger.Entries);
+
+        EngineFeatures.Replace(WithVData(resolved: false, pending: false), _logger, FailMode.Disable);
+        Assert.Equal(0, _stops);
+        Assert.Equal(LogLevel.Warning, Assert.Single(_logger.Entries).Level);
+        Assert.False(EngineFeatures.IsAvailable(EngineFeature.EntityVData));
+    }
+
     // --- HealEnabled, as the report carries it ---
 
     [Fact]

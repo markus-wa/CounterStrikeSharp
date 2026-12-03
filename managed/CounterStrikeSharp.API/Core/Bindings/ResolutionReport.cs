@@ -37,7 +37,9 @@ internal sealed record SlotEvidence(
 /// One Binding in the Resolution Report: resolved (with its address or offset) or failed (with a reason). A Slot
 /// Binding's offset is its slot index; <paramref name="Unverified"/> marks one used at its Gamedata index without a
 /// Vtable Check, <paramref name="Healed"/> one found at another index than Gamedata states (its offset is the new
-/// index, <see cref="SlotEvidence.StatedIndex"/> the old one). Both still count as resolved.
+/// index, <see cref="SlotEvidence.StatedIndex"/> the old one). A Layout Binding is <paramref name="Unverified"/> when its
+/// self-test could not run and <paramref name="Pending"/> until it runs (checks that need a running game). All of these
+/// still count as resolved.
 /// </summary>
 internal sealed record BindingResult(
     string Key,
@@ -50,7 +52,8 @@ internal sealed record BindingResult(
     string Library,
     bool Unverified = false,
     SlotEvidence? Slot = null,
-    bool Healed = false);
+    bool Healed = false,
+    bool Pending = false);
 
 /// <summary>
 /// A Kill Switch on a whole Engine Feature (mirrors <c>bindings::EngineFeatureKill</c>): Gamedata's
@@ -63,7 +66,8 @@ internal sealed record EngineFeatureKill(string Id, string Reason, bool Forced =
 /// <summary>
 /// The immutable Resolution Report for the running build (GLOSSARY.md): the build id, every core Binding as native
 /// resolved it at boot, and the native-owned Engine Features (name + Binding keys). Native keeps the authoritative
-/// copy; managed reads it once through <see cref="FromJson"/>. Tests build it by hand.
+/// copy; managed reads it through <see cref="FromJson"/> at startup and again when native replaces it (a Layout
+/// self-test that runs once the game does). Tests build it by hand.
 /// </summary>
 internal sealed class ResolutionReport
 {
@@ -118,7 +122,8 @@ internal sealed class ResolutionReport
                     ? null
                     : new SlotEvidence(b.Slot.Class, b.Slot.StatedIndex, b.Slot.Match, b.Slot.VtableSize, b.Slot.RecordedVtableSize,
                         b.Slot.Window),
-                b.Status == "Healed")),
+                b.Status == "Healed",
+                b.Status == "Pending")),
             dto.Features.Select(f => new EngineFeatureDeclaration(f.Name, f.Bindings.Select(BindingDeclaration.Any).ToList())),
             dto.HealEnabled ?? true,
             dto.KillSwitches) { Gamedata = dto.Gamedata, Tier0 = dto.Tier0 ?? [] };

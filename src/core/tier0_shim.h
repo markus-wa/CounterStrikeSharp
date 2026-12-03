@@ -30,53 +30,36 @@
 
 // X(id, fallback, names...). fallback is FALLBACK or NONE. id is the C++ name of a FALLBACK row's function or variable
 // (tier0_linux.cpp checks its fallback against the SDK's declaration); names[0] is the symbol the SDK headers produce.
-#define CSSHARP_TIER0_FUNCTIONS(X)                                                                                \
-    X(CommandLine, FALLBACK, "CommandLine")                                                                       \
-    X(Plat_GetGameDirectory, FALLBACK, "Plat_GetGameDirectory")                                                   \
-    X(Plat_FloatTime, FALLBACK, "Plat_FloatTime")                                                                 \
-    X(Msg, FALLBACK, "Msg")                                                                                       \
-    X(Warning, FALLBACK, "Warning")                                                                               \
-    X(ConMsg, FALLBACK, "_Z6ConMsgPKcz")                                                                          \
-    X(LoggingSystem_Log, FALLBACK, "LoggingSystem_Log")                                                           \
-    X(LoggingSystem_IsChannelEnabled, FALLBACK, "LoggingSystem_IsChannelEnabled")                                 \
-    X(UtlVectorMemory_Alloc, FALLBACK, "UtlVectorMemory_Alloc")                                                   \
-    X(UtlVectorMemory_CalcNewAllocationCount, FALLBACK, "UtlVectorMemory_CalcNewAllocationCount")                 \
-    X(V_atoi, FALLBACK, "V_atoi")                                                                                 \
-    X(V_CompareNameWithWildcards, FALLBACK, "V_CompareNameWithWildcards")                                         \
-    X(V_FloatToString_Unsafe, FALLBACK, "V_FloatToString_Unsafe")                                                 \
-    X(V_DoubleToString_Unsafe, FALLBACK, "V_DoubleToString_Unsafe")                                               \
-    X(V_StringToBool, FALLBACK, "V_StringToBool")                                                                 \
-    X(V_StringToInt16, FALLBACK, "V_StringToInt16")                                                               \
-    X(V_StringToUint16, FALLBACK, "V_StringToUint16")                                                             \
-    X(V_StringToInt32, FALLBACK, "V_StringToInt32")                                                               \
-    X(V_StringToUint32, FALLBACK, "V_StringToUint32")                                                             \
-    X(V_StringToInt64, FALLBACK, "V_StringToInt64")                                                               \
-    X(V_StringToUint64, FALLBACK, "V_StringToUint64")                                                             \
-    X(V_StringToFloat32, FALLBACK, "V_StringToFloat32")                                                           \
-    X(V_StringToFloat64, FALLBACK, "V_StringToFloat64")                                                           \
-    X(V_StringToVector, FALLBACK, "V_StringToVector")                                                             \
-    X(V_StringToVector2D, FALLBACK, "V_StringToVector2D")                                                         \
-    X(V_StringToVector4D, FALLBACK, "V_StringToVector4D")                                                         \
-    X(V_StringToVectorWS, FALLBACK, "V_StringToVectorWS")                                                         \
-    X(V_StringToQAngle, FALLBACK, "V_StringToQAngle")                                                             \
-    X(V_StringToColor, FALLBACK, "V_StringToColor")                                                               \
-    /* Own types replace these in ticket 05. */                                                                   \
-    X(CUtlString_Set, NONE, "_ZN10CUtlString3SetEPKc")                                                            \
-    X(CUtlString_SetDirect, NONE, "_ZN10CUtlString9SetDirectEPKci")                                               \
-    X(CUtlString_Purge, NONE, "_ZN10CUtlString5PurgeEv")                                                          \
-    X(CUtlString_TrimLeft, NONE, "_ZN10CUtlString8TrimLeftEPKc")                                                  \
-    X(CUtlString_IsEqual_FastCaseInsensitive, NONE, "_ZNK10CUtlString27IsEqual_FastCaseInsensitiveEPKc")          \
-    X(CUtlString_Equals, NONE, "_ZNK10CUtlStringeqERKS_")                                                         \
-    X(CBufferString_Format, NONE, "_ZN13CBufferString6FormatEPKcz")                                               \
-    X(CBufferString_AppendFormat, NONE, "_ZN13CBufferString12AppendFormatEPKcz")                                  \
-    X(CBufferString_Insert, NONE, "_ZN13CBufferString6InsertEiPKcib")                                             \
-    X(CBufferString_Purge, NONE, "_ZN13CBufferString5PurgeEi")                                                    \
-    /* The flags argument was a plain int before the 2025-07 tier0. */                                            \
-    X(CUtlBuffer_CUtlBuffer_Size, NONE, "_ZN10CUtlBufferC1EiiNS_13BufferFlags_tE", "_ZN10CUtlBufferC1Eiii")       \
-    X(CUtlBuffer_CUtlBuffer_Memory, NONE, "_ZN10CUtlBufferC1EPKviNS_13BufferFlags_tE", "_ZN10CUtlBufferC1EPKvii") \
-    X(CUtlBuffer_ParseToken, NONE, "_ZN10CUtlBuffer10ParseTokenEPK14characterset_tPcib")                          \
-    X(CUtlBuffer_AddNullTermination, NONE, "_ZN10CUtlBuffer18AddNullTerminationEv")                               \
-    X(CSplitString_Split, NONE, "_ZN12CSplitString5SplitEPKciPS1_ib")
+#define CSSHARP_TIER0_FUNCTIONS(X)                                                                \
+    X(CommandLine, FALLBACK, "CommandLine")                                                       \
+    X(Plat_GetGameDirectory, FALLBACK, "Plat_GetGameDirectory")                                   \
+    X(Plat_FloatTime, FALLBACK, "Plat_FloatTime")                                                 \
+    X(Msg, FALLBACK, "Msg")                                                                       \
+    X(Warning, FALLBACK, "Warning")                                                               \
+    X(ConMsg, FALLBACK, "_Z6ConMsgPKcz")                                                          \
+    X(LoggingSystem_Log, FALLBACK, "LoggingSystem_Log")                                           \
+    X(LoggingSystem_IsChannelEnabled, FALLBACK, "LoggingSystem_IsChannelEnabled")                 \
+    X(UtlVectorMemory_Alloc, FALLBACK, "UtlVectorMemory_Alloc")                                   \
+    X(UtlVectorMemory_CalcNewAllocationCount, FALLBACK, "UtlVectorMemory_CalcNewAllocationCount") \
+    X(V_atoi, FALLBACK, "V_atoi")                                                                 \
+    X(V_CompareNameWithWildcards, FALLBACK, "V_CompareNameWithWildcards")                         \
+    X(V_FloatToString_Unsafe, FALLBACK, "V_FloatToString_Unsafe")                                 \
+    X(V_DoubleToString_Unsafe, FALLBACK, "V_DoubleToString_Unsafe")                               \
+    X(V_StringToBool, FALLBACK, "V_StringToBool")                                                 \
+    X(V_StringToInt16, FALLBACK, "V_StringToInt16")                                               \
+    X(V_StringToUint16, FALLBACK, "V_StringToUint16")                                             \
+    X(V_StringToInt32, FALLBACK, "V_StringToInt32")                                               \
+    X(V_StringToUint32, FALLBACK, "V_StringToUint32")                                             \
+    X(V_StringToInt64, FALLBACK, "V_StringToInt64")                                               \
+    X(V_StringToUint64, FALLBACK, "V_StringToUint64")                                             \
+    X(V_StringToFloat32, FALLBACK, "V_StringToFloat32")                                           \
+    X(V_StringToFloat64, FALLBACK, "V_StringToFloat64")                                           \
+    X(V_StringToVector, FALLBACK, "V_StringToVector")                                             \
+    X(V_StringToVector2D, FALLBACK, "V_StringToVector2D")                                         \
+    X(V_StringToVector4D, FALLBACK, "V_StringToVector4D")                                         \
+    X(V_StringToVectorWS, FALLBACK, "V_StringToVectorWS")                                         \
+    X(V_StringToQAngle, FALLBACK, "V_StringToQAngle")                                             \
+    X(V_StringToColor, FALLBACK, "V_StringToColor")
 
 // g_pMemAlloc is looked up before the table exists (the table allocates), by these names.
 #define CSSHARP_TIER0_MEMALLOC_NAMES "g_pMemAlloc"

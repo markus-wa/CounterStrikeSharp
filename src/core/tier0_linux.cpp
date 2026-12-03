@@ -15,8 +15,8 @@
  */
 
 // The Linux side of the tier0 shim (core/tier0_shim.h): every tier0 symbol the core uses, defined here with the core's
-// hidden visibility. Functions only Valve's tier0 can do (or that the engine sees through our ConVars and KeyValues)
-// are table rows: a trampoline jumping through a slot this file fills at load. The rest is own code.
+// hidden visibility. Functions only Valve's tier0 can do are table rows: a trampoline jumping through a slot this file
+// fills at load. The rest is own code, including the Utl type members the engine sees through our ConVars and KeyValues.
 
 #include <dlfcn.h>
 #include <malloc.h>
@@ -48,9 +48,12 @@
 #include "tier0/logging.h"
 #include "tier0/memalloc.h"
 #include "tier0/platform.h"
+#include "tier0/splitstring.h"
 #include "tier0/threadtools.h"
 #include "tier0/tier0_strtools.h"
+#include "tier0/utlbuffer.h"
 #include "tier0/utlrbtree.h"
+#include "tier0/utlstring.h"
 #include "tier0/utlvectormemory.h"
 
 using namespace counterstrikesharp;
@@ -145,6 +148,136 @@ void UtlRBTree_FailedInsertDuplicate()
 void UtlVectorMemory_FailedAllocation(int nTotalElements, int nNewElements)
 {
     Plat_FatalError("Can't allocate %d elements, will overflow.  Current count %d elements\n", nNewElements, nTotalElements);
+}
+
+// The members of the Utl types the core uses (its own code and the SDK's convar.cpp, keyvalues3.cpp and
+// CCommand::Tokenize): core/tier0_own.h has the logic, bound here to the SDK's declarations.
+namespace {
+const tier0own::Allocator kMemAlloc{
+    [](size_t size) {
+    return g_pMemAlloc->Alloc(size);
+},
+    [](void* memory, size_t size) {
+    return g_pMemAlloc->Realloc(memory, size);
+},
+    [](void* memory) {
+    g_pMemAlloc->Free(memory);
+},
+};
+
+tier0own::BufferString& Own(CBufferString& string) { return reinterpret_cast<tier0own::BufferString&>(string); }
+} // namespace
+
+void CUtlString::Set(const char* pValue) { SetDirect(pValue, pValue != nullptr ? static_cast<int>(std::strlen(pValue)) : 0); }
+void CUtlString::SetDirect(const char* pValue, int nChars) { tier0own::UtlStringSetDirect(m_pString, pValue, nChars, kMemAlloc); }
+void CUtlString::Purge() { tier0own::UtlStringPurge(m_pString, kMemAlloc); }
+void CUtlString::TrimLeft(const char* szTargets) { tier0own::UtlStringTrimLeft(m_pString, szTargets, kMemAlloc); }
+bool CUtlString::IsEqual_FastCaseInsensitive(const char* src) const { return src == nullptr ? IsEmpty() : strcasecmp(Get(), src) == 0; }
+bool CUtlString::operator==(const CUtlString& src) const { return std::strcmp(Get(), src.Get()) == 0; }
+
+int CBufferString::Format(const char* pFormat, ...)
+{
+    va_list args;
+    va_start(args, pFormat);
+    const int length = tier0own::BufferStringFormatV(Own(*this), false, pFormat, args, kMemAlloc);
+    va_end(args);
+    return length;
+}
+
+int CBufferString::AppendFormat(const char* pFormat, ...)
+{
+    va_list args;
+    va_start(args, pFormat);
+    const int length = tier0own::BufferStringFormatV(Own(*this), true, pFormat, args, kMemAlloc);
+    va_end(args);
+    return length;
+}
+
+// shortcut: bIgnoreAlignment (tier0 then sizes the heap exactly) is ignored, as every caller passes false; honour it
+// when one passes true.
+const char* CBufferString::Insert(int nIndex, const char* pBuf, int nCount, bool)
+{
+    return tier0own::BufferStringInsert(Own(*this), nIndex, pBuf, nCount, kMemAlloc);
+}
+
+void CBufferString::Purge(int nAllocatedBytesToPreserve)
+{
+    static_assert(sizeof(CBufferString) == sizeof(tier0own::BufferString));
+    static_assert(offsetof(CBufferString, m_nLength) == offsetof(tier0own::BufferString, length));
+    static_assert(offsetof(CBufferString, m_nAllocatedSize) == offsetof(tier0own::BufferString, allocated));
+    static_assert(offsetof(CBufferString, m_szString) == offsetof(tier0own::BufferString, local));
+    tier0own::BufferStringPurge(Own(*this), nAllocatedBytesToPreserve, kMemAlloc);
+}
+
+CUtlBuffer::CUtlBuffer(int growSize, int initSize, BufferFlags_t nFlags)
+    : m_Memory(growSize, initSize), m_Get(0), m_Put(0), m_Error(0), m_Flags(static_cast<unsigned char>(nFlags)), m_Reserved(0), m_nTab(0),
+      m_nMaxPut(0), m_nOffset(0), m_GetOverflowFunc(&CUtlBuffer::GetOverflow), m_PutOverflowFunc(&CUtlBuffer::PutOverflow)
+{
+    // As tier0: an empty buffer (KeyValues3's m_BinaryData, which the engine fills) stays unallocated.
+    // shortcut: initSize > 0 sizes the memory as CUtlLeanVector does, where tier0 takes g_pMemAlloc->GetSize and sets
+    // the vector's count to it too; no caller passes one, mirror tier0 if one ever does.
+    if (initSize == 0 || IsReadOnly()) return;
+    m_nMaxPut = -1;
+    AddNullTermination();
+}
+
+CUtlBuffer::CUtlBuffer(const void* pBuffer, int nSize, BufferFlags_t nFlags)
+    : m_Memory(static_cast<unsigned char*>(const_cast<void*>(pBuffer)), nSize, nSize), m_Get(0), m_Put(0), m_Error(0),
+      m_Flags(static_cast<unsigned char>(nFlags)), m_Reserved(0), m_nTab(0), m_nMaxPut(0), m_nOffset(0),
+      m_GetOverflowFunc(&CUtlBuffer::GetOverflow), m_PutOverflowFunc(&CUtlBuffer::PutOverflow)
+{
+    if (IsReadOnly())
+    {
+        m_Put = m_nMaxPut = nSize;
+        return;
+    }
+    m_nMaxPut = -1;
+    AddNullTermination();
+}
+
+// The overflow functions the constructors install, so that the engine finds tier0's behaviour behind them too.
+bool CUtlBuffer::GetOverflow(int) { return false; }
+
+bool CUtlBuffer::PutOverflow(int nSize)
+{
+    if (m_Memory.IsExternallyAllocated() && (m_Flags & EXTERNAL_GROWABLE) == 0) return false;
+    m_Memory.EnsureCapacity(m_Put - m_nOffset + nSize);
+    return true;
+}
+
+void CUtlBuffer::AddNullTermination()
+{
+    if (m_Put <= m_nMaxPut) return;
+    const int index = m_Put - m_nOffset;
+    if (!IsReadOnly() && (m_Error & PUT_OVERFLOW) == 0 && index >= 0 && (index < Size() || (this->*m_PutOverflowFunc)(1)))
+        static_cast<unsigned char*>(Base())[index] = 0;
+    m_nMaxPut = m_Put;
+}
+
+// shortcut: skips whitespace and // comments whatever the buffer type, as tier0 does for text buffers (the only kind the
+// core parses); honour binary buffers if a caller ever parses one.
+int CUtlBuffer::ParseToken(const characterset_t* pBreaks, char* pTokenBuf, int nMaxLen, bool bParseComments)
+{
+    const bool wasValid = IsValid();
+    bool overflowed = !wasValid;
+    int get = m_Get - m_nOffset;
+    const int end = std::min(m_nMaxPut - m_nOffset, Size());
+    const int length =
+        tier0own::ParseToken(static_cast<const char*>(Base()), end, get, overflowed, pBreaks->set, pTokenBuf, nMaxLen, bParseComments);
+    m_Get = get + m_nOffset;
+    if (wasValid && overflowed) m_Error |= GET_OVERFLOW;
+    return length;
+}
+
+void CSplitString::Split(const char* pString, int stringSize, const char** pSeparators, int nSeparators, bool include_empty)
+{
+    const int size = stringSize < 0 ? static_cast<int>(std::strlen(pString)) : stringSize;
+    m_nBufferSize = std::max(size + 1, 32);
+    m_szBuffer = new char[m_nBufferSize];
+    std::memcpy(m_szBuffer, pString, size);
+    m_szBuffer[size] = '\0';
+    for (char* piece : tier0own::Split(m_szBuffer, pSeparators, nSeparators, include_empty))
+        AddToTail(piece);
 }
 
 namespace {

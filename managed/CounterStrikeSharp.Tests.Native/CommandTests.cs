@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -62,6 +63,25 @@ public class CommandTests
         await ExecuteCommandAsync("say \"!test_silent_chat\"");
         _mock.Verify(s => s(), Times.Exactly(2));
         NativeAPI.RemoveCommand("css_test_silent_chat", _methodCallback);
+    }
+
+    [Fact]
+    public async Task ChatTriggerTokenizesQuotedArguments()
+    {
+        // The chat trigger's command line goes through the core's own CCommand::Tokenize (CUtlBuffer::ParseToken).
+        string[]? args = null;
+        var methodCallback = FunctionReference.Create((int playerSlot, IntPtr commandInfo) =>
+        {
+            var cmdInfo = new CommandInfo(commandInfo, null);
+            args = Enumerable.Range(0, cmdInfo.ArgCount).Select(cmdInfo.GetArg).ToArray();
+        });
+
+        NativeAPI.AddCommand("css_test_quoted_chat", "description", true, (int)ConCommandFlags.FCVAR_LINKED_CONCOMMAND, methodCallback);
+        await ExecuteCommandAsync("say \"!test_quoted_chat \"a b\" c\"");
+        NativeAPI.RemoveCommand("css_test_quoted_chat", methodCallback);
+
+        Assert.NotNull(args);
+        Assert.Equal(new[] { "css_test_quoted_chat", "a b", "c" }, args.Take(3));
     }
 
     [Fact]

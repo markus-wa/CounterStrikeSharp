@@ -38,6 +38,8 @@
 #                           what is there, e.g. a stub core. Repeatable.
 #   --addons DIR            Copy DIR/addons (e.g. an extracted Metamod plugin release) into csgo/addons after
 #                           installing. Repeatable.
+#   --mm-fixture            Install the fixture Metamod plugin (tests/mm-fixture, built with the package) as
+#                           csgo/addons/css_mm_fixture, with its csgo/addons/metamod/css_mm_fixture.vdf.
 #   --remove-addon PATH     Delete PATH (relative to csgo/addons) after installing, e.g.
 #                           'metamod/bin/linuxsteamrt64/metamod.2.cs2.so' for a broken Metamod core. Repeatable.
 #   --gameinfo MODE         How the server loads CounterStrikeSharp (default: plugin):
@@ -149,6 +151,7 @@ while [ $# -gt 0 ]; do
         --remove-installed) removals+=("$2"); shift ;;
         --install) installs+=("$2"); shift ;;
         --addons) addon_dirs+=("$(realpath "$2")"); shift ;;
+        --mm-fixture) addon_dirs+=("$PKG/fixtures/mm-fixture") ;;
         --remove-addon) addon_removals+=("$2"); shift ;;
         --gameinfo) gameinfo=$2; shift ;;
         --no-css-ready) ready=("${ready[@]:1}"); do_smoke=0 ;;
@@ -213,7 +216,7 @@ build_native() {
     mkdir -p "$MIRROR/libraries"
     rsync -rlc --delete --exclude=/libraries/hl2sdk-cs2 --exclude=/configs/addons/metamod/ \
         --include='/CMakeLists.txt' --include='/makefiles/***' --include='/src/***' \
-        --include='/libraries/***' --include='/configs/***' --exclude='*' \
+        --include='/libraries/***' --include='/configs/***' --include='/tests/' --include='/tests/mm-fixture/***' --exclude='*' \
         "$REPO/" "$MIRROR/"
     ln -sfn "$sdk" "$MIRROR/libraries/hl2sdk-cs2"
 
@@ -235,6 +238,9 @@ build_native() {
             grep -E 'error:|FAILED:' "$E2E_HOME/build/native-build.log" | head -30
             die "native build failed (see $E2E_HOME/build/native-build.log)"
         }
+    { "${run[@]}" cmake -S "$MIRROR/tests/mm-fixture" -B "$NATIVE_BUILD-mm-fixture" -G Ninja -DCMAKE_BUILD_TYPE=Release &&
+        "${run[@]}" cmake --build "$NATIVE_BUILD-mm-fixture"; } >"$E2E_HOME/build/mm-fixture-build.log" 2>&1 \
+        || { grep -E 'error|FAILED:' "$E2E_HOME/build/mm-fixture-build.log" | head -30; die "fixture Metamod plugin build failed"; }
 }
 
 # The API's compat check rewrites CompatibilitySuppressions.xml in the checkout; the harness skips it.
@@ -279,6 +285,9 @@ build_all() {
         proxy/bin/linuxsteamrt64/libserver.so; do
         install -D -m 755 "$NATIVE_BUILD/addons/counterstrikesharp/$lib" "$PKG.new/addons/counterstrikesharp/$lib"
     done
+    local fixture=$PKG.new/fixtures/mm-fixture/addons
+    install -D -m 755 "$NATIVE_BUILD-mm-fixture/css_mm_fixture.so" "$fixture/css_mm_fixture/bin/linuxsteamrt64/css_mm_fixture.so"
+    install -D -m 644 "$MIRROR/tests/mm-fixture/css_mm_fixture.vdf" "$fixture/metamod/css_mm_fixture.vdf"
     mkdir -p "$PKG.new/addons/counterstrikesharp/api" "$PKG.new/addons/counterstrikesharp/plugins/NativeTestsPlugin"
     cp -a "$MANAGED_BUILD/publish/CounterStrikeSharp.API/release/." "$PKG.new/addons/counterstrikesharp/api/"
     cp -a "$tests/." "$PKG.new/addons/counterstrikesharp/plugins/NativeTestsPlugin/"

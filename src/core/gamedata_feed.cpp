@@ -78,7 +78,10 @@ std::optional<PublicKey> ParseKey(std::string_view hex)
         int value = 0;
         for (const char c : hex.substr(2 * i, 2))
         {
-            const int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+            const int digit = c >= '0' && c <= '9'   ? c - '0'
+                              : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                              : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                                     : -1;
             if (digit < 0) return std::nullopt;
             value = value * 16 + digit;
         }
@@ -107,8 +110,8 @@ std::vector<PublicKey> TrustedKeys(const std::optional<std::vector<std::string>>
 }
 
 // The signing key's id when signature is a valid signature file for index by one of keys; otherwise the reason.
-bool VerifyIndex(std::string_view index, std::string_view signature, const std::vector<PublicKey>& keys, std::string& keyId,
-                 std::string& error)
+bool VerifyIndex(
+    std::string_view index, std::string_view signature, const std::vector<PublicKey>& keys, std::string& keyId, std::string& error)
 {
     if (signature.size() != kKeyIdSize + kSignatureSize)
     {
@@ -144,8 +147,8 @@ std::string Fetch(const http::Transport& transport, const std::string& url, std:
 std::optional<std::uint64_t> Revision(std::string_view text)
 {
     if (text.empty() || text.size() > 19 || !std::all_of(text.begin(), text.end(), [](char c) {
-            return c >= '0' && c <= '9';
-        }))
+        return c >= '0' && c <= '9';
+    }))
         return std::nullopt;
     return std::stoull(std::string(text));
 }
@@ -230,8 +233,8 @@ bool IsRelativePath(std::string_view path)
 }
 
 // The verified snapshot for entry, or none with the reason in error.
-std::optional<std::string> FetchSnapshot(const http::Transport& transport, const std::string& base, const SnapshotEntry& entry,
-                                         const std::string& os, std::string& error)
+std::optional<std::string> FetchSnapshot(
+    const http::Transport& transport, const std::string& base, const SnapshotEntry& entry, const std::string& os, std::string& error)
 {
     if (!IsRelativePath(entry.file))
     {
@@ -242,8 +245,8 @@ std::optional<std::string> FetchSnapshot(const http::Transport& transport, const
     if (!error.empty()) return std::nullopt;
     if (!Matches(snapshot, entry))
     {
-        error = "snapshot " + entry.file + " does not match the signed index (size " + std::to_string(snapshot.size()) +
-                ", index says " + std::to_string(entry.size) + ", or sha256 differs)";
+        error = "snapshot " + entry.file + " does not match the signed index (size " + std::to_string(snapshot.size()) + ", index says " +
+                std::to_string(entry.size) + ", or sha256 differs)";
         return std::nullopt;
     }
     // Hash verified; still Gamedata the resolver can read, or the bundled file is the better choice.
@@ -371,8 +374,12 @@ struct FetchedIndex
 
 // The feed's index and signature, verified, with rollback protection: never below floor (the highest seq accepted so far
 // or the release's floor). With etag set, asks for the index only if it changed (a 304: no index). A failure is a warning.
-FetchedIndex FetchIndex(const http::Transport& transport, const std::string& base, const std::vector<PublicKey>& keys,
-                        std::uint64_t floor, const std::string& etag, std::vector<std::string>& warnings)
+FetchedIndex FetchIndex(const http::Transport& transport,
+                        const std::string& base,
+                        const std::vector<PublicKey>& keys,
+                        std::uint64_t floor,
+                        const std::string& etag,
+                        std::vector<std::string>& warnings)
 {
     FetchedIndex fetched;
     auto response = transport.Get({ base + "/index.json", kIndexCap, etag });
@@ -635,13 +642,13 @@ PollResult PollGamedataFeed(const GamedataSourceInputs& inputs, std::string_view
 std::string FormatProvenance(const Provenance& provenance)
 {
     const auto vouched = ", seq " + std::to_string(provenance.seq.value_or(0)) + ", key " + provenance.keyId;
-    std::string text = provenance.source == GamedataSource::ExactBuild
-                           ? "Gamedata: exact build " + provenance.build + " from the Gamedata " +
-                                 (provenance.cached ? "cache" : "Feed") + vouched
-                       : provenance.source == GamedataSource::CarriedForward
-                           ? "Gamedata: carried forward from build " + provenance.build +
-                                 (provenance.cached ? " in the Gamedata cache" + vouched : " in the bundled gamedata.json")
-                           : "Gamedata: bundled gamedata.json";
+    std::string text =
+        provenance.source == GamedataSource::ExactBuild
+            ? "Gamedata: exact build " + provenance.build + " from the Gamedata " + (provenance.cached ? "cache" : "Feed") + vouched
+        : provenance.source == GamedataSource::CarriedForward
+            ? "Gamedata: carried forward from build " + provenance.build +
+                  (provenance.cached ? " in the Gamedata cache" + vouched : " in the bundled gamedata.json")
+            : "Gamedata: bundled gamedata.json";
     for (std::size_t i = 0; i < provenance.warnings.size(); ++i)
         text += (i == 0 ? "; warnings: " : "; ") + provenance.warnings[i];
     return text;
@@ -649,7 +656,9 @@ std::string FormatProvenance(const Provenance& provenance)
 
 nlohmann::json ProvenanceToJson(const Provenance& provenance)
 {
-    const auto orNull = [](const auto& value, bool present) { return present ? nlohmann::json(value) : nlohmann::json(); };
+    const auto orNull = [](const auto& value, bool present) {
+        return present ? nlohmann::json(value) : nlohmann::json();
+    };
     auto killSwitches = nlohmann::json::array();
     for (const auto& kill : provenance.killSwitches)
         killSwitches.push_back({ { "id", kill.id }, { "reason", kill.reason } });

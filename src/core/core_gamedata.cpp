@@ -66,7 +66,9 @@ void PollLoop(Poll& state)
 {
     std::string etag;
     std::unique_lock lock(state.mutex);
-    while (!state.wake.wait_for(lock, state.interval, [&] { return state.stop; }))
+    while (!state.wake.wait_for(lock, state.interval, [&] {
+        return state.stop;
+    }))
     {
         lock.unlock();
         auto inputs = state.inputs;
@@ -83,7 +85,9 @@ void PollLoop(Poll& state)
                               staged->build, staged->seq, Join(staged->changes.keys), Join(staged->changes.killSwitches));
             // shortcut: game frames drain this queue, and a hibernating server may not run them, so the event can wait until
             // the server wakes; drain it from UpdateWhenNotInGame too if admins need it on an empty server.
-            globals::tickScheduler.schedule(0, [staged = *staged] { RaiseUpdateAvailable(staged); });
+            globals::tickScheduler.schedule(0, [staged = *staged] {
+                RaiseUpdateAvailable(staged);
+            });
         }
         lock.lock();
     }

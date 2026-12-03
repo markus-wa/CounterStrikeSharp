@@ -343,8 +343,8 @@ std::vector<EngineFeatureKill> ParseKillSwitches(const nlohmann::json& root)
         const auto id = item.find("id");
         if (id == item.end() || !id->is_string()) continue;
         const auto reason = item.find("reason");
-        kills.push_back({ id->get<std::string>(),
-                          reason != item.end() && reason->is_string() ? reason->get<std::string>() : "no reason given" });
+        kills.push_back(
+            { id->get<std::string>(), reason != item.end() && reason->is_string() ? reason->get<std::string>() : "no reason given" });
     }
     return kills;
 }
@@ -454,8 +454,7 @@ std::vector<std::string> FormatForceEnableWarnings(std::span<const EngineFeature
         const auto kill = std::find_if(kills.begin(), kills.end(), [&](const EngineFeatureKill& candidate) {
             return candidate.id == id;
         });
-        if (kill == kills.end())
-            lines.push_back("ForceEnableEngineFeatures names " + id + ", which no Kill Switch disables; ignored");
+        if (kill == kills.end()) lines.push_back("ForceEnableEngineFeatures names " + id + ", which no Kill Switch disables; ignored");
         else
             lines.push_back("Engine Feature " + id +
                             " is forced on by operator (ForceEnableEngineFeatures) although Gamedata disables it: " + kill->reason);
@@ -711,12 +710,13 @@ std::string ResolutionReportToJson(const ResolutionReport& report, std::span<con
     for (const auto& kill : report.KillSwitches())
         killSwitches.push_back({ { "id", kill.id }, { "reason", kill.reason }, { "forced", kill.forced } });
 
-    return nlohmann::json{ { "buildId", report.BuildId() },
-                           { "healEnabled", report.HealEnabled() },
-                           { "bindings", std::move(bindings) },
-                           { "features", std::move(features) },
-                           { "killSwitches", std::move(killSwitches) } }
-        .dump();
+    return nlohmann::json{
+        { "buildId", report.BuildId() },
+        { "healEnabled", report.HealEnabled() },
+        { "bindings", std::move(bindings) },
+        { "features", std::move(features) },
+        { "killSwitches", std::move(killSwitches) }
+    }.dump();
 }
 
 BuildIdentity ParseBuildIdentity(std::string_view steamInf)

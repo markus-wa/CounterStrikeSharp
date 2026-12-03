@@ -35,7 +35,8 @@ namespace counterstrikesharp {
 // reads it once at startup.
 static std::string GetResolutionReport(ScriptContext& script_context)
 {
-    auto report = nlohmann::json::parse(bindings::ResolutionReportToJson(bindings::CoreResolutionReport(), bindings::NativeEngineFeatures()));
+    auto report =
+        nlohmann::json::parse(bindings::ResolutionReportToJson(bindings::CoreResolutionReport(), bindings::NativeEngineFeatures()));
     report["gamedata"] = feed::ProvenanceToJson(CoreGamedata().provenance);
     return report.dump();
 }
@@ -60,8 +61,10 @@ static void FailModeStopServer(ScriptContext& script_context)
     const bool anyFailed = std::any_of(report.Bindings().begin(), report.Bindings().end(), [](const bindings::BindingResult& binding) {
         return !binding.Resolved();
     });
-    const bool anyKilled = std::any_of(report.KillSwitches().begin(), report.KillSwitches().end(),
-                                       [](const bindings::EngineFeatureKill& kill) { return !kill.forced; });
+    const bool anyKilled =
+        std::any_of(report.KillSwitches().begin(), report.KillSwitches().end(), [](const bindings::EngineFeatureKill& kill) {
+        return !kill.forced;
+    });
     if (!anyFailed && !anyKilled)
     {
         script_context.ThrowNativeError(

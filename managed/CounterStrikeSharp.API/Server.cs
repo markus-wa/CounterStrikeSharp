@@ -290,6 +290,24 @@ namespace CounterStrikeSharp.API
 
         public static string GameDirectory => NativeAPI.GetGameDirectory();
 
+        /// <summary>
+        /// How CounterStrikeSharp was loaded: as a Metamod plugin (<see cref="API.HostMode.Plugin"/>, the default) or
+        /// through its own Proxy as the game server library (<see cref="API.HostMode.Proxy"/>, opted into in
+        /// <c>gameinfo.gi</c>). Fixed while the server runs.
+        /// </summary>
+        public static HostMode HostMode => (HostMode)QueryHostMode();
+
+        /// <summary>
+        /// Whether Metamod's API is reachable, so that <see cref="Utilities.MetaFactory"/> can find interfaces of Metamod
+        /// and its plugins. Always true in <see cref="API.HostMode.Plugin"/>. In <see cref="API.HostMode.Proxy"/> true
+        /// while Metamod runs CounterStrikeSharp's Metamod plugin: false without Metamod, when Metamod failed to load,
+        /// and after <c>meta unload</c> of CounterStrikeSharp.
+        /// </summary>
+        public static bool IsMetamodLoaded => QueryMetamodLoaded();
+
+        internal static Func<int> QueryHostMode = NativeAPI.GetHostMode;
+        internal static Func<bool> QueryMetamodLoaded = NativeAPI.IsMetamodLoaded;
+
         private static int? _maxPlayers;
 
         public static int MaxPlayers

@@ -255,10 +255,19 @@ namespace CounterStrikeSharp.API.Core
         public delegate void OnPlayerChat(CCSPlayerController player, string message, bool teamChat);
 
         /// <summary>
-        /// Called when all metamod plugins are loaded.
+        /// Called once per CounterStrikeSharp start, when the server and all Metamod plugins are loaded. Fires in every
+        /// mode, also without Metamod (see <see cref="Server.HostMode"/>). Same as <see cref="OnAllPluginsLoaded"/>.
         /// </summary>
         [ListenerName("OnMetamodAllPluginsLoaded")]
         public delegate void OnMetamodAllPluginsLoaded();
+
+        /// <summary>
+        /// Called once per CounterStrikeSharp start, when the server and all Metamod plugins are loaded: at the same moment
+        /// as <see cref="OnMetamodAllPluginsLoaded"/>, under a name that does not depend on Metamod. Not to be confused
+        /// with <see cref="BasePlugin.OnAllPluginsLoaded"/>, which fires when all CounterStrikeSharp plugins are loaded.
+        /// </summary>
+        [ListenerName("OnAllPluginsLoaded")]
+        public delegate void OnAllPluginsLoaded();
 
         /// <summary>
         /// Called when the player clicks on the custom hud.

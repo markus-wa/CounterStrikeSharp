@@ -85,9 +85,11 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
         snprintf(error, maxlen, "CounterStrikeSharp requires Metamod with KHook (plugin API 18)");
         return false;
     }
-    if (!counterstrikesharp::tier0::Boot().missing.empty())
+    if (const std::string& missing = counterstrikesharp::tier0::Boot().missing; !missing.empty())
     {
-        snprintf(error, maxlen, "%s", counterstrikesharp::tier0::Boot().missing.c_str());
+        // Metamod's error buffer cuts the line after one or two symbols: then the console gets all of it.
+        if (missing.size() >= maxlen) ismm->ConPrintf("%s\n", missing.c_str());
+        snprintf(error, maxlen, "%s", missing.c_str());
         return false;
     }
     struct LoadGuard

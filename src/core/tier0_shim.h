@@ -81,9 +81,12 @@
     X(CAtomicMutex_AcquireLock, NONE, "_ZN12CAtomicMutex11AcquireLockEy")                                         \
     X(ThreadAtomicNotifyOne, NONE, "_Z21ThreadAtomicNotifyOnePKj", "_Z21ThreadAtomicNotifyOnePj")
 
-#define CSSHARP_TIER0_DATA(X)               \
-    X(g_pMemAlloc, NONE, "g_pMemAlloc")     \
-    X(LOG_CONSOLE, FALLBACK, "LOG_CONSOLE") \
+// g_pMemAlloc is looked up before the table exists (the table allocates), by these names.
+#define CSSHARP_TIER0_MEMALLOC_NAMES "g_pMemAlloc"
+
+#define CSSHARP_TIER0_DATA(X)                          \
+    X(g_pMemAlloc, NONE, CSSHARP_TIER0_MEMALLOC_NAMES) \
+    X(LOG_CONSOLE, FALLBACK, "LOG_CONSOLE")            \
     X(LOG_GENERAL, FALLBACK, "LOG_GENERAL")
 
 namespace counterstrikesharp::tier0 {

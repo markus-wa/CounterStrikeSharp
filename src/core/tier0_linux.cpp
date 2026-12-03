@@ -60,10 +60,13 @@ using namespace counterstrikesharp;
 extern "C" __attribute__((visibility("hidden"))) long css_tier0_unresolved() { return 0; }
 using Slot = long (*)();
 
-#define CSSHARP_TIER0_TRAMPOLINE(id, fallback, first, ...)                                                                           \
-    extern "C" __attribute__((visibility("hidden"), used)) Slot css_tier0_slot_##id = &css_tier0_unresolved;                         \
-    asm(".pushsection .text\n.globl " first "\n.hidden " first "\n.type " first ",@function\n" first ":\n\tjmp *css_tier0_slot_" #id \
-        "(%rip)\n.size " first ",.-" first "\n.popsection\n");
+#define CSSHARP_TIER0_TRAMPOLINE(id, fallback, first, ...)                                                                       \
+    extern "C"                                                                                                                   \
+    {                                                                                                                            \
+        __attribute__((visibility("hidden"), used)) Slot css_tier0_slot_##id = &css_tier0_unresolved;                            \
+    }                                                                                                                            \
+    asm(".pushsection .text\n.globl " first "\n.hidden " first "\n.type " first ",@function\n" first ":\n.cfi_startproc\n\tjmp " \
+        "*css_tier0_slot_" #id "(%rip)\n.cfi_endproc\n.size " first ",.-" first "\n.popsection\n");
 CSSHARP_TIER0_FUNCTIONS(CSSHARP_TIER0_TRAMPOLINE)
 
 IMemAlloc* g_pMemAlloc;
@@ -269,6 +272,8 @@ double Plat_FloatTime()
     return now() - start;
 }
 
+// shortcut: the logging fallbacks print every channel and severity to stdout, not the console; route them to Metamod's
+// console if one ever carries a release.
 void Print(const char* format, va_list args)
 {
     std::vprintf(format, args);
@@ -409,16 +414,13 @@ void V_StringToColor(const char* buf, Color& out_clr, bool* successful, char**, 
     out_clr.SetColor(rgba[0], rgba[1], rgba[2], rgba[3]);
 }
 
-LoggingChannelID_t LOG_CONSOLE = -1;
-LoggingChannelID_t LOG_GENERAL = -1;
-
 } // namespace own
 
 // Compiles only when own's fallback has the type of the SDK's declaration (for an overloaded name, of one of them).
 template <typename F> void* Checked(F*, F* own) { return reinterpret_cast<void*>(own); }
 
 #define CSSHARP_TIER0_FALLBACK_FUNCTION_FALLBACK(id)       Checked(&::id, &own::id)
-#define CSSHARP_TIER0_FALLBACK_DATA_FALLBACK(id)           static_cast<void*>(static_cast<decltype(::id)*>(&own::id))
+#define CSSHARP_TIER0_FALLBACK_DATA_FALLBACK(id)           static_cast<void*>(&::id)
 #define CSSHARP_TIER0_FALLBACK_FUNCTION_NONE(id)           nullptr
 #define CSSHARP_TIER0_FALLBACK_DATA_NONE(id)               nullptr
 #define CSSHARP_TIER0_FUNCTION_FALLBACK(id, fallback, ...) CSSHARP_TIER0_FALLBACK_FUNCTION_##fallback(id),
@@ -489,15 +491,22 @@ class RefusalAllocator final
 };
 
 // Before every other static initializer of the core: memoverride.cpp's operator new goes through g_pMemAlloc, so it is
-// set before anything here allocates (dlopen and dlsym use libc's malloc).
-__attribute__((constructor(101))) void ResolveTier0()
+// set before anything here allocates (dlopen and dlsym use libc's malloc). Priority 100 (the implementation's range, of
+// which the core links none) because protobuf's static initializers that allocate run at 101, the first user priority,
+// and ties run in link order.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wprio-ctor-dtor"
+__attribute__((constructor(100))) void ResolveTier0()
 {
     void* tier0 = dlopen("libtier0.so", RTLD_NOW | RTLD_NOLOAD);
     const tier0::Lookup lookup = [tier0](const char* name) {
         return tier0 != nullptr ? dlsym(tier0, name) : nullptr;
     };
 
-    auto** memAlloc = static_cast<IMemAlloc**>(lookup("g_pMemAlloc"));
+    // The same names as the table's row, so that the row's copy below never swaps allocators under live allocations.
+    IMemAlloc** memAlloc = nullptr;
+    for (const char* name : { CSSHARP_TIER0_MEMALLOC_NAMES })
+        if (memAlloc == nullptr) memAlloc = static_cast<IMemAlloc**>(lookup(name));
     static RefusalAllocator refusal;
     g_pMemAlloc = memAlloc != nullptr ? *memAlloc : reinterpret_cast<IMemAlloc*>(&refusal);
 
@@ -518,5 +527,6 @@ __attribute__((constructor(101))) void ResolveTier0()
     tier0::Boot().carried = tier0::FormatCarried(rows, resolutions);
     tier0::Boot().missing = tier0::FormatMissing(rows, resolutions);
 }
+#pragma GCC diagnostic pop
 
 } // namespace

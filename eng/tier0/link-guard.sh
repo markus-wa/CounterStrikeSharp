@@ -5,8 +5,8 @@
 # symbol is defined in-tree instead (src/core/tier0_shim.h, src/core/tier0_linux.cpp).
 #   eng/tier0/link-guard.sh [BUILD_DIR]    (default: the repo's build/; Linux, after the core is built; CI runs it in build_linux)
 # Checked: the NEEDED entries, and the core's undefined dynamic symbols that carry no version (tier0 re-exports many
-# system ones). Weak references (crt's __gmon_start__, _ITM_*) can't fail a load, and without the NEEDED entry they
-# can't bind to tier0 either.
+# system ones), weak ones included: without the NEEDED entry a reference still binds to the already-loaded libtier0.so,
+# and a weak one turns into a null call when Valve drops the export. Only crt's own weak references are left out.
 # shortcut: Linux only; the Windows core's imports (dumpbin /imports) get the same check with the delay-load ticket (E10).
 set -euo pipefail
 export LC_ALL=C
@@ -20,7 +20,8 @@ system=$(for lib in libc.so.6 libstdc++.so.6 libm.so.6 libgcc_s.so.1 libpthread.
     # A library that doesn't resolve must stop the script: its symbols would all read as new tier0 imports.
     nm -D --defined-only "$(${CXX:-c++} -print-file-name=$lib)" | awk '{ sub(/@.*/, "", $NF); print $NF }' || exit 2
 done | sort -u)
-imported=$(nm -D --undefined-only "$core" | awk '$1 == "U" && $2 !~ /@/ { print $2 }' | sort -u |
+imported=$(nm -D --undefined-only "$core" |
+    awk '$2 !~ /@/ && $2 !~ /^(__gmon_start__|_ITM_(de)?registerTMCloneTable)$/ { print $2 }' | sort -u |
     comm -23 - <(echo "$system"))
 
 named() { local d; d=$(c++filt "$1"); [ "$d" = "$1" ] && echo "$1" || echo "$1 ($d)"; }

@@ -29,6 +29,7 @@ set(CSSHARP_TESTED_SOURCES
     ${CSSHARP_ROOT}/src/core/tick_scheduler.cpp
     ${CSSHARP_ROOT}/src/core/signature.cpp
     ${CSSHARP_ROOT}/src/core/binding_resolver.cpp
+    ${CSSHARP_ROOT}/src/core/layouts.cpp
     ${CSSHARP_ROOT}/src/core/engine_features.cpp
     ${CSSHARP_ROOT}/src/core/rtti_vtable.cpp
     ${CSSHARP_ROOT}/src/core/vtable_fingerprint.cpp
@@ -62,6 +63,7 @@ set(CSSHARP_TEST_SOURCES
     gamedata_feed_test.cpp
     angle_math_test.cpp
     tier0_shim_test.cpp
+    layouts_test.cpp
 )
 
 # Vendored x86-64 decoder (plain files, no submodule); the plugin tree may have added it already.
@@ -96,6 +98,7 @@ target_include_directories(native_tests PRIVATE
 
 target_compile_definitions(native_tests PRIVATE
     CSSHARP_GAMEDATA_PATH="${CSSHARP_ROOT}/configs/addons/counterstrikesharp/gamedata/gamedata.json"
+    CSSHARP_SCHEMA_DUMP_PATH="${CSSHARP_ROOT}/managed/CounterStrikeSharp.SchemaGen/Schema/server.json"
     CSSHARP_FEED_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gamedata-feed"
 )
 
@@ -107,6 +110,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         ${CSSHARP_GENERATOR_DIR}/build_archive.cpp
         ${CSSHARP_GENERATOR_DIR}/generator.cpp
         ${CSSHARP_ROOT}/src/core/binding_resolver.cpp
+        ${CSSHARP_ROOT}/src/core/layouts.cpp
         ${CSSHARP_ROOT}/src/core/signature.cpp
         ${CSSHARP_ROOT}/src/core/rtti_vtable.cpp
         ${CSSHARP_ROOT}/src/core/vtable_fingerprint.cpp

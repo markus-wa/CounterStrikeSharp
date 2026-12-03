@@ -1,5 +1,6 @@
 #include "core/engine_features.h"
 
+#include "core/layouts.h"
 #include "core/slot_binding_keys.h"
 
 #include <algorithm>
@@ -24,6 +25,8 @@ BindingDeclaration SchemaField(const std::string& className, const std::string& 
 {
     return { className + "::" + fieldName, BindingKind::SchemaField, "server" };
 }
+// A struct layout read from the server schema (Layout Check, core/layouts.h).
+BindingDeclaration Layout(std::string_view key) { return { std::string(key), BindingKind::Layout, "server" }; }
 
 // The declaration table. One row per Engine Feature: its stable name and the Bindings (Gamedata keys) it needs.
 // Additive only. A Binding may appear in several rows; it is resolved once.
@@ -157,6 +160,15 @@ const std::vector<BindingDeclaration> kCompiledInterfaceSlots{
     Slot(slots::CSchemaSystem_FindTypeScopeForModule),
 };
 
+// Layouts read from the schema, and the schema field entity lookups need with them. Only managed helpers read them
+// (entity lookups, *Services.Pawn, GetVData), so managed declares their Engine Features. shortcut: native code still
+// reads the identity handle, m_pEntity and the identity size through the SDK's compiled CEntityIdentity/CEntityInstance
+// (GetEntityInstance, GetEntityIndex, GetRefEHandle); move those to the derived values when a layout change reaches them.
+const std::vector<BindingDeclaration> kLayouts{
+    Layout(layouts::EntityIdentitySize), Layout(layouts::EntityIdentityHandle), SchemaField("CEntityInstance", "m_pEntity"),
+    Layout(layouts::PawnComponentPawn),  Layout(layouts::SubclassVData),
+};
+
 bool Declared(const std::vector<BindingDeclaration>& bindings, std::string_view key)
 {
     return std::any_of(bindings.begin(), bindings.end(), [&](const BindingDeclaration& b) {
@@ -175,6 +187,8 @@ std::vector<BindingDeclaration> CoreBindingDeclarations(const Gamedata& gamedata
         for (const auto& binding : feature.bindings)
             if (!Declared(bindings, binding.key)) bindings.push_back(binding);
     for (const auto& binding : kGameClassSlots)
+        if (!Declared(bindings, binding.key)) bindings.push_back(binding);
+    for (const auto& binding : kLayouts)
         if (!Declared(bindings, binding.key)) bindings.push_back(binding);
 
     for (const auto& [key, entry] : gamedata)

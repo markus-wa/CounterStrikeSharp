@@ -92,6 +92,8 @@ set(SOURCE_FILES
     src/core/elf_relocations.cpp
     src/core/binding_resolver.h
     src/core/binding_resolver.cpp
+    src/core/layouts.h
+    src/core/layouts.cpp
     src/core/engine_features.h
     src/core/engine_features.cpp
     src/core/core_bindings.h

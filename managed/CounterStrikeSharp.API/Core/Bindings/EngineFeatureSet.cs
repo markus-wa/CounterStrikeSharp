@@ -207,10 +207,12 @@ internal sealed class EngineFeatureSet
     /// <summary>How far a Heal may move a slot (native <c>vtable::kSearchRange</c>).</summary>
     private const int SlotSearchRange = 16;
 
+    // Helpers call it on every use (GetVData, *Services.Pawn), so it allocates nothing.
     private BindingResult GetBinding(EngineFeatureDeclaration feature, string key)
     {
-        if (!feature.Bindings.Any(b => b.Key == key))
-            throw new ArgumentException($"{key} is not a Binding of Engine Feature {feature.Name}", nameof(key));
+        var declared = false;
+        for (var i = 0; i < feature.Bindings.Count && !declared; i++) declared = feature.Bindings[i].Key == key;
+        if (!declared) throw new ArgumentException($"{key} is not a Binding of Engine Feature {feature.Name}", nameof(key));
 
         ThrowIfUnavailable(feature.Name);
         return Report.Find(key)!;

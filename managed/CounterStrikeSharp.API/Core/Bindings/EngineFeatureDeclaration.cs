@@ -20,6 +20,12 @@ internal sealed record BindingDeclaration(string Key, BindingKind? Kind)
     /// </summary>
     public static BindingDeclaration Slot(string key) => new(key, BindingKind.Slot);
 
+    /// <summary>
+    /// A Layout Binding: an engine struct layout native derives from the schema at boot (Layout Check,
+    /// <c>src/core/layouts.h</c>). Its offset in the report is the derived size or offset.
+    /// </summary>
+    public static BindingDeclaration Layout(string key) => new(key, BindingKind.Layout);
+
     internal static BindingDeclaration Any(string key) => new(key, null);
 }
 

@@ -3,9 +3,11 @@
 #include <dlfcn.h>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 
 #include <engine2/iengineservicemgr.h>
+#include <filesystem/ifilesystem.h>
 
 #include "core/globals.h"
 #include "core/log.h"
@@ -141,7 +143,52 @@ class LevelEvents
     ILoopMode* m_loopMode = nullptr;
 };
 
+// The path of this core library.
+std::filesystem::path CoreLibrary()
+{
+    Dl_info self{};
+    if (!dladdr(reinterpret_cast<void*>(&CoreLibrary), &self) || !self.dli_fname) return {};
+    return self.dli_fname;
+}
+
 } // namespace
+
+void ResetOwnWritePath(const ProxyServices& services)
+{
+    IHost& host = OwnHost(services);
+    const auto print = [&](const std::string& message) {
+        host.ConsolePrint(("[CounterStrikeSharp] Proxy Mode: " + message + "\n").c_str());
+    };
+    // This exact version, not a newer one: the calls below are compiled against its vtable, as Metamod's are.
+    // shortcut: IFileSystem at its compiled slots (like Metamod), not through Slot Bindings; add them if a CS2 update
+    // moves these slots without a new interface version.
+    auto* fileSystem = static_cast<IFileSystem*>(services.engineFactory(FILESYSTEM_INTERFACE_VERSION, nullptr));
+    if (!fileSystem) return print("could not find " FILESYSTEM_INTERFACE_VERSION ", the default write path stays the Proxy's directory");
+
+    // Under Metamod, Metamod's own fix-up ran before this (its Init thunk is outer): with its directory gone, it made the
+    // Proxy's the default write path.
+    std::vector<SearchPath> searchPaths;
+    for (const char* pathId : kWritePathResetIds)
+    {
+        CUtlVector<CUtlString> paths;
+        fileSystem->GetSearchPathsForPathID(pathId, GET_SEARCH_PATH_NO_PACK_FILES, paths);
+        FOR_EACH_VEC(paths, i) searchPaths.push_back({ pathId, paths[i].Get() });
+    }
+    const std::string marker = ProxySearchPathMarker(CoreLibrary());
+    const WritePathReset reset = PlanWritePathReset(searchPaths, marker);
+    if (reset.remove.empty())
+        return print("no search path is the Proxy's (" + marker +
+                     "), or no GAME path is left without them: the default write path stays as it is");
+
+    for (const SearchPath& searchPath : reset.remove)
+        fileSystem->RemoveSearchPath(searchPath.path.c_str(), searchPath.pathId.c_str());
+    fileSystem->RemoveSearchPaths("DEFAULT_WRITE_PATH");
+    fileSystem->AddSearchPath(reset.defaultWritePath.c_str(), "DEFAULT_WRITE_PATH");
+    CBufferStringGrowable<MAX_PATH> written;
+    fileSystem->GetSearchPath("DEFAULT_WRITE_PATH", GET_SEARCH_PATH_NO_PACK_FILES, written, 1);
+    print(std::string("default write path: ") + written.Get() + " (" + std::to_string(reset.remove.size()) +
+          " search paths of the Proxy removed)");
+}
 
 void SetOwnHostMetamod(IHost* metamodHost) { g_metamodHost = metamodHost; }
 

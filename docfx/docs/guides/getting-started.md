@@ -80,7 +80,7 @@ With Metamod, `SearchPaths` then starts like this:
 In Proxy Mode the console shows `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp core started`. Under Metamod, `meta list` still lists CounterStrikeSharp: that is the Bootstrap, which hands Metamod's API to CounterStrikeSharp.
 
 > [!NOTE]
-> Known issue: in Proxy Mode, with or without Metamod, the server writes files meant for `csgo/` into `csgo/addons/counterstrikesharp/proxy/` instead. SourceTV demos (`tv_record`) land there, and `writeid` fails with `Couldn't open cfg/banned_user.cfg`. If you rely on either, stay in Plugin Mode until this is fixed. Separately, `console.log` from `-condebug` is written to the directory of the first `Game` line: `csgo/addons/metamod/` whenever Metamod is installed (in Plugin Mode too), `csgo/addons/counterstrikesharp/proxy/` in Proxy Mode without Metamod.
+> Files the server writes (SourceTV demos, `writeid`'s `cfg/banned_user.cfg`) go to `csgo/` in both modes; in Proxy Mode the console line `[CounterStrikeSharp] Proxy Mode: default write path: .../csgo/` confirms it at startup. Only `console.log` from `-condebug` is written to the directory of the first `Game` line, because the server opens it before any add-on loads: `csgo/addons/metamod/` whenever Metamod is installed (in Plugin Mode too), `csgo/addons/counterstrikesharp/proxy/` in Proxy Mode without Metamod.
 
 ### Which mode am I in?
 
@@ -118,7 +118,7 @@ Add the CounterStrikeSharp line again to return to Proxy Mode.
 
 ### When CounterStrikeSharp fails to load
 
-If the Proxy cannot load or start CounterStrikeSharp (core missing, of another version, or failing to start), it fails open: it logs `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it:` with the reason, writes `mode` `none` to `loader.json`, and the server keeps running without CounterStrikeSharp.
+If the Proxy cannot load or start CounterStrikeSharp (core missing, of another version, or failing to start), it fails open: it logs `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp is not loaded, the server runs without it:` with the reason, writes `mode` `none` to `loader.json`, and the server keeps running without CounterStrikeSharp. If the core is missing or of another version, the server then also writes its files (SourceTV demos, `cfg/banned_user.cfg`) into `csgo/addons/counterstrikesharp/proxy/`, because the core is what moves the default write path back to `csgo/`.
 
 Servers that must never run without their plugins, such as tournament servers, can add `-css_fail_closed` to the server command line. It is a switch without a value: write it with `-`, not `+`, and note that `-css_fail_closed 0` still turns it on. The Proxy then logs `[CounterStrikeSharp] Proxy Mode: CounterStrikeSharp is not loaded and -css_fail_closed is set, stopping the server:` with the reason, and the server exits with code 1 before any map loads.
 

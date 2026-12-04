@@ -109,7 +109,7 @@ row() {
 # not a failure, when the row's own checks all passed. It happens in every mode with CounterStrikeSharp loaded, with and
 # without Metamod plugins (62 of ~870 harness runs; none of 43 runs without CounterStrikeSharp loaded), so this cannot
 # tell a hang in CounterStrikeSharp's own exit code (static destructors, the own KHook's worker threads, .NET) from the
-# engine's; fail on it once that hang is ticketed and understood.
+# engine's; fail on it once ticket 20 (hang or segfault at quit) finds the cause.
 quit_ok() {
     local code
     code=$(sed -n 's/^server_exit_code: //p' "$1/summary.txt")

@@ -14,11 +14,11 @@
 #                  command runs (timers need GameFrame ticks); at quit the Shutdown thunk stops the core. HostMode
 #                  Proxy, Metamod not loaded, MetaFactory finds nothing. With -css_fail_closed the same boot works: the
 #                  parameter changes nothing while the core starts.
-# core missing:    fails open: one line says why, the server runs on without CounterStrikeSharp.
+# core missing:    fails open: the fail-open line says why, the server runs on without CounterStrikeSharp.
 # wrong ABI:       a core of another ABI version (a stub) fails open the same way; launched with +css_basepath, the
 #                  Proxy writes the status file into that root, as the core would.
 # fail closed:     with -css_fail_closed, a missing core or one of another ABI version stops the server instead, before
-#                  it loads a map: one line says why, exit code 1.
+#                  it loads a map: the fail-closed line says why, exit code 1.
 # Under Metamod (also loads the Metamod plugin releases extracted in the dirs CSS_E2E_MM_ADDONS lists, space-separated,
 # e.g. CS2Fixes and MultiAddonManager; with MultiAddonManager its interface must be found too):
 # boot:            Metamod loads the Bootstrap before the Proxy starts the core (Metamod's Init thunk is outer); the

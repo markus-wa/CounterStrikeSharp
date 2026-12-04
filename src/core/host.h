@@ -66,8 +66,8 @@ struct ProxyServices
 class ICore
 {
   public:
-    // False, with the reason in error, when CounterStrikeSharp cannot run (also while it already runs: one core per
-    // process); the host then gives up loading it.
+    // False, with the reason in error, when CounterStrikeSharp cannot run (also while it already runs, one core per
+    // process, and after Stop, as .NET cannot start again); the host then gives up loading it.
     virtual bool Start(IHost& host, char* error, size_t maxlen) = 0;
     // Start, on the own host built from the Proxy's services (Proxy Mode).
     virtual bool StartOnOwnHost(const ProxyServices& services, char* error, size_t maxlen) = 0;
@@ -85,7 +85,7 @@ class ICore
 
     virtual void OnLevelStart(const char* mapName) = 0;
     virtual void OnLevelEnd() = 0;
-    // Fires the core's all-plugins-loaded once per start: see AllPluginsLoadedGate.
+    // Fires the core's all-plugins-loaded once: see AllPluginsLoadedGate.
     virtual void OnAllPluginsLoaded() = 0;
 
   protected:
@@ -112,18 +112,14 @@ inline ICore* GetCore(CoreEntryFn entry, char* error, size_t maxlen, int* coreAb
     return nullptr;
 }
 
-// When the core fires all-plugins-loaded: once per start, at the later of its host's call and, while Metamod's API is
-// attached (Proxy Mode under Metamod), the Bootstrap's. The Proxy calls after the server's Init; Metamod's loader runs
-// that Init from its own Init thunk, then tells its plugins (the Bootstrap among them), so the Bootstrap's call comes
-// last and Metamod plugins have seen their all-plugins-loaded too.
+// When the core fires all-plugins-loaded: once (the core starts once per process; it counts only calls while it runs),
+// at the later of its host's call and, while Metamod's API is attached (Proxy Mode under Metamod), the Bootstrap's. The
+// Proxy calls after the server's Init; Metamod's loader runs that Init from its own Init thunk, then tells its plugins
+// (the Bootstrap among them), so the Bootstrap's call comes last and Metamod plugins have seen their all-plugins-loaded
+// too.
 class AllPluginsLoadedGate
 {
   public:
-    void Start()
-    {
-        m_calls = 0;
-        m_fired = false;
-    }
     void SetMetamodAttached(bool attached) { m_metamodAttached = attached; }
 
     // Whether this call is the one that fires.

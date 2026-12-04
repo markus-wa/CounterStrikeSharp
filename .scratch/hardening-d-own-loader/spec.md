@@ -203,7 +203,7 @@ Linux first. Windows keeps Plugin Mode until the Windows Proxy follows, so it's 
   - `MetaFactory` returns null without a Metamod API.
   - `OnAllPluginsLoaded` and `OnMetamodAllPluginsLoaded` fire once, in both modes, through a fake Host.
   - `Server.HostMode` and `Server.IsMetamodLoaded` report what the Host says.
-- **Live matrix (laptop CS2 server, Linux; manual checklist per release until spec C's CI exists, then two CI jobs):**
+- **Live matrix (laptop CS2 server, Linux; manual checklist per release until spec C's CI exists, then two CI jobs; the checklist is `.scratch/hardening-d-own-loader/release-checklist.md`, from ticket 11):**
   1. **Plugin Mode, unchanged install:** native test suite passes, behaviour identical to the last release.
   2. **Proxy Mode, no Metamod:** server boots, GameFrame ticks, a managed plugin loads, and map change fires `OnMapEnd` → `OnMapStart`.
   3. **Proxy Mode under Metamod with CS2Fixes and MultiAddonManager:**
@@ -255,5 +255,6 @@ Linux first. Windows keeps Plugin Mode until the Windows Proxy follows, so it's 
     - 13 Windows Proxy (needs 06)
     - 14 CI jobs (needs 06 and spec C's I7)
     - 17 promote Proxy Mode to recommended (human, needs 11 and 3 updates in the field)
-  - **Must set:** 01–12. **Later:** 13 (should-follow), 14, 15, 16, 17.
+  - **Found during the work:** 18 `meta unload` freezes the console (from 04, resolved), 20 server sometimes hangs or segfaults at quit (from 11 and 18, needs-triage).
+  - **Must set:** 01–12. **Later:** 13 (should-follow), 14, 15, 16, 17, 20.
 - Evidence: `.scratch/incremental-hardening/research/own-loader/` (findings, the session brief, earlier research).

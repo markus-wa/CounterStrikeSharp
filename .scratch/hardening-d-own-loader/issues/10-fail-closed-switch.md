@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Proxy, Failure).
 
 **Blocked by:** 05
 
-**Status:** resolved (PR #63, merged into `hardening/spec-d` as 8c673d6e; the install docs box is ticket 12's, PR #64)
+**Status:** resolved (PR #63, merged into `hardening/spec-d` as 8c673d6e; the install docs came with ticket 12, PR #64, 2aa9b2f1)
 
 **Tier:** 2 add-on · must
 
@@ -14,7 +14,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Proxy, Failure).
 
 - [x] Live: wrong-ABI core without the flag → server runs vanilla; with the flag → server exits with the reason
 - [x] Healthy core with the flag → normal boot
-- [ ] Documented in the install docs (12) (in 12, PR #64)
+- [x] Documented in the install docs (12) (PR #64, merged as 2aa9b2f1)
 
 ## Comments
 

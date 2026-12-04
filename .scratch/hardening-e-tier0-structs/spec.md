@@ -150,6 +150,7 @@ Linux first. Windows keeps its static tier0 import until a delay-load ticket fol
   - **Tier 1, base:** 03 tier0 shim (needs 02).
   - **Tier 2, add-ons:** 05 own Utl types (needs 03), 06 entity listeners and pooled strings through engine bindings (needs 03), 08 boot self-tests (needs 07).
   - **Later, needs-triage:** 09 displacements and fingerprints for the remaining layouts (heuristic; no archived build pair contains these changes), 10 Windows tier0 delay-load (no Windows build archive).
+  - **Found during the work:** 11 native entity reads use the derived layouts (from 07's review, must, resolved); needs-triage: 12 `css_dump_schema` segfaults (pre-existing), 13 `LOG_CONSOLE` fallback channel (latent), 14 managed handlers with entity args skip while entity lookup is disabled (from 11), 15 (classname, "*") output hooks never fire (pre-existing upstream, from 11).
   - **Must set:** 02–08. Order of work: 02–04 first (tier0), then 05–08.
 - Live validation E01 flagged: `g_pMemAlloc` before `memoverride`'s static-init `operator new` (03); pawn component and VData (07); a KV3 engine entry point (08).
 - Upstream note E card (from E01, corrected): tier0 at runtime plus struct checks cut the outage left after A–C from 364 h to 157 h (0 h with Proxy Mode). All 65 tier0 imports can be resolved at runtime; only `g_pMemAlloc` has no fallback.

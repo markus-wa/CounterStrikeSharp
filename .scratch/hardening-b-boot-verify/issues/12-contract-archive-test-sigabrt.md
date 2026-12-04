@@ -6,11 +6,15 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md`. The test is 11's `tests/native
 
 **Blocked by:** None
 
-**Status:** needs-triage
+**Status:** resolved by spec E 06 (passes since PR #61, merged into `hardening/spec-e` as bc5dff03)
 
 **Tier:** later (proposed)
 
 **Size / risk:** S · low. Test-only; CI doesn't run the archive tests.
 
-- [ ] Which key is missing and why only on the host build is recorded in this ticket
-- [ ] The case passes on the host build with the archive, or fails with a message naming the missing key instead of aborting
+- [ ] Which key is missing and why only on the host build is recorded in this ticket (not recorded: the abort went away before anyone named the key; it was not host-only, see Comments)
+- [x] The case passes on the host build with the archive, or fails with a message naming the missing key instead of aborting (passes in the sniper build since E06)
+
+## Comments
+
+- 2026-12-04 (agent): Checked against spec E 06's ticket (PR #61). E06's first run on its base (`hardening/spec-e` 252f25c7 + E08 4f5b6187) aborted in the sniper build too ("the `contract:` archive test crashes on the base too (nlohmann assert)"), so it was not only a host-build artefact. After E06's review round merged E05 (b8f3b99f), the sniper doctest run passed with the case included ("doctest 261 pass and the `contract:` archive test now passes too"); E06 merged as bc5dff03. The missing key was never named. If it aborts again, reopen with the key.

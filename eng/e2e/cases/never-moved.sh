@@ -35,7 +35,7 @@ unverified+='INetworkMessages::FindNetworkMessageById, INetworkMessages::FindNet
 
 echo "== never-moved: valid gamedata"
 "$run" "$@" \
-    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, 4 unverified$' \
+    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, 4 unverified(, [0-9]+ pending self-test)?$' \
     --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
     --expect-log "^ +$unverified" \
     --expect-no-log '[Hh]ealed|compiled call|Vtable of [A-Za-z0-9_]+ \([a-z0-9]+\) has [0-9]+ slots' \
@@ -48,7 +48,7 @@ echo "== never-moved: StartupServer and FireEvent one slot too low"
 "$run" "$@" --no-build \
     --gamedata-jq '."INetworkServerService::StartupServer".offsets.linux = 26 | ."'"$fire_event"'".offsets.linux = 7' \
     --exec css_engine_features \
-    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, 2 healed, 4 unverified$' \
+    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, 2 healed, 4 unverified(, [0-9]+ pending self-test)?$' \
     --expect-log 'Healed INetworkServerService::StartupServer: CNetworkServerService \(engine\) slot 26 -> 27, window ' \
     --expect-log 'Healed IGameEventManager2::FireEvent: CGameEventManager \(server\) slot 7 -> 8, window ' \
     --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \

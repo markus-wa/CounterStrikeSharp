@@ -9,7 +9,7 @@ The per-OS table of signatures and offsets that tells CounterStrikeSharp where g
 _Avoid_: config, sigs file
 
 **Binding**:
-One Gamedata entry resolved against the game binary: a signature, an offset, a vtable slot, or a schema field. It either resolves or fails.
+One Gamedata entry resolved against the game binary: a signature, an offset, a vtable slot, or a schema field. A struct layout checked by a Layout Check is a Binding too. It either resolves or fails.
 _Avoid_: sig (for the concept), gamedata entry, address
 
 **Slot Binding**:
@@ -18,7 +18,11 @@ _Avoid_: vfunc offset, hook index (not every Gamedata "offset" is a Slot Binding
 
 **Vtable Check**:
 The boot-time verification of a class's live vtable against the expected fingerprints of the slots we use.
-_Avoid_: layout check, size check
+_Avoid_: size check; not a Layout Check (that is about struct layouts)
+
+**Layout Check**:
+The boot-time verification of an engine struct layout CounterStrikeSharp relies on outside the schema fields: its value read from the schema system, or confirmed by a self-test. A layout that can't be derived or fails its self-test fails its Binding with the failure reason `LayoutMismatch`, which disables only the Engine Features that depend on it.
+_Avoid_: struct check, size check
 
 **Heal**:
 A Slot Binding resolved at a different index than Gamedata states, because its expected fingerprint window matched exactly once nearby. Reported with its evidence; never written back to Gamedata at runtime.
@@ -47,3 +51,9 @@ _Avoid_: Binding (Bindings are CounterStrikeSharp's own)
 **Game update**:
 A new CS2 build shipped by Valve. It may move or remove things Bindings point at.
 _Avoid_: patch (ambiguous with binary patches)
+
+## Loading
+
+**tier0 shim**:
+The core's in-tree definitions of the tier0 symbols it uses (Linux), one table row each: own code, or a trampoline resolved once at load by `dlsym` against the already-loaded `libtier0.so` by its name or alternative names, with own code as the fallback where one exists. The core has no `NEEDED` entry on `libtier0.so`. A missing row without a fallback makes the core refuse to start, naming the symbol. The term as in ADR-0007 and the code (`tier0_shim.h`).
+_Avoid_: tier0 wrapper, tier0 stubs; "shim" alone (never for the Proxy or the Bootstrap)

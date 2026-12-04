@@ -143,6 +143,23 @@ public class EngineFeatureTests
     }
 
     [Fact]
+    public void TheStartupReportListsTheTier0SymbolsNotResolvedByTheirFirstName()
+    {
+        var report = ResolutionReport.FromJson("""
+            {"buildId":"1.42.0.1/2000950","bindings":[],"features":[],
+             "tier0":["tier0 Msg: not exported by libtier0.so (tried Msg), using own fallback"]}
+            """);
+
+        Assert.Equal(
+            """
+            Engine Features for build 1.42.0.1/2000950: all 0 available
+              tier0 Msg: not exported by libtier0.so (tried Msg), using own fallback
+            """.ReplaceLineEndings("\n").TrimEnd(),
+            new EngineFeatureSet(report, []).FormatStartupReport());
+        Assert.Empty(ResolutionReport.FromJson("""{"buildId":"b","bindings":[],"features":[]}""").Tier0);
+    }
+
+    [Fact]
     public void TheStartupReportListsEachDisabledEngineFeatureWithItsFailedBindingAndReason()
     {
         var features = Features(
@@ -225,5 +242,22 @@ public class EngineFeatureTests
 
         var status = new EngineFeatureSet(report, []).GetStatus("cssharp.chat/say-hooks");
         Assert.Equal("Host_Say: ambiguous (2 matches)", status.Describe());
+    }
+
+    [Fact]
+    public void TheStartupReportSaysWhereGamedataCameFrom()
+    {
+        const string json = """
+            {"buildId":"1.42.0.1 (SourceRevision 11268945)","bindings":[],"features":[],
+             "gamedata":{"source":"ExactBuild","cached":false,"build":"1.42.0.1 (SourceRevision 11268945)",
+                         "seq":7,"keyId":"de4a068ed7d94def","killSwitches":[],"warnings":[],
+                         "line":"Gamedata: exact build 1.42.0.1 (SourceRevision 11268945) from the Gamedata Feed, seq 7, key de4a068ed7d94def"}}
+            """;
+
+        var features = new EngineFeatureSet(ResolutionReport.FromJson(json), []);
+
+        Assert.Equal("Engine Features for build 1.42.0.1 (SourceRevision 11268945): all 0 available\n" +
+                     "  Gamedata: exact build 1.42.0.1 (SourceRevision 11268945) from the Gamedata Feed, seq 7, key de4a068ed7d94def",
+            features.FormatStartupReport());
     }
 }

@@ -18,9 +18,6 @@ set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,--exclude-libs=l
 
 set(
     COUNTER_STRIKE_SHARP_LINK_LIBRARIES
-    ${SOURCESDK_LIB}/linux64/libtier0.so
-    ${SOURCESDK_LIB}/linux64/interfaces.a
-    ${SOURCESDK_LIB}/linux64/mathlib.a
     spdlog
     dynload_s
     dyncall_s

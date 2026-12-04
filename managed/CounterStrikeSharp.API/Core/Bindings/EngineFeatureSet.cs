@@ -50,6 +50,17 @@ internal sealed class EngineFeatureSet
     public EngineFeatureStatus GetStatus(string name) =>
         _statuses.TryGetValue(name, out var status) ? status : EngineFeatureStatus.Unknown(name);
 
+    /// <summary>
+    /// The Engine Features a staged Gamedata Snapshot touches: every declared one with a Binding among
+    /// <paramref name="keys"/>, and every Kill Switch id in <paramref name="killSwitches"/> (declared or not), ordered by name.
+    /// </summary>
+    public IEnumerable<string> ChangedBy(IEnumerable<string> keys, IEnumerable<string> killSwitches)
+    {
+        var changedKeys = keys.ToHashSet();
+        return _declarations.Values.Where(f => f.Bindings.Any(b => changedKeys.Contains(b.Key))).Select(f => f.Name)
+            .Union(killSwitches).Order(StringComparer.Ordinal);
+    }
+
     /// <summary>Throws <see cref="EngineFeatureUnavailableException"/> unless the Engine Feature is available.</summary>
     public void ThrowIfUnavailable(string name)
     {
@@ -91,9 +102,13 @@ internal sealed class EngineFeatureSet
 
     /// <summary>
     /// The startup report: one block with the build id, how many Engine Features are available, and each disabled one
-    /// with its failed Binding and reason. Same wording as native ("Engine Feature X disabled (Key: reason)"). Then every
+    /// with its failed Binding and reason. Same wording as native ("Engine Feature X disabled (Key: reason)"). Then where
+    /// Gamedata came from (feed snapshot or bundled, with any feed warnings), the tier0 symbols not resolved by their first
+    /// name, every
     /// Heal with its evidence and the vtables whose size changed since Gamedata was generated (same wording as the
-    /// native log), Slot Bindings used without a Vtable Check, and whether the operator turned Heal off.
+    /// native log), Slot Bindings used without a Vtable Check, Layout Bindings not self-tested or still pending, whether
+    /// the operator turned Heal off, and the Kill Switches in Gamedata (blank Bindings, then disabled Engine Features with
+    /// their reasons, marked when carried forward, forced on or naming no Engine Feature of this version).
     /// </summary>
     public string FormatStartupReport()
     {
@@ -112,6 +127,16 @@ internal sealed class EngineFeatureSet
             }
         }
 
+        if (Report.Gamedata != null)
+        {
+            text.Append("\n  ").Append(Report.Gamedata.Line);
+        }
+
+        foreach (var line in Report.Tier0)
+        {
+            text.Append("\n  ").Append(line);
+        }
+
         foreach (var binding in Report.Bindings.Where(b => b is { Healed: true, Slot: not null }))
         {
             var window = string.Join(", ", (binding.Slot!.Window ?? []).Select(fingerprint => fingerprint ?? "null"));
@@ -126,16 +151,45 @@ internal sealed class EngineFeatureSet
                 .Append($"Gamedata recorded {vtable.Key.RecordedVtableSize} ({string.Join(", ", vtable.Select(b => b.Key))})");
         }
 
-        var unverified = Report.Bindings.Where(b => b.Unverified).Select(b => b.Key).ToList();
+        var unverified = Report.Bindings.Where(b => b is { Unverified: true, Kind: BindingKind.Slot }).Select(b => b.Key).ToList();
         if (unverified.Count > 0)
         {
             text.Append($"\n  {unverified.Count} Slot Binding(s) unverified (no Vtable Check on this platform or no fingerprint ")
                 .Append($"window in Gamedata): {string.Join(", ", unverified)}");
         }
 
+        var notSelfTested = Report.Bindings.Where(b => b is { Unverified: true, Kind: BindingKind.Layout }).Select(b => b.Key).ToList();
+        if (notSelfTested.Count > 0)
+        {
+            text.Append($"\n  {notSelfTested.Count} Layout Binding(s) not self-tested (see the Layout self-test log lines): ")
+                .Append(string.Join(", ", notSelfTested));
+        }
+
+        var pending = Report.Bindings.Where(b => b.Pending).Select(b => b.Key).ToList();
+        if (pending.Count > 0)
+        {
+            text.Append($"\n  {pending.Count} Layout Binding(s) pending their self-test, which runs once the game does: ")
+                .Append(string.Join(", ", pending));
+        }
+
         if (!Report.HealEnabled)
         {
             text.Append("\n  Healing is off (HealEnabled: false): a Slot Binding that moved fails as fingerprint mismatch");
+        }
+
+        var blank = Report.Bindings.Where(b => b.Reason == BindingFailureReason.DisabledByGamedata).ToList();
+        if (blank.Count + Report.KillSwitches.Count > 0)
+        {
+            text.Append($"\n  Kill Switches in Gamedata: {blank.Count + Report.KillSwitches.Count}");
+            foreach (var binding in blank) text.Append($"\n    {binding.Key}: blank (disabled by gamedata)");
+            var carriedForwardFrom = Report.Gamedata?.CarriedForwardFrom;
+            foreach (var kill in Report.KillSwitches)
+            {
+                text.Append($"\n    {kill.Id}: {kill.Reason}");
+                if (carriedForwardFrom != null) text.Append($", carried forward from {carriedForwardFrom}");
+                if (!_declarations.ContainsKey(kill.Id)) text.Append(", names no Engine Feature (ignored)");
+                else if (kill.Forced) text.Append(", forced on by operator (ForceEnableEngineFeatures)");
+            }
         }
 
         return text.ToString();
@@ -167,17 +221,24 @@ internal sealed class EngineFeatureSet
     /// <summary>How far a Heal may move a slot (native <c>vtable::kSearchRange</c>).</summary>
     private const int SlotSearchRange = 16;
 
+    // Helpers call it on every use (GetVData, *Services.Pawn), so it allocates nothing.
     private BindingResult GetBinding(EngineFeatureDeclaration feature, string key)
     {
-        if (!feature.Bindings.Any(b => b.Key == key))
-            throw new ArgumentException($"{key} is not a Binding of Engine Feature {feature.Name}", nameof(key));
+        var declared = false;
+        for (var i = 0; i < feature.Bindings.Count && !declared; i++) declared = feature.Bindings[i].Key == key;
+        if (!declared) throw new ArgumentException($"{key} is not a Binding of Engine Feature {feature.Name}", nameof(key));
 
         ThrowIfUnavailable(feature.Name);
         return Report.Find(key)!;
     }
 
+    // Same rule as native bindings::EvaluateEngineFeature: a Kill Switch in force wins; forcing it on never hides a failed Binding.
     private EngineFeatureStatus Evaluate(EngineFeatureDeclaration feature)
     {
+        var kill = Report.KillSwitches.FirstOrDefault(k => k.Id == feature.Name);
+        if (kill is { Forced: false })
+            return new EngineFeatureStatus(feature.Name, true, null, BindingFailureReason.DisabledByGamedata, 0, killSwitch: kill);
+
         var heals = new List<SlotHeal>();
         foreach (var declaration in feature.Bindings)
         {
@@ -191,6 +252,6 @@ internal sealed class EngineFeatureSet
                     checked((int)binding.Offset), slot.Window ?? []));
         }
 
-        return new EngineFeatureStatus(feature.Name, true, null, BindingFailureReason.None, 0, heals);
+        return new EngineFeatureStatus(feature.Name, true, null, BindingFailureReason.None, 0, heals, kill);
     }
 }

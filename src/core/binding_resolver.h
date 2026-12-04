@@ -20,6 +20,7 @@
 #undef snprintf
 #include <nlohmann/json.hpp>
 
+#include "core/layouts.h"
 #include "core/rtti_vtable.h"
 #include "core/schema_field_status.h"
 #include "core/vtable_fingerprint.h"
@@ -42,6 +43,8 @@ struct SlotGamedata
     std::optional<vtable::FingerprintWindow> window; // "vtable.<os>.window"
     bool uniqueNearby = false; // "vtable.<os>.uniqueNearby"
     std::optional<std::size_t> vtableSize; // "vtable.<os>.size"
+
+    friend bool operator==(const SlotGamedata&, const SlotGamedata&) = default;
 };
 
 // One Gamedata key as seen by this OS.
@@ -49,17 +52,41 @@ struct GamedataEntry
 {
     bool hasSignatures = false;
     std::optional<std::string> library; // "signatures.library"
-    std::optional<std::string> signature; // "signatures.<os>"
+    std::optional<std::string> signature; // "signatures.<os>"; "" is a Kill Switch
     bool hasOffsets = false;
     std::optional<std::int64_t> offset; // "offsets.<os>"
+    bool offsetBlank = false; // "offsets.<os>": null, a Kill Switch (for a Slot Binding: its slot index)
     std::optional<SlotGamedata> slot; // "vtable", if present
+
+    friend bool operator==(const GamedataEntry&, const GamedataEntry&) = default;
 };
 
 using Gamedata = std::map<std::string, GamedataEntry, std::less<>>;
 
 // Reads the Gamedata json for one platform ("linux" or "windows"). Never throws on unexpected shapes; anything it
-// cannot read is simply absent, and the resolver reports it.
+// cannot read is simply absent, and the resolver reports it. "disabledEngineFeatures" is not a Binding (see
+// ParseKillSwitches).
 Gamedata ParseGamedata(const nlohmann::json& root, std::string_view platform);
+
+// The same from a Gamedata file's bytes (the bundled gamedata.json, or a Gamedata Snapshot held in memory). Throws
+// nlohmann::json::parse_error when the bytes are not JSON.
+Gamedata ParseGamedataBytes(std::string_view bytes, std::string_view platform);
+
+// A Kill Switch on a whole Engine Feature (ADR-0006): Gamedata deliberately disables it, whatever its Bindings resolve
+// to. A Kill Switch on one Binding is a blank value instead (FailureReason::DisabledByGamedata). Append fields only.
+struct EngineFeatureKill
+{
+    std::string id; // the Engine Feature's stable name
+    std::string reason;
+    bool forced = false; // the operator's ForceEnableEngineFeatures names it: the Engine Feature stays available
+};
+
+// Gamedata's top-level "disabledEngineFeatures": [{ "id", "reason" }], in order, none forced. Entries without a string
+// id are skipped; a missing reason reads "no reason given".
+std::vector<EngineFeatureKill> ParseKillSwitches(const nlohmann::json& root);
+
+// The kills with forced set where the operator's ForceEnableEngineFeatures names them.
+std::vector<EngineFeatureKill> ForceEnable(std::vector<EngineFeatureKill> kills, std::span<const std::string> forceEnabled);
 
 enum class BindingKind : std::uint8_t
 {
@@ -68,6 +95,7 @@ enum class BindingKind : std::uint8_t
     RttiVtable, // vtable found by RTTI class name (key) in the declaration's library; not in Gamedata
     SchemaField, // schema field "Class::field" (key) in the declaration's library's schema scope; not in Gamedata
     Slot, // Slot Binding: the Gamedata "offsets" slot index, verified by a Vtable Check against Gamedata "vtable"
+    Layout, // a struct layout (key from core/layouts.h) derived from the declaration's library's schema; not in Gamedata
 };
 
 enum class Platform : std::uint8_t
@@ -80,7 +108,7 @@ struct BindingDeclaration
 {
     std::string key; // Gamedata key, or the RTTI class name for RttiVtable
     BindingKind kind = BindingKind::Signature;
-    std::string library{}; // RttiVtable, SchemaField: Gamedata-style library name to search ("server", "engine", ...)
+    std::string library{}; // RttiVtable, SchemaField, Layout: Gamedata-style library name to search ("server", "engine", ...)
     // Slot: the caller has a compiled header index to fall back on (interface methods from SDK headers), so on Windows a
     // Slot Binding without a Gamedata index is unverified at it (offset -1). Game-class virtuals have none: there it
     // fails as missing for this OS.
@@ -105,6 +133,7 @@ struct ModuleImage
     std::function<std::uintptr_t(std::string_view)> findSymbol; // optional, for "@symbol" signatures
     std::function<rtti::VtableLookup(std::string_view)> findVirtualTable; // optional, for RttiVtable
     std::function<SchemaFieldLookup(std::string_view className, std::string_view fieldName)> findSchemaField; // optional, for SchemaField
+    SchemaClassFinder findSchemaClass; // optional, for Layout
     // For Slot: the original target of a vtable's slot (as loaded, even if a hook replaced the entry since), nullopt
     // where the vtable's memory ends. Code is read from segments, so others' inline patches do not change fingerprints.
     std::function<std::optional<std::uintptr_t>(std::uintptr_t vtable, std::size_t index)> readVtableSlot;
@@ -121,8 +150,11 @@ enum class BindingStatus : std::uint8_t
 {
     Resolved,
     Failed,
-    Unverified, // Slot Binding used at its Gamedata index without a Vtable Check (Windows, or no window in Gamedata)
+    // Used without its check: a Slot Binding at its Gamedata index without a Vtable Check (Windows, or no window in
+    // Gamedata); a Layout Binding whose self-test could not run (core/self_tests.h)
+    Unverified,
     Healed, // Slot Binding found at another index than Gamedata states (a Heal); see SlotEvidence
+    Pending, // Layout Binding in use whose self-test runs once the game has what it checks (core/self_tests.h)
 };
 
 // Closed set. Append only: values cross the native/managed boundary.
@@ -140,6 +172,10 @@ enum class FailureReason : std::uint8_t
     FingerprintMismatch, // Slot Binding: the fingerprint window does not match the live vtable
     AmbiguousHeal, // Slot Binding: the window does not match at its index and matches more than once nearby; see matchCount
     CompiledSlotMoved, // Slot Binding of a compiled call: verified (or healed) at another index than the compiled one
+    DisabledByGamedata, // a Kill Switch: blank in Gamedata for this OS (empty signature, null offset or slot index)
+    // Layout Check: the layout could not be derived (its schema class or field is missing, or implausible) or its self-test
+    // failed; also every schema-read Binding once the schema system self-test failed (core/self_tests.h)
+    LayoutMismatch,
 };
 
 // A Slot Binding's Vtable Check, as evidence for the report.
@@ -166,12 +202,14 @@ struct BindingResult
     // AmbiguousHeal: positions where the window matched
     std::size_t matchCount = 0;
     std::uintptr_t address = 0; // Signature, RttiVtable
-    // Offset, SchemaField; Slot: the slot index to use, the new one if healed (-1 on Windows without a Gamedata index)
+    // Offset, SchemaField, Layout (its size or offset); Slot: the slot index to use, the new one if healed (-1 on Windows without a
+    // Gamedata index)
     std::int64_t offset = 0;
     std::string library{}; // module searched, if any
     std::optional<SlotEvidence> slot{}; // Slot only
 
-    // True when the Binding can be used: resolved, or (Slot Bindings) healed or unverified.
+    // True when the Binding can be used: resolved, or (Slot Bindings) healed or unverified, or (Layout Bindings) unverified
+    // or pending.
     [[nodiscard]] bool Resolved() const { return status != BindingStatus::Failed; }
 };
 
@@ -179,7 +217,10 @@ class ResolutionReport
 {
   public:
     ResolutionReport() = default;
-    ResolutionReport(std::string buildId, std::vector<BindingResult> bindings, bool healEnabled = true);
+    ResolutionReport(std::string buildId,
+                     std::vector<BindingResult> bindings,
+                     bool healEnabled = true,
+                     std::vector<EngineFeatureKill> killSwitches = {});
 
     [[nodiscard]] const std::string& BuildId() const { return m_buildId; }
     // False when the operator turned Heal off: Slot Bindings were only checked at their Gamedata index. Always true on
@@ -188,11 +229,14 @@ class ResolutionReport
     [[nodiscard]] const std::vector<BindingResult>& Bindings() const { return m_bindings; }
     // By key, through an index built with the report (no scan): native code reads Bindings by key on hot paths.
     [[nodiscard]] const BindingResult* Find(std::string_view key) const;
+    // Gamedata's feature-level Kill Switches, as ParseKillSwitches read them (names not checked against any catalog).
+    [[nodiscard]] const std::vector<EngineFeatureKill>& KillSwitches() const { return m_killSwitches; }
 
   private:
     std::string m_buildId;
     std::vector<BindingResult> m_bindings;
     bool m_healEnabled = true;
+    std::vector<EngineFeatureKill> m_killSwitches;
     std::map<std::string, std::size_t, std::less<>> m_index; // key -> position in m_bindings
 };
 
@@ -274,10 +318,17 @@ struct EngineFeatureStatus
 {
     bool available = false;
     const BindingResult* failedBinding = nullptr; // first failed Binding; nullptr if available or not in the report
+    const EngineFeatureKill* killSwitch = nullptr; // the Kill Switch in force on the feature (not forced on), if any
 };
 
-// Available exactly when every Binding of the feature resolved in the report.
+// Available exactly when every Binding of the feature resolved in the report and no Kill Switch in force names it. A
+// Kill Switch in force is reported in place of a failed Binding; forcing it on never hides a failed Binding.
 EngineFeatureStatus EvaluateEngineFeature(const ResolutionReport& report, const EngineFeatureDeclaration& feature);
+
+// One warning per Engine Feature the operator forces on against a Kill Switch, and per ForceEnableEngineFeatures entry
+// that names no Kill Switch, e.g. "Engine Feature cssharp.server/game-system-events is forced on by operator
+// (ForceEnableEngineFeatures) although Gamedata disables it: crashes on map change".
+std::vector<std::string> FormatForceEnableWarnings(std::span<const EngineFeatureKill> kills, std::span<const std::string> forceEnabled);
 
 // --- Text ---
 
@@ -285,8 +336,8 @@ EngineFeatureStatus EvaluateEngineFeature(const ResolutionReport& report, const 
 std::string DescribeFailure(const BindingResult& binding);
 
 // For natives called while their Engine Feature is disabled; same wording as the managed typed exception, e.g.
-// "Engine Feature cssharp.chat/say-hooks is disabled (Host_Say: not found)". A Binding absent from the report counts
-// as missing from Gamedata.
+// "Engine Feature cssharp.chat/say-hooks is disabled (Host_Say: not found)", or for a Kill Switch "... is disabled
+// (disabled by gamedata: <reason>)". A Binding absent from the report counts as missing from Gamedata.
 std::string DescribeUnavailable(const ResolutionReport& report, const EngineFeatureDeclaration& feature);
 
 // One compact line for the early native log, e.g.
@@ -294,6 +345,7 @@ std::string DescribeUnavailable(const ResolutionReport& report, const EngineFeat
 // "Bindings for build 1.42.0.1/2000950: all 12 resolved"
 // "Bindings for build 1.42.0.1/2000950: all 12 resolved, 1 unverified"
 // "Bindings for build 1.42.0.1/2000950: all 12 resolved, 1 healed" (healed Bindings count as resolved)
+// "Bindings for build 1.42.0.1/2000950: all 12 resolved, 3 pending self-test" (pending Bindings count as resolved)
 // "Bindings for build 1.42.0.1/2000950: 1 of 12 failed: ISource2Server::GameFrame (fingerprint mismatch); healing off"
 std::string FormatBindingSummary(const ResolutionReport& report);
 
@@ -310,18 +362,29 @@ std::vector<std::string> FormatVtableSizeWarnings(const ResolutionReport& report
 
 // The report as one JSON document for managed (the GET_RESOLUTION_REPORT native):
 // { "buildId": "...", "healEnabled": true|false,
-//   "bindings": [ { "key", "kind": "Signature"|"Offset"|"RttiVtable"|"SchemaField"|"Slot", "resolved",
-//                   "status": "Resolved"|"Failed"|"Unverified"|"Healed", "reason": <FailureReason name>,
+//   "bindings": [ { "key", "kind": "Signature"|"Offset"|"RttiVtable"|"SchemaField"|"Slot"|"Layout", "resolved",
+//                   "status": "Resolved"|"Failed"|"Unverified"|"Healed"|"Pending", "reason": <FailureReason name>,
 //                   "matchCount", "address", "offset", "library",
 //                   "slot": { "class", "statedIndex", "match": "Window"|"OwnFingerprint"|"Heal"|"None", "vtableSize",
 //                             "recordedVtableSize": <n>|null,
 //                             "window": [<fp>|null, <fp>, <fp>|null]|null }   <- Slot only } ],
 // A Heal's evidence: statedIndex is the old index, offset the new one, window the recorded window that matched there.
-//   "features": [ { "name", "bindings": [ "<key>", ... ] } ] }   <- the native-owned Engine Features
+//   "features": [ { "name", "bindings": [ "<key>", ... ] } ],   <- the native-owned Engine Features
+//   "killSwitches": [ { "id", "reason", "forced" } ] }
+//                                                                <- feature-level Kill Switches (names unchecked)
 // Enum values travel by name (the C++ enumerator names), so managed never depends on their numeric values.
 std::string ResolutionReportToJson(const ResolutionReport& report, std::span<const EngineFeatureDeclaration> nativeFeatures);
 
-// Build id from the game's steam.inf ("PatchVersion/ServerVersion"), or "unknown".
-std::string ParseBuildId(std::string_view steamInf);
+// The CS2 build as the game's steam.inf names it. A field steam.inf lacks (or a missing steam.inf) is "unknown".
+struct BuildIdentity
+{
+    std::string patchVersion; // "PatchVersion", e.g. "1.42.0.1": the human label
+    std::string sourceRevision; // "SourceRevision", e.g. "11268945": the key Gamedata Snapshots are published under
+
+    // The Resolution Report's build id, e.g. "1.42.0.1 (SourceRevision 11268945)".
+    [[nodiscard]] std::string Label() const;
+};
+
+BuildIdentity ParseBuildIdentity(std::string_view steamInf);
 
 } // namespace counterstrikesharp::bindings

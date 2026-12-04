@@ -15,7 +15,7 @@ on:
     tags:
       - "v*"
   pull_request:
-    branches: ["main"]
+    branches: ["main", "hardening/**"]
 
 jobs:
   setup:
@@ -27,22 +27,81 @@ jobs:
       gitversion_informationalversion: ${{ steps.gitversion.outputs.informationalVersion }}
     steps:
     - name: Install GitVersion
-      uses: gittools/actions/gitversion/setup@v1
+      uses: gittools/actions/gitversion/setup@dcb17efb49ec7f20efdebce79cc397a3952c63db # v1.2.0
       with:
         versionSpec: 6.0.x
 
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
 
+    - name: Every action is pinned by commit SHA
+      run: .github/check-action-pins.sh
+
     - name: Execute GitVersion
       id: gitversion
-      uses: gittools/actions/gitversion/execute@v1
+      uses: gittools/actions/gitversion/execute@dcb17efb49ec7f20efdebce79cc397a3952c63db # v1.2.0
       with:
         useConfigFile: true
 
+  # Gamedata is edited in the data repo only (eng/gamedata/bundle.py): fail when this repo's copies drift from it,
+  # generate each OS's bundled gamedata.json, and read the seq floor from the last published feed index.
+  gamedata:
+    runs-on: ubuntu-latest
+    outputs:
+      seq_floor: ${{ steps.seq_floor.outputs.seq_floor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout the Gamedata data repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.GAMEDATA_REPO || 'markus-wa/cssharp-gamedata' }}
+          ref: ${{ vars.GAMEDATA_REF || 'main' }}
+          path: gamedata-repo
+          # The data repo is private: the workflow token can't read it. Unset, the secret is empty and checkout uses the
+          # token as before.
+          ssh-key: ${{ secrets.GAMEDATA_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Test
+        env:
+          GAMEDATA_REPO: gamedata-repo
+        run: python3 -m unittest discover -s eng/gamedata
+
+      - name: Committed copies match the data repo
+        run: python3 eng/gamedata/bundle.py check gamedata-repo
+
+      - name: Generate the bundled gamedata.json per OS
+        run: |
+          mkdir -p bundled/linux bundled/windows
+          python3 eng/gamedata/bundle.py gamedata gamedata-repo linux > bundled/linux/gamedata.json
+          python3 eng/gamedata/bundle.py gamedata gamedata-repo windows > bundled/windows/gamedata.json
+
+      # Fetched over HTTPS whatever scheme the variable names, and its seq read only once index.json.sig verifies
+      # against the core's built-in keys: a forged seq would ship in the release, so a fetched index that does not
+      # verify fails the build, and so does an unreachable feed or a 404 (the feed is published).
+      - name: Seq floor from the published index
+        id: seq_floor
+        env:
+          GAMEDATA_FEED_URL: ${{ vars.GAMEDATA_FEED_URL || 'http://cssharp-gamedata.saiko.tech' }}
+        run: |
+          feed="https://${GAMEDATA_FEED_URL#*://}"
+          if ! curl --proto '=https' -fsS --max-time 30 -o index.json "$feed/index.json" ||
+             ! curl --proto '=https' -fsS --max-time 30 -o index.json.sig "$feed/index.json.sig"; then
+            echo "::error::Gamedata Feed $feed unreachable: no seq floor"
+            exit 1
+          fi
+          seq=$(python3 eng/gamedata/bundle.py seq-floor index.json)
+          echo "seq_floor=$seq" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bundled-gamedata
+          path: bundled/
+
   build_windows:
-    needs: setup
+    needs: [setup, gamedata]
     runs-on: windows-latest
     steps:
       - name: Prepare env
@@ -64,7 +123,7 @@ jobs:
             echo>>"%GITHUB_ENV%" %%a=%%b
           )
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: "recursive"
 
@@ -72,23 +131,29 @@ jobs:
         run: |
           mkdir -p build
           cd build
-          cmake -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} ..
+          cmake -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCSSHARP_GAMEDATA_SEQ_FLOOR=${{ needs.gamedata.outputs.seq_floor }} ..
           cmake --build . --config ${{env.BUILD_TYPE}} -- /m:16
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: bundled-gamedata
+          path: bundled
 
       - name: Clean build directory
         run: |
+          cp bundled/windows/gamedata.json build/addons/counterstrikesharp/gamedata/gamedata.json
           mkdir -p build/addons/counterstrikesharp/bin/win64
           mv build/${{env.BUILD_TYPE}}/*.dll build/addons/counterstrikesharp/bin/win64
           mkdir build/output/
           mv build/addons build/output
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: counterstrikesharp-windows-${{ needs.setup.outputs.gitversion_semver }}
           path: build/output/
 
   build_linux:
-    needs: setup
+    needs: [setup, gamedata]
     runs-on: ubuntu-latest
     # Could not figure out how to run in a container only on some matrix paths, so I've split it out into its own build.
     container:
@@ -100,7 +165,7 @@ jobs:
           echo "GITHUB_SHA_SHORT=${GITHUB_SHA::7}" >> $GITHUB_ENV
           echo "SEMVER=${{ needs.setup.outputs.gitversion_semver }}" >> $GITHUB_ENV
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: "recursive"
 
@@ -108,8 +173,14 @@ jobs:
         run: |
           mkdir -p build
           cd build
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} ..
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCSSHARP_GAMEDATA_SEQ_FLOOR=${{ needs.gamedata.outputs.seq_floor }} ..
           cmake --build . --config ${{env.BUILD_TYPE}} -- -j16
+
+      - name: No new tier0 imports
+        run: eng/tier0/link-guard.sh
+
+      - name: No compiled entity reads
+        run: eng/layouts/entity-reads-guard.sh
 
       - name: Native tests
         run: |
@@ -118,12 +189,18 @@ jobs:
           cd build-tests
           ctest --output-on-failure
 
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: bundled-gamedata
+          path: bundled
+
       - name: Clean build directory
         run: |
+          cp bundled/linux/gamedata.json build/addons/counterstrikesharp/gamedata/gamedata.json
           mkdir build/output/
           mv build/addons build/output
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: counterstrikesharp-linux-${{ needs.setup.outputs.gitversion_semver }}
           path: build/output/
@@ -131,7 +208,7 @@ jobs:
   build_managed:
     needs: setup
     permissions:
-      contents: write
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - name: Prepare env
@@ -139,10 +216,10 @@ jobs:
         run: echo "GITHUB_SHA_SHORT=${GITHUB_SHA::7}" >> $GITHUB_ENV
 
       # We don't need expensive submodules for the managed side.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build runtime v${{ needs.setup.outputs.gitversion_semver }}
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: "10.0.x"
 
@@ -153,7 +230,7 @@ jobs:
         run: dotnet test --logger trx --results-directory "TestResults-${{ needs.setup.outputs.gitversion_semver }}" managed/CounterStrikeSharp.API.Tests/CounterStrikeSharp.API.Tests.csproj
 
       - name: Upload dotnet test results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: test-results-${{ needs.setup.outputs.gitversion_semver }}
           path: TestResults-${{ needs.setup.outputs.gitversion_semver }}
@@ -173,7 +250,7 @@ jobs:
           /p:InformationalVersion=${{ needs.setup.outputs.gitversion_informationalversion }} \
           managed/CounterStrikeSharp.API
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: counterstrikesharp-api-${{ needs.setup.outputs.gitversion_semver }}
           path: managed/CounterStrikeSharp.API/bin/Release
@@ -190,21 +267,21 @@ jobs:
         run: echo "GITHUB_SHA_SHORT=${GITHUB_SHA::7}" >> $GITHUB_ENV
 
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: counterstrikesharp-windows-${{ needs.setup.outputs.gitversion_semver }}
           path: build/windows
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: counterstrikesharp-linux-${{ needs.setup.outputs.gitversion_semver }}
           path: build/linux
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: counterstrikesharp-api-${{ needs.setup.outputs.gitversion_semver }}
           path: build/api
@@ -238,7 +315,7 @@ jobs:
           (cd build/windows && zip -qq -r ../../counterstrikesharp-with-runtime-windows-${{ needs.setup.outputs.gitversion_semver }}.zip *)
       
       - name: Generate a changelog
-        uses: orhun/git-cliff-action@v4
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         id: git-cliff
         with:
             config: cliff.toml
@@ -246,7 +323,7 @@ jobs:
 
       - name: Release
         id: release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           append_body: true
           body: |

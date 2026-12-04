@@ -38,13 +38,14 @@ public class Offsets
     private int? _windows;
     private int? _linux;
 
-    [JsonPropertyName("windows")] public int Windows { get => _windows ?? 0; set => _windows = value; }
+    [JsonIgnore] public int Windows { get => _windows ?? 0; set => _windows = value; }
 
-    [JsonPropertyName("linux")] public int Linux { get => _linux ?? 0; set => _linux = value; }
+    [JsonIgnore] public int Linux { get => _linux ?? 0; set => _linux = value; }
 
-    internal int? WindowsOrNull => _windows;
+    // Read as nullable: a null offset is a Kill Switch (blank in Gamedata), not a reason to reject the whole file.
+    [JsonInclude, JsonPropertyName("windows")] internal int? WindowsOrNull { get => _windows; set => _windows = value; }
 
-    internal int? LinuxOrNull => _linux;
+    [JsonInclude, JsonPropertyName("linux")] internal int? LinuxOrNull { get => _linux; set => _linux = value; }
 }
 
 public sealed class GameDataProvider : IStartupService
@@ -59,16 +60,30 @@ public sealed class GameDataProvider : IStartupService
         _gameDataDirectoryPath = scriptHostConfiguration.GameDataPath;
     }
     
+    /// <summary>
+    /// The core Gamedata native resolved its Bindings against: the Gamedata Feed's snapshot or the bundled
+    /// <c>gamedata.json</c> (so managed lookups never read a different file than native). Tests replace it.
+    /// </summary>
+    internal Func<string> ReadCoreGamedata { get; init; } = NativeAPI.GetCoreGamedata;
+
+    private const string CoreGamedataFile = "gamedata.json";
+
     public void Load()
     {
         try
         {
             Methods = new Dictionary<string, LoadedGameData>();
 
-            foreach (string filePath in Directory.EnumerateFiles(_gameDataDirectoryPath, "*.json"))
+            var documents = new List<(string Path, string Json)> { ("core Gamedata", ReadCoreGamedata()) };
+            documents.AddRange(Directory.EnumerateFiles(_gameDataDirectoryPath, "*.json")
+                .Where(path => !Path.GetFileName(path).Equals(CoreGamedataFile, StringComparison.OrdinalIgnoreCase))
+                .Select(path => (path, File.ReadAllText(path))));
+            foreach (var (filePath, jsonContent) in documents)
             {
-                string jsonContent = File.ReadAllText(filePath);
-                Dictionary<string, LoadedGameData> loadedMethods = JsonSerializer.Deserialize<Dictionary<string, LoadedGameData>>(jsonContent)!;
+                // A top-level value that is not an object is not a Binding (e.g. the Kill Switch list "disabledEngineFeatures").
+                Dictionary<string, LoadedGameData> loadedMethods = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(jsonContent)!
+                    .Where(entry => entry.Value.ValueKind == JsonValueKind.Object)
+                    .ToDictionary(entry => entry.Key, entry => entry.Value.Deserialize<LoadedGameData>()!);
 
                 foreach (KeyValuePair<string, LoadedGameData> loadedMethod in loadedMethods)
                 {

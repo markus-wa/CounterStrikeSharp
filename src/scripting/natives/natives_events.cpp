@@ -285,10 +285,12 @@ static void SetEntityIndex(ScriptContext& scriptContext)
     IGameEvent* gameEvent = scriptContext.GetArgument<IGameEvent*>(0);
     const char* keyName = scriptContext.GetArgument<const char*>(1);
     auto index = scriptContext.GetArgument<int>(2);
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return;
 
     if (gameEvent != nullptr)
     {
-        gameEvent->SetEntity(keyName, globals::entitySystem->GetEntityInstance(CEntityIndex{ index }));
+        gameEvent->SetEntity(keyName, entities::ByIndex(*layout, index));
     }
 }
 

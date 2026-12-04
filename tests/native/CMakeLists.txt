@@ -12,7 +12,7 @@
 # new test files in CSSHARP_TEST_SOURCES. Also builds the offline Gamedata
 # generator (gamedata-generator, Linux only); see tooling/gamedata-generator/main.cpp.
 # Real-build tests (archive_test.cpp) read ~/dev/cs2-builds (or $CSSHARP_BUILD_ARCHIVE)
-# and skip what is absent.
+# and skip what is absent; tier0_archive_test.cpp also reads $CSSHARP_TIER0_STUBS.
 cmake_minimum_required(VERSION 3.18)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -29,10 +29,19 @@ set(CSSHARP_TESTED_SOURCES
     ${CSSHARP_ROOT}/src/core/tick_scheduler.cpp
     ${CSSHARP_ROOT}/src/core/signature.cpp
     ${CSSHARP_ROOT}/src/core/binding_resolver.cpp
+    ${CSSHARP_ROOT}/src/core/layouts.cpp
+    ${CSSHARP_ROOT}/src/core/entity_layout.cpp
+    ${CSSHARP_ROOT}/src/core/self_tests.cpp
     ${CSSHARP_ROOT}/src/core/engine_features.cpp
     ${CSSHARP_ROOT}/src/core/rtti_vtable.cpp
     ${CSSHARP_ROOT}/src/core/vtable_fingerprint.cpp
     ${CSSHARP_ROOT}/src/core/elf_relocations.cpp
+    ${CSSHARP_ROOT}/src/core/http_client.cpp
+    ${CSSHARP_ROOT}/src/core/sha256.cpp
+    ${CSSHARP_ROOT}/src/core/gamedata_feed.cpp
+    ${CSSHARP_ROOT}/src/core/angle_math.cpp
+    ${CSSHARP_ROOT}/src/core/tier0_shim.cpp
+    ${CSSHARP_ROOT}/src/core/tier0_own.cpp
 )
 
 set(CSSHARP_TEST_SOURCES
@@ -51,11 +60,24 @@ set(CSSHARP_TEST_SOURCES
     real_binary_test.cpp
     engine_server_test.cpp
     contract_test.cpp
+    kill_switch_test.cpp
+    http_client_test.cpp
+    gamedata_feed_test.cpp
+    angle_math_test.cpp
+    tier0_shim_test.cpp
+    tier0_utl_test.cpp
+    layouts_test.cpp
+    entity_layout_test.cpp
+    self_tests_test.cpp
 )
 
 # Vendored x86-64 decoder (plain files, no submodule); the plugin tree may have added it already.
 if(NOT TARGET zydis)
     add_subdirectory(${CSSHARP_ROOT}/libraries/zydis ${CMAKE_CURRENT_BINARY_DIR}/zydis)
+endif()
+# Vendored Ed25519 (Gamedata Feed signatures).
+if(NOT TARGET monocypher)
+    add_subdirectory(${CSSHARP_ROOT}/libraries/monocypher ${CMAKE_CURRENT_BINARY_DIR}/monocypher)
 endif()
 
 # The offline Gamedata generator (tooling/gamedata-generator) is built here too: it shares the fingerprint core with
@@ -64,11 +86,13 @@ set(CSSHARP_GENERATOR_DIR ${CSSHARP_ROOT}/tooling/gamedata-generator)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(APPEND CSSHARP_TESTED_SOURCES ${CSSHARP_GENERATOR_DIR}/build_archive.cpp ${CSSHARP_GENERATOR_DIR}/generator.cpp)
     list(APPEND CSSHARP_TEST_SOURCES generator_test.cpp archive_test.cpp icvar_archive_test.cpp game_class_slot_archive_test.cpp
-         never_moved_archive_test.cpp contract_archive_test.cpp)
+         never_moved_archive_test.cpp contract_archive_test.cpp tier0_archive_test.cpp)
 endif()
 
 add_executable(native_tests ${CSSHARP_TEST_SOURCES} ${CSSHARP_TESTED_SOURCES})
-target_link_libraries(native_tests PRIVATE zydis)
+# The real-transport tests run a local cpp-httplib server on a thread.
+find_package(Threads REQUIRED)
+target_link_libraries(native_tests PRIVATE zydis monocypher Threads::Threads ${CMAKE_DL_LIBS})
 
 target_include_directories(native_tests PRIVATE
     ${CSSHARP_ROOT}/src
@@ -79,6 +103,8 @@ target_include_directories(native_tests PRIVATE
 
 target_compile_definitions(native_tests PRIVATE
     CSSHARP_GAMEDATA_PATH="${CSSHARP_ROOT}/configs/addons/counterstrikesharp/gamedata/gamedata.json"
+    CSSHARP_SCHEMA_DUMP_PATH="${CSSHARP_ROOT}/managed/CounterStrikeSharp.SchemaGen/Schema/server.json"
+    CSSHARP_FEED_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/gamedata-feed"
 )
 
 add_test(NAME native_tests COMMAND native_tests)
@@ -89,6 +115,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         ${CSSHARP_GENERATOR_DIR}/build_archive.cpp
         ${CSSHARP_GENERATOR_DIR}/generator.cpp
         ${CSSHARP_ROOT}/src/core/binding_resolver.cpp
+        ${CSSHARP_ROOT}/src/core/layouts.cpp
         ${CSSHARP_ROOT}/src/core/signature.cpp
         ${CSSHARP_ROOT}/src/core/rtti_vtable.cpp
         ${CSSHARP_ROOT}/src/core/vtable_fingerprint.cpp

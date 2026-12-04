@@ -20,13 +20,15 @@
 #include "core/detours.h"
 #include "core/coreconfig.h"
 #include "core/core_bindings.h"
+#include "core/core_self_tests.h"
+#include "core/core_gamedata.h"
 #include "core/game_system.h"
 #include "core/gameconfig.h"
-#include "core/gameconfig_updater.h"
 #include "core/global_listener.h"
 #include "core/log.h"
 #include "core/slot_binding_keys.h"
 #include "core/slot_hooks.h"
+#include "core/tier0_shim.h"
 #include "core/verified_cvar.h"
 #include "core/managers/entity_manager.h"
 #include "core/tick_scheduler.h"
@@ -84,6 +86,13 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
         snprintf(error, maxlen, "CounterStrikeSharp requires Metamod with KHook (plugin API 18)");
         return false;
     }
+    if (const std::string& missing = counterstrikesharp::tier0::Boot().missing; !missing.empty())
+    {
+        // Metamod's error buffer cuts the line after one or two symbols: then the console gets all of it.
+        if (missing.size() >= maxlen) ismm->ConPrintf("%s\n", missing.c_str());
+        snprintf(error, maxlen, "%s", missing.c_str());
+        return false;
+    }
     struct LoadGuard
     {
         bool succeeded = false;
@@ -91,6 +100,7 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
         {
             if (!succeeded)
             {
+                StopGamedataPoll();
                 HookSet::ClearAll();
                 DynamicHook::ShutdownAll();
             }
@@ -144,25 +154,10 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
 
         CSSHARP_CORE_INFO("CoreConfig loaded.");
 
-        if (globals::coreConfig->AutoUpdateEnabled)
+        std::string gamedata_error;
+        if (!LoadCoreGamedata(gamedata_error))
         {
-#ifdef _WIN32
-            if (!update::TryUpdateGameConfig())
-            {
-                CSSHARP_CORE_ERROR("Failed to update game config.");
-            }
-#else
-            CSSHARP_CORE_WARN("Auto-update is not currently supported on this platform.");
-#endif
-        }
-
-        auto gamedata_path = std::string(utils::GamedataDirectory() + "/gamedata.json");
-        globals::gameConfig = new CGameConfig(gamedata_path);
-        char conf_error[255] = "";
-
-        if (!globals::gameConfig->Init(conf_error, sizeof(conf_error)))
-        {
-            CSSHARP_CORE_ERROR("Could not read \'{}\'. Error: {}", gamedata_path, conf_error);
+            CSSHARP_CORE_ERROR("{}", gamedata_error);
             return false;
         }
 
@@ -171,6 +166,8 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
         // From here on every ICvar call (ours and the SDK's ConVar/ConCommand code) goes through verified slots.
         ICvar* const verifiedCvar = bindings::VerifiedCvar(globals::cvars);
         g_pCVar = verifiedCvar;
+        // Before anything registers a ConVar or command, or builds KeyValues; the others report on the first frame or entity.
+        bindings::RunBootSelfTests(verifiedCvar);
         globals::InitializeHooks();
 
         CSSHARP_CORE_INFO("Globals loaded.");
@@ -181,6 +178,7 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
         on_activate_callback = globals::callbackManager.CreateCallback("OnMapStart");
         on_map_end_callback = globals::callbackManager.CreateCallback("OnMapEnd");
         on_metamod_all_plugins_loaded_callback = globals::callbackManager.CreateCallback("OnMetamodAllPluginsLoaded");
+        StartGamedataPoll();
 
         // By the slot index the boot Vtable Check verified. Disabled game-frame: no ticks, timers or frame tasks; the
         // server keeps running and the startup report names the failed Binding.
@@ -249,7 +247,8 @@ KHook::Return<void> CounterStrikeSharpMMPlugin::Hook_StartupServer(INetworkServe
                                                                    const char*)
 {
     globals::entitySystem = GameEntitySystem();
-    globals::entitySystem->AddListenerEntity(&globals::entityManager.entityListener);
+    if (bindings::ShouldRegisterHooks(bindings::features::EntityLifecycleEvents, "entity listener"))
+        globals::entitySystem->AddListenerEntity(&globals::entityManager.entityListener);
 
     globals::timerSystem.OnStartupServer();
 
@@ -262,6 +261,7 @@ KHook::Return<void> CounterStrikeSharpMMPlugin::Hook_StartupServer(INetworkServe
 }
 bool CounterStrikeSharpMMPlugin::Unload(char* error, size_t maxlen)
 {
+    StopGamedataPoll();
     HookSet::ClearAll();
     globals::ShutdownHooks();
     DynamicHook::ShutdownAll();
@@ -300,6 +300,7 @@ KHook::Return<void> CounterStrikeSharpMMPlugin::Hook_GameFrame(IServerGameDLL* h
      */
     // VPROF_BUDGET("CS#::Hook_GameFrame", "CS# On Frame");
     DynamicHook::CollectRetired();
+    bindings::RunFrameSelfTests(simulating);
     globals::timerSystem.OnGameFrame(simulating);
 
     // Tick-scheduled tasks need the tick count: none run while cssharp.server/global-vars is disabled.

@@ -31,7 +31,7 @@ status=0
 
 echo "== game-frame: valid gamedata"
 "$run" "$@" \
-    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved(, [0-9]+ unverified)?$' \
+    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved(, [0-9]+ unverified)?(, [0-9]+ pending self-test)?$' \
     --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
     --expect-no-log 'unverified.*ISource2Server::GameFrame|[Hh]ealed|Vtable of [A-Za-z0-9_]+ \([a-z0-9]+\) has [0-9]+ slots' \
     --check "$(outcome passed GameFrameTests.GameFrame_IsVerifiedAndAvailable GameFrameTests.GameFrame_Ticks \
@@ -43,7 +43,7 @@ echo "== game-frame: GameFrame one slot too low (1.41.9.7 Gamedata on 1.42.0.1)"
 "$run" "$@" --no-build \
     --gamedata-jq '."ISource2Server::GameFrame".offsets.linux = 19 | ."ISource2Server::GameFrame".vtable.linux.size = 104' \
     --exec css_engine_features \
-    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, 1 healed(, [0-9]+ unverified)?$' \
+    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, 1 healed(, [0-9]+ unverified)?(, [0-9]+ pending self-test)?$' \
     --expect-log 'Healed ISource2Server::GameFrame: CSource2Server \(server\) slot 19 -> 20, window \[[0-9a-f]{16}, [0-9a-f]{16}, [0-9a-f]{16}\] matched once within 16 slots' \
     --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
     --expect-log '^ +Healed ISource2Server::GameFrame: CSource2Server \(server\) slot 19 -> 20, window ' \

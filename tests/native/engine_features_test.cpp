@@ -76,12 +76,21 @@ TEST_CASE("The Binding summary is one line listing failed Bindings with reasons"
     CHECK(FormatBindingSummary(noneFailed) == "Bindings for build 1.42.0.1/2000950: all 2 resolved");
 }
 
-TEST_CASE("ParseBuildId reads PatchVersion and ServerVersion from steam.inf")
+TEST_CASE("The build identity is PatchVersion and SourceRevision from steam.inf")
 {
-    CHECK(ParseBuildId("ClientVersion=2000950\r\nServerVersion=2000950\r\nPatchVersion=1.42.0.1\r\nProductName=cs2\r\n") ==
-          "1.42.0.1/2000950");
-    CHECK(ParseBuildId("PatchVersion=1.42.0.1\n") == "1.42.0.1");
-    CHECK(ParseBuildId("") == "unknown");
+    // steam.inf of 1.42.0.1, as shipped.
+    const auto build = ParseBuildIdentity("ClientVersion=2000950\r\nServerVersion=2000950\r\nPatchVersion=1.42.0.1\r\nProductName=cs2\r\n"
+                                          "appID=730\r\nServerAppID=2347773\r\nSourceRevision=11268945\r\nVersionDate=Nov 23 2026\r\n");
+    CHECK(build.patchVersion == "1.42.0.1");
+    CHECK(build.sourceRevision == "11268945");
+    CHECK(build.Label() == "1.42.0.1 (SourceRevision 11268945)");
+}
+
+TEST_CASE("A field missing from steam.inf, or steam.inf itself, reads as unknown")
+{
+    CHECK(ParseBuildIdentity("PatchVersion=1.42.0.1\n").sourceRevision == "unknown");
+    CHECK(ParseBuildIdentity("SourceRevision=11268945\n").patchVersion == "unknown");
+    CHECK(ParseBuildIdentity("").Label() == "unknown (SourceRevision unknown)");
 }
 
 TEST_CASE("The native Engine Feature catalog declares say-hooks on Host_Say")
@@ -244,6 +253,32 @@ TEST_CASE("Breaking either take-damage Binding disables take-damage-hooks")
     REQUIRE(status.failedBinding != nullptr);
     CHECK(status.failedBinding->key == "CBaseEntity_IsPlayerPawn");
 }
+
+#ifndef _WIN32
+// A blanked Gamedata signature (Kill Switch) fails its Binding as disabled-by-gamedata: only lifecycle-events goes, every
+// other Engine Feature of the catalog stays available.
+TEST_CASE("Breaking an entity-listener Binding disables only lifecycle-events")
+{
+    const auto* lifecycle = FindNativeEngineFeature(features::EntityLifecycleEvents);
+    REQUIRE(lifecycle != nullptr);
+    CHECK(lifecycle->name == "cssharp.entity/lifecycle-events");
+    REQUIRE(lifecycle->bindings.size() == 2);
+    CHECK(lifecycle->bindings[0].key == "CGameEntitySystem_AddListenerEntity");
+    CHECK(lifecycle->bindings[1].key == "CGameEntitySystem_RemoveListenerEntity");
+
+    std::vector<BindingResult> results;
+    for (const auto& binding : CoreBindingDeclarations({}))
+        results.push_back(binding.key == "CGameEntitySystem_AddListenerEntity" ? Failed(binding.key, FailureReason::DisabledByGamedata)
+                                                                               : Resolved(binding.key));
+    const ResolutionReport killed("b", std::move(results));
+
+    for (const auto& feature : NativeEngineFeatures())
+    {
+        CAPTURE(feature.name);
+        CHECK(EvaluateEngineFeature(killed, feature).available == (feature.name != features::EntityLifecycleEvents));
+    }
+}
+#endif
 
 TEST_CASE("The catalog is consistent: unique feature names, namespaced, and core Bindings declared once each")
 {

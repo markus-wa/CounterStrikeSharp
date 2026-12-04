@@ -6,12 +6,20 @@
 #include <tier0/keyvalues.h>
 
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 #undef snprintf
 #include <nlohmann/json.hpp>
 
 namespace counterstrikesharp {
+
+// This OS's key in Gamedata ("signatures.<os>", "offsets.<os>", the feed's per-OS snapshots).
+#ifdef _WIN32
+inline constexpr std::string_view kGamedataOs = "windows";
+#else
+inline constexpr std::string_view kGamedataOs = "linux";
+#endif
 
 class CGameConfig
 {
@@ -20,7 +28,8 @@ class CGameConfig
     CGameConfig(const std::string& path);
     ~CGameConfig();
 
-    bool Init(char* conf_error, int conf_error_size);
+    // From a Gamedata file's bytes (core/core_gamedata.h chooses them); the constructor's path only names it.
+    bool InitFromBytes(std::string_view bytes, char* conf_error, int conf_error_size);
     const std::string GetPath();
     // Gamedata as the Binding resolver reads it, for this OS. Core code never looks keys up itself: it asks the
     // Resolution Report (core/core_bindings.h).
@@ -31,9 +40,6 @@ class CGameConfig
 
   private:
     std::string m_sPath;
-    // use Valve KeyValues in the future.
-    // since we'd better make '\' easier.
-    json m_json;
     bindings::Gamedata m_gamedata;
 };
 

@@ -1,5 +1,6 @@
 #include "core/engine_features.h"
 
+#include "core/layouts.h"
 #include "core/slot_binding_keys.h"
 
 #include <algorithm>
@@ -23,6 +24,12 @@ BindingDeclaration RttiVtable(std::string className, std::string library)
 BindingDeclaration SchemaField(const std::string& className, const std::string& fieldName)
 {
     return { className + "::" + fieldName, BindingKind::SchemaField, "server" };
+}
+// A struct layout (Layout Check, core/layouts.h): read from the server schema, or confirmed by its self-test alone in the
+// library that owns the struct.
+BindingDeclaration Layout(std::string_view key, std::string library = "server")
+{
+    return { std::string(key), BindingKind::Layout, std::move(library) };
 }
 
 // The declaration table. One row per Engine Feature: its stable name and the Bindings (Gamedata keys) it needs.
@@ -73,6 +80,21 @@ const std::vector<EngineFeatureDeclaration> kEngineFeatures{
     { std::string(features::EntityAddIoEvent), { Signature("CEntitySystem_AddEntityIOEvent") } },
     { std::string(features::EntityEmitSound), { Signature("CBaseEntity_EmitSoundFilter") } },
     { std::string(features::EntityDispatchSpawn), { Signature("CBaseEntity_DispatchSpawn") } },
+#ifdef _WIN32
+    // shortcut: no Bindings on Windows, it still compiles the SDK's listener code, until Windows signatures of the
+    // engine's listener functions are verified live.
+    { std::string(features::EntityLifecycleEvents), {} },
+#else
+    // Our entity listener, added to and removed from the engine's listener vector by the engine's own functions
+    // (core/entity_system_linux.cpp).
+    { std::string(features::EntityLifecycleEvents),
+      { Signature("CGameEntitySystem_AddListenerEntity"), Signature("CGameEntitySystem_RemoveListenerEntity") } },
+#endif
+    { std::string(features::EntityKeyValues), { Layout(layouts::KeyValues, "tier0") } },
+    // Native and managed entity lookups: the identity layouts read from the schema, and the schema fields around them.
+    { std::string(features::EntityLookup),
+      { Layout(layouts::EntityIdentitySize), Layout(layouts::EntityIdentityHandle), SchemaField("CEntityInstance", "m_pEntity"),
+        SchemaField("CEntityIdentity", "m_flags"), SchemaField("CEntityIdentity", "m_designerName") } },
     // Take damage
     { std::string(features::EntityTakeDamageHooks),
       { Signature("CBaseEntity_TakeDamageOld"), ClassSlot(slots::CBaseEntity_IsPlayerPawn) } },
@@ -92,26 +114,30 @@ const std::vector<EngineFeatureDeclaration> kEngineFeatures{
     { std::string(features::PlayerAuthorization),
       { Slot(slots::IVEngineServer2_IsClientFullyAuthenticated), Slot(slots::IVEngineServer2_GetClientSteamID) } },
     // Console commands and ConVars: every ICvar method we call, directly or through the SDK's convar.cpp (see
-    // core/verified_cvar.h). The dispatch hook fires AddCommand callbacks and command listeners for console commands.
-    { std::string(features::ConsoleDispatch), { Slot(slots::ICvar_DispatchConCommand) } },
+    // core/verified_cvar.h), and the compiled ConVarData layout that code shares with the engine. The dispatch hook fires
+    // AddCommand callbacks and command listeners for console commands.
+    { std::string(features::ConsoleDispatch), { Slot(slots::ICvar_DispatchConCommand), Layout(layouts::ConVars, "tier0") } },
     // Registering a command, and tokenizing chat triggers into one.
     { std::string(features::AddCommand),
       { Slot(slots::ICvar_FindConCommand), Slot(slots::ICvar_RegisterConCommand), Slot(slots::ICvar_GetConCommandData),
-        Slot(slots::ICvar_UnregisterConCommandCallbacks), Slot(slots::ICvar_GetCharacterSet) } },
+        Slot(slots::ICvar_UnregisterConCommandCallbacks), Slot(slots::ICvar_GetCharacterSet), Layout(layouts::ConVars, "tier0") } },
     { std::string(features::ExecuteClientCommandFromServer),
-      { Slot(slots::ICvar_GetCharacterSet), Slot(slots::ICvar_FindConCommand), Slot(slots::ICvar_DispatchConCommand) } },
+      { Slot(slots::ICvar_GetCharacterSet), Slot(slots::ICvar_FindConCommand), Slot(slots::ICvar_DispatchConCommand),
+        Layout(layouts::ConVars, "tier0") } },
     // ConVars: find by name; read (value, flags, type, name, help text, bounds); write (value, flags, bounds); create and
     // delete; the global change listener.
-    { std::string(features::ConVarFind), { Slot(slots::ICvar_FindConVar), Slot(slots::ICvar_GetConVarData) } },
-    { std::string(features::ConVarRead), { Slot(slots::ICvar_GetConVarData) } },
+    { std::string(features::ConVarFind),
+      { Slot(slots::ICvar_FindConVar), Slot(slots::ICvar_GetConVarData), Layout(layouts::ConVars, "tier0") } },
+    { std::string(features::ConVarRead), { Slot(slots::ICvar_GetConVarData), Layout(layouts::ConVars, "tier0") } },
     { std::string(features::ConVarWrite),
       { Slot(slots::ICvar_GetConVarData), Slot(slots::ICvar_CallFilterCallback), Slot(slots::ICvar_CallChangeCallback),
-        Slot(slots::ICvar_CallGlobalChangeCallbacks), Slot(slots::ICvar_QueueThreadSetValue) } },
+        Slot(slots::ICvar_CallGlobalChangeCallbacks), Slot(slots::ICvar_QueueThreadSetValue), Layout(layouts::ConVars, "tier0") } },
     { std::string(features::ConVarCreate),
       { Slot(slots::ICvar_FindConVar), Slot(slots::ICvar_GetConVarData), Slot(slots::ICvar_RegisterConVar),
-        Slot(slots::ICvar_UnregisterConVarCallbacks) } },
+        Slot(slots::ICvar_UnregisterConVarCallbacks), Layout(layouts::ConVars, "tier0") } },
     { std::string(features::ConVarChangeEvents),
-      { Slot(slots::ICvar_InstallGlobalChangeCallback), Slot(slots::ICvar_RemoveGlobalChangeCallback), Slot(slots::ICvar_GetConVarData) } },
+      { Slot(slots::ICvar_InstallGlobalChangeCallback), Slot(slots::ICvar_RemoveGlobalChangeCallback), Slot(slots::ICvar_GetConVarData),
+        Layout(layouts::ConVars, "tier0") } },
     // Interfaces that never shifted a slot we use. Hooks follow the verified index; direct calls stay compiled, so their
     // Bindings fail when verified anywhere but the compiled index (core_bindings.cpp supplies it).
     // Map start: entity system, OnMapStart.
@@ -120,7 +146,8 @@ const std::vector<EngineFeatureDeclaration> kEngineFeatures{
     { std::string(features::LoopMode), { Slot(slots::IEngineServiceMgr_RegisterLoopMode), Slot(slots::IEngineServiceMgr_FindService) } },
     // Tick count, current time, frame time, map name, max players.
     { std::string(features::GlobalVars),
-      { Slot(slots::INetworkServerService_GetIGameServer), Slot(slots::INetworkGameServer_GetGlobals) } },
+      { Slot(slots::INetworkServerService_GetIGameServer), Slot(slots::INetworkGameServer_GetGlobals),
+        Layout(layouts::GlobalVars, "engine") } },
     // User message hooks and sends, client prints, replicated convars.
     { std::string(features::UserMessages),
       { Slot(slots::IGameEventSystem_PostEventAbstract), Slot(slots::IGameEventSystem_PostEventAbstract_Filter) } },
@@ -157,6 +184,15 @@ const std::vector<BindingDeclaration> kCompiledInterfaceSlots{
     Slot(slots::CSchemaSystem_FindTypeScopeForModule),
 };
 
+// The other layouts read from the schema. Only managed helpers read them (*Services.Pawn, GetVData), so managed declares
+// their Engine Features. The schema system's own layout belongs to no Engine Feature: its self-test failing fails every
+// schema-read Binding instead.
+const std::vector<BindingDeclaration> kLayouts{
+    Layout(layouts::PawnComponentPawn),
+    Layout(layouts::SubclassVData),
+    Layout(layouts::SchemaSystem),
+};
+
 bool Declared(const std::vector<BindingDeclaration>& bindings, std::string_view key)
 {
     return std::any_of(bindings.begin(), bindings.end(), [&](const BindingDeclaration& b) {
@@ -175,6 +211,8 @@ std::vector<BindingDeclaration> CoreBindingDeclarations(const Gamedata& gamedata
         for (const auto& binding : feature.bindings)
             if (!Declared(bindings, binding.key)) bindings.push_back(binding);
     for (const auto& binding : kGameClassSlots)
+        if (!Declared(bindings, binding.key)) bindings.push_back(binding);
+    for (const auto& binding : kLayouts)
         if (!Declared(bindings, binding.key)) bindings.push_back(binding);
 
     for (const auto& [key, entry] : gamedata)

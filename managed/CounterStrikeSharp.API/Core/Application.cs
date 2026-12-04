@@ -95,6 +95,8 @@ namespace CounterStrikeSharp.API.Core
             _gameDataProvider.Load();
             EngineFeatures.LogStartupReport(Logger);
             EngineFeatures.ApplyFailMode(Logger, CoreConfig.FailMode);
+            NativeAPI.AddListener("OnResolutionReportChanged",
+                (Delegate)(() => EngineFeatures.OnResolutionReportChanged(Logger, CoreConfig.FailMode)));
 
             var adminPath = Path.Combine(_scriptHostConfiguration.RootPath, "configs", "admins.json");
             Logger.LogInformation("Loading Admins from {Path}", adminPath);

@@ -99,11 +99,14 @@ public partial class Generators
         Console.WriteLine($"Generated EngineFeature enum with {members.Count} Engine Features successfully.");
     }
 
+    // Name parts the API already spells another way (CBaseEntity.GetVData).
+    private static readonly Dictionary<string, string> EngineFeatureMemberParts = new() { ["vdata"] = "VData" };
+
     // "cssharp.game-rules/terminate-round" -> "GameRulesTerminateRound"
     private static string EngineFeatureMemberName(string name) =>
         string.Concat(name["cssharp.".Length..]
             .Split('.', '/', '-')
-            .Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
+            .Select(part => EngineFeatureMemberParts.GetValueOrDefault(part) ?? char.ToUpperInvariant(part[0]) + part[1..]));
 
     // FNV-1a (32-bit) over the UTF-8 name.
     private static int EngineFeatureValue(string name)

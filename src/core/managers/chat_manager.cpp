@@ -22,6 +22,7 @@
 #include "tier0/tier0_strtools.h"
 #include "core/core_bindings.h"
 #include "core/coreconfig.h"
+#include "core/entity_lookup.h"
 #include "core/gameconfig.h"
 #include "core/log.h"
 #include "core/managers/con_command_manager.h"
@@ -99,11 +100,13 @@ KHook::Return<void> DetourHostSay(CEntityInstance* pController, CCommand& args, 
             callback->Execute();
         }
 
-        auto pEvent = globals::gameEventManager ? globals::gameEventManager->CreateEvent("player_chat", true) : nullptr;
+        static bool warned = false;
+        const auto layout = entities::LayoutForHook(warned, "the player_chat event");
+        auto pEvent = layout && globals::gameEventManager ? globals::gameEventManager->CreateEvent("player_chat", true) : nullptr;
         if (pEvent)
         {
             pEvent->SetBool("teamonly", teamonly);
-            pEvent->SetInt("userid", pController->GetEntityIndex().Get() - 1);
+            pEvent->SetInt("userid", entities::HandleOf(*layout, pController).GetEntryIndex() - 1);
             pEvent->SetString("text", args[1]);
 
             globals::gameEventManager->FireEvent(pEvent, false);
@@ -131,7 +134,11 @@ void ChatManager::InternalDispatch(CEntityInstance* pPlayerController, const cha
         return;
     }
 
-    auto index = pPlayerController->GetEntityIndex().Get();
+    static bool warned = false;
+    const auto layout = entities::LayoutForHook(warned, "chat triggers");
+    if (!layout) return;
+
+    auto index = entities::HandleOf(*layout, pPlayerController).GetEntryIndex();
     auto slot = CPlayerSlot(index - 1);
 
     globals::conCommandManager.ExecuteCommandCallbacks(fullCommand.Arg(0), CCommandContext(CommandTarget_t::CT_NO_TARGET, slot),

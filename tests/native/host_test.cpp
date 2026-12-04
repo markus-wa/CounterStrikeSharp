@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/host.h"
+#include "core/own_host.h"
 
 using counterstrikesharp::FindInterface;
 
@@ -169,4 +170,53 @@ TEST_CASE("All-plugins-loaded fires again after a new start (Plugin Mode reload)
     CHECK(gate.Call());
     gate.Start();
     CHECK(gate.Call());
+}
+
+using counterstrikesharp::PlanWritePathReset;
+using counterstrikesharp::ProxySearchPathMarker;
+
+TEST_CASE("The Proxy's search path marker comes from the core library's addons directory")
+{
+    CHECK(ProxySearchPathMarker("/srv/game/csgo/addons/counterstrikesharp/bin/linuxsteamrt64/counterstrikesharp_core.so") ==
+          "/addons/counterstrikesharp/proxy/");
+    CHECK(ProxySearchPathMarker("/srv/game/csgo/addons/css-test/bin/linuxsteamrt64/counterstrikesharp_core.so") ==
+          "/addons/css-test/proxy/");
+    CHECK(ProxySearchPathMarker("/srv/counterstrikesharp_core.so").empty());
+    CHECK(ProxySearchPathMarker("").empty()); // dladdr failed
+}
+
+TEST_CASE("The write path reset takes the Proxy's search paths out and writes to the first GAME path left")
+{
+    // Proxy Mode without Metamod, as the engine lists it; under Metamod the same after Metamod's own reset.
+    const std::string game = "/srv/game/", proxy = "csgo/addons/counterstrikesharp/proxy/";
+    const auto reset = PlanWritePathReset({ { "CONTENT", "/srv/content/" + proxy },
+                                            { "CONTENT", "/srv/content/csgo/" },
+                                            { "GAME", game + proxy },
+                                            { "GAME", game + "csgo/" },
+                                            { "GAME", game + "core/" },
+                                            { "GAMEBIN", game + proxy + "bin/linuxsteamrt64/" },
+                                            { "GAMEBIN", game + proxy + "bin" },
+                                            { "GAMEBIN", game + "csgo/bin/linuxsteamrt64/" },
+                                            { "SHADER_SOURCE_MOD", "/srv/src/shaders/" + proxy } },
+                                          "/addons/counterstrikesharp/proxy/");
+    CHECK(reset.defaultWritePath == game + "csgo/");
+    REQUIRE(reset.remove.size() == 5);
+    CHECK(reset.remove[0].pathId == "CONTENT");
+    CHECK(reset.remove[1].path == game + proxy);
+    CHECK(reset.remove[3].path == game + proxy + "bin"); // without the trailing slash too
+    CHECK(reset.remove[4].pathId == "SHADER_SOURCE_MOD");
+}
+
+TEST_CASE("The write path reset changes nothing without a search path of the Proxy or without a GAME path to write to")
+{
+    const std::string marker = "/addons/counterstrikesharp/proxy/";
+    CHECK(PlanWritePathReset({ { "GAME", "/srv/game/csgo/addons/metamod/" }, { "GAME", "/srv/game/csgo/" } }, marker).remove.empty());
+    CHECK(PlanWritePathReset({ { "GAME", "/srv/game/csgo/addons/counterstrikesharp/proxy-old/" }, { "GAME", "/srv/game/csgo/" } }, marker)
+              .remove.empty());
+    const auto noGame =
+        PlanWritePathReset({ { "GAME", "/srv/game/csgo/addons/counterstrikesharp/proxy/" }, { "MOD", "/srv/game/csgo/" } }, marker);
+    CHECK(noGame.remove.empty());
+    CHECK(noGame.defaultWritePath.empty());
+    CHECK(PlanWritePathReset({ { "GAME", "/srv/game/csgo/addons/counterstrikesharp/proxy/" }, { "GAME", "/srv/game/csgo/" } }, "")
+              .remove.empty());
 }

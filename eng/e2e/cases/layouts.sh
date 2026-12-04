@@ -19,6 +19,8 @@
 #                  late; the smoke suite runs against it (entity natives throw the typed message, a hook that reads
 #                  entities warns once and skips) and the server stays up.
 # lookup crash:    the same with FailMode crash: the fatal error after the failed self-test, server exit code 1.
+# dump schema:     css_dump_schema writes every class and enum the server and global scopes bind, names the types they
+#                  only declare (no binding to dump), and the server stays up.
 # Exits non-zero if any case fails; each case's output dir is printed by run.sh.
 set -uo pipefail
 
@@ -54,6 +56,11 @@ done
     --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved(, [0-9]+ unverified)?, 7 pending self-test$' \
     --expect-log '^ +5 Layout Binding\(s\) pending their self-test, which runs once the game does: ' \
     --expect-no-log 'Layout self-test (failed|not run)' ||
+    status=1
+
+echo "== layouts: css_dump_schema writes the schema and the server stays up"
+"$run" "$@" --no-build --no-smoke --exec css_dump_schema \
+    --expect-log 'Schema dumped to .*/schema\.json: [0-9]{4,} classes, [0-9]{3,} enums; [0-9]+ declared without a binding, skipped: ' ||
     status=1
 
 echo "== layouts: a failed Layout self-test disables only its Engine Feature, late"

@@ -43,9 +43,9 @@ When a row fails:
   the last line of every clean quit), in every mode with CounterStrikeSharp loaded, with and without Metamod plugins
   (none of ~63 runs without CounterStrikeSharp loaded). Cause (ticket 20): in `exit()`, a tier0 static destructor tearing
   down the engine's mimalloc heap spins on a corrupted thread-free list; the .NET runtime CounterStrikeSharp hosts
-  allocates on that heap from threads still alive at exit. Ticket 23 (later) would end the process without that
-  teardown and then fail on 137. It is a note only when that is the last line and the row's other checks passed; any
-  other exit-137, or a 139, fails the row (139 at quit has only been seen after `meta force_unload` or an unload and
-  reload).
+  allocates on that heap from threads still alive at exit. It is a note only when that is the last line and the row's
+  other checks passed; any other exit-137, or a 139, fails the row (139 at quit has only been seen after
+  `meta force_unload` or an unload and reload). This note applies to hardening.2 and earlier only: from hardening.3,
+  ticket 23's fast exit ends the process without that teardown, and coexistence.sh fails any non-zero exit at quit.
 - `meta unload` of CounterStrikeSharp in Plugin Mode is refused (ticket 18, step 3b); no coexistence row unloads it in
   Plugin Mode. In Proxy Mode it only withdraws Metamod's API (`proxy unload`, `third-party proxy`).

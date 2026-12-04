@@ -38,3 +38,8 @@ So the coexistence 137 note can hide a hang in CounterStrikeSharp's own exit pat
   - Mitigation (now ticket 23, M · med): after its clean stop, CSS ends the process without the tier0 teardown: register an `on_exit` handler before the .NET host starts, keep the library loaded with RTLD_NODELETE, and in the handler run `fflush(NULL)` then `_exit(status)`. Not implemented here: it skips every later destructor in the process (the engine's, Metamod's, possibly .NET's ProcessExit log flush), changes exit behaviour for every server operator, and showing an effect needs about 50 or more heavy-suite runs per arm.
   - Quit judging is unchanged. The notes in coexistence.sh, meta-unload.sh and write-path.sh now name the cause.
 - 2026-12-04 (agent, main session): PR #83 merged into `hardening/spec-d` as c68fb5b7. The mitigation is ticket 23 (later). The release checklist's 137 note names the cause.
+- 2026-12-04 (main): Reframed by the quit A/B (Plugin Mode, Metamod 1494, CS2 1.42.0.1, production-like load: CSharspy + QuitLoad + 10 bots).
+  - Cause, as above: at exit, `_dl_fini` runs tier0's static destructor, which spins on mimalloc's thread-free list. That list is corrupted because .NET threads allocate on the engine heap.
+  - Upstream v1.0.381 masks it: it segfaults (139) earlier in exit, in a static ConCommand destructor (12/12 quits; ticket 24). hardening.2 gets past that point and hangs on 82% of quits (9/11, Fisher p = 6.7e-5). The fork did not add the defect; it removed the crash that hid it.
+  - The local rates above (about 1.5%, history about 12%) were without that load. Mitigated by ticket 23 (in hardening.3); the ConCommand path by ticket 25; the force_unload 139 is ticket 26.
+

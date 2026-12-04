@@ -16,3 +16,7 @@ Spec: `.scratch/hardening-c-fast-fix/spec.md` (CI per build; bundled Gamedata, t
 **Size / risk:** S · low.
 
 - [ ] A feed publish does not turn fork CI red until someone bumps the stamp by hand (one of the two options)
+
+## Comments
+
+- 2026-12-04 (main): The same stamp drift broke two e2e cases, fixed test-side for hardening.3: #93 (kill-switch, spec-c a8527fab) and #95 (gamedata-feed, spec-c 8b67e63a) relax the expected logs to accept "carried forward from build …". Why: the bundle is stamped 11288028 while the e2e server runs 11268945. Both are forwarded into spec-d, spec-e and release-abcde. This ticket stays open for the CI side.

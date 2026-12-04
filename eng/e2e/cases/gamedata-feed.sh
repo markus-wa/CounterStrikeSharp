@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end cases for the Gamedata Feed (ADR-0006), against a local feed signed with the built-in test key by the data
-# repo's publisher and served by python's http.server.
+# End-to-end cases for the Gamedata Feed (ADR-0006), against a local feed signed with the data repo's test key by its
+# publisher and served by python's http.server. The core trusts the test key only when configured, so every case passes
+# it as GamedataFeedPublicKeys.
 #
 #   eng/e2e/cases/gamedata-feed.sh [run.sh options...]     e.g. --no-build
 #   CSS_E2E_GAMEDATA_REPO   the cssharp-gamedata checkout (publisher/publish.py, publisher/test-key.pem);
@@ -86,7 +87,8 @@ for server in httpd blackhole; do
 done
 blackhole_port=$(sed -n 's/^Serving HTTP (blackhole) port //p' "$work/blackhole.out")
 
-feed() { echo ".GamedataFeedEnabled = $1 | .GamedataFeedUrl = \"$2\""; }
+test_key=$(python3 "$gamedata_repo/publisher/publish.py" pubkey "$gamedata_repo/publisher/test-key.pem" | cut -d' ' -f1) || exit 1
+feed() { echo ".GamedataFeedEnabled = $1 | .GamedataFeedUrl = \"$2\" | .GamedataFeedPublicKeys = [\"$test_key\"]"; }
 status=0
 case_run() {
     local name=$1

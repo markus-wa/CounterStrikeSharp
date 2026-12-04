@@ -70,8 +70,9 @@ struct Signer
     }
 };
 
-// The built-in test key (cssharp-gamedata publisher/test-key.pem) and one the core does not know.
-const Signer kBuiltinTestKey("381e97f90febb8217de4ad207eea6cca8f150c2ffeadd0f84a1b6a2ef1897453");
+// The data repo's test key (cssharp-gamedata publisher/test-key.pem, private key public; trusted only when configured, as
+// Inputs() does) and an operator's key.
+const Signer kTestKey("381e97f90febb8217de4ad207eea6cca8f150c2ffeadd0f84a1b6a2ef1897453");
 const Signer kOperatorKey("0101010101010101010101010101010101010101010101010101010101010101");
 
 struct FakeTransport final : http::Transport
@@ -121,7 +122,7 @@ FakeTransport Feed(const std::string& index, const std::string& signature, const
     return transport;
 }
 
-FakeTransport SignedFeed(const Signer& signer = kBuiltinTestKey)
+FakeTransport SignedFeed(const Signer& signer = kTestKey)
 {
     const auto index = IndexFor(kSnapshot);
     return Feed(index, signer.Sign(index));
@@ -135,6 +136,7 @@ feed::GamedataSourceInputs Inputs(const http::Transport* transport)
     inputs.build = kBuild;
     inputs.os = "linux";
     inputs.bundled = kBundled;
+    inputs.publicKeys = std::vector<std::string>{ kTestKey.PublicHex() };
     return inputs;
 }
 
@@ -210,7 +212,7 @@ TEST_CASE("A signed exact-build snapshot is booted on and reported with its buil
 TEST_CASE("A flipped byte in the index, its signature or the snapshot boots on bundled, rejected before parse")
 {
     const auto index = IndexFor(kSnapshot);
-    const auto signature = kBuiltinTestKey.Sign(index);
+    const auto signature = kTestKey.Sign(index);
 
     SUBCASE("index: a flip that breaks the JSON is reported as a bad signature, not a parse error")
     {
@@ -248,7 +250,7 @@ TEST_CASE("An index signed by an unknown key boots on bundled")
 TEST_CASE("A signature over the index without the domain-separation prefix is rejected")
 {
     const auto index = IndexFor(kSnapshot);
-    const auto transport = Feed(index, kBuiltinTestKey.Sign(index, false));
+    const auto transport = Feed(index, kTestKey.Sign(index, false));
     const auto chosen = feed::ChooseGamedata(Inputs(&transport));
     CHECK(chosen.bytes == kBundled);
     CHECK(AnyWarningContains(chosen.provenance, "index signature invalid"));
@@ -257,7 +259,7 @@ TEST_CASE("A signature over the index without the domain-separation prefix is re
 TEST_CASE("No snapshot for this build boots on bundled with the reason")
 {
     const auto index = IndexFor(kSnapshot, "11228971");
-    const auto transport = Feed(index, kBuiltinTestKey.Sign(index));
+    const auto transport = Feed(index, kTestKey.Sign(index));
     const auto chosen = feed::ChooseGamedata(Inputs(&transport));
     CHECK(chosen.bytes == kBundled);
     CHECK(FormatProvenance(chosen.provenance) ==
@@ -288,7 +290,7 @@ TEST_CASE("An unreachable feed or a malformed signed index boots on bundled with
     SUBCASE("signed, but not an index")
     {
         const std::string malformed = R"({ "seq": "seven" })";
-        const auto transport = Feed(malformed, kBuiltinTestKey.Sign(malformed));
+        const auto transport = Feed(malformed, kTestKey.Sign(malformed));
         const auto chosen = feed::ChooseGamedata(Inputs(&transport));
         CHECK(chosen.bytes == kBundled);
         CHECK(AnyWarningContains(chosen.provenance, "index unreadable"));
@@ -301,7 +303,7 @@ TEST_CASE("A signed index with a seq of 2^63 or more is rejected")
     const auto withSeq = [](const std::string& seq) {
         auto index = IndexFor(kSnapshot);
         index.replace(index.find("\"seq\": 7"), 8, "\"seq\": " + seq);
-        return Feed(index, kBuiltinTestKey.Sign(index));
+        return Feed(index, kTestKey.Sign(index));
     };
 
     const auto largest = withSeq("9223372036854775807");
@@ -320,7 +322,7 @@ TEST_CASE("The snapshot is fetched from the path the signed index names, which m
         auto root = nlohmann::json::parse(IndexFor(kSnapshot));
         root["builds"]["11268945"]["linux"]["file"] = file;
         const auto index = root.dump(2);
-        auto transport = Feed(index, kBuiltinTestKey.Sign(index));
+        auto transport = Feed(index, kTestKey.Sign(index));
         transport.files[kFeedUrl + "/" + file] = kSnapshot;
         return transport;
     };
@@ -346,7 +348,7 @@ TEST_CASE("A feed file over its download cap boots on bundled with a warning, on
     {
         CAPTURE(os);
         const auto index = IndexFor(kSnapshot, "11268945", os);
-        const auto signature = kBuiltinTestKey.Sign(index);
+        const auto signature = kTestKey.Sign(index);
         const auto check = [&](const FakeTransport& transport, const std::string& file) {
             auto inputs = Inputs(&transport);
             inputs.os = os;
@@ -368,6 +370,30 @@ TEST_CASE("With the feed off nothing is fetched and bundled is used without warn
     CHECK(FormatProvenance(chosen.provenance) == "Gamedata: bundled gamedata.json");
 }
 
+TEST_CASE("The built-in keys are the CI signing key and the offline backup key; the test key is trusted only when configured")
+{
+    auto inputs = Inputs(nullptr);
+    inputs.publicKeys = std::nullopt;
+
+    const auto testSigned = SignedFeed(kTestKey);
+    inputs.transport = &testSigned;
+    const auto chosen = feed::ChooseGamedata(inputs);
+    CHECK(chosen.bytes == kBundled);
+    CHECK(AnyWarningContains(chosen.provenance, "index signed by unknown key de4a068ed7d94def"));
+
+    // Without their private keys only the lookup is visible: a signature file naming a built-in key's id is checked
+    // against that key (invalid), not refused as unknown.
+    const auto index = IndexFor(kSnapshot);
+    for (const char* keyId : { "46e04bbbeb56f109", "45bd7b4152d72541" })
+    {
+        CAPTURE(keyId);
+        const auto forged = Feed(index, Unhex(keyId) + kTestKey.Sign(index).substr(8));
+        inputs.transport = &forged;
+        CHECK(feed::FormatProvenance(feed::ChooseGamedata(inputs).provenance) ==
+              "Gamedata: bundled gamedata.json; warnings: index signature invalid (key " + std::string(keyId) + ")");
+    }
+}
+
 TEST_CASE("Operator-set GamedataFeedPublicKeys replace the built-in keys")
 {
     SUBCASE("an index signed by the operator's key is accepted")
@@ -379,9 +405,9 @@ TEST_CASE("Operator-set GamedataFeedPublicKeys replace the built-in keys")
         CHECK(chosen.bytes == kSnapshot);
         CHECK(chosen.provenance.keyId == feed::KeyId(kOperatorKey.publicKey));
     }
-    SUBCASE("the built-in key no longer is")
+    SUBCASE("the test key no longer is")
     {
-        const auto transport = SignedFeed(kBuiltinTestKey);
+        const auto transport = SignedFeed(kTestKey);
         auto inputs = Inputs(&transport);
         inputs.publicKeys = std::vector<std::string>{ kOperatorKey.PublicHex() };
         const auto chosen = feed::ChooseGamedata(inputs);
@@ -403,7 +429,7 @@ TEST_CASE("Operator-set GamedataFeedPublicKeys replace the built-in keys")
 TEST_CASE("On Windows the index's windows entry is picked")
 {
     const auto index = IndexFor(kSnapshot, "11268945", "windows");
-    const auto transport = Feed(index, kBuiltinTestKey.Sign(index), kSnapshot, "windows");
+    const auto transport = Feed(index, kTestKey.Sign(index), kSnapshot, "windows");
     auto inputs = Inputs(&transport);
     inputs.os = "windows";
     CHECK(feed::ChooseGamedata(inputs).bytes == kSnapshot);
@@ -480,7 +506,7 @@ const FakeTransport kFeedDown;
 
 std::string SnapshotOf(const std::string& revision) { return R"({ "Build)" + revision + R"(": { "offsets": { "linux": 1 } } })"; }
 
-// A feed signed with the built-in key at seq, listing for each SourceRevision a linux snapshot (SnapshotOf by default).
+// A feed signed with the test key at seq, listing for each SourceRevision a linux snapshot (SnapshotOf by default).
 FakeTransport FeedOf(std::uint64_t seq, const std::vector<std::string>& revisions, const std::map<std::string, std::string>& snapshots = {})
 {
     nlohmann::json index;
@@ -498,7 +524,7 @@ FakeTransport FeedOf(std::uint64_t seq, const std::vector<std::string>& revision
     }
     const auto bytes = index.dump(2);
     transport.files[kFeedUrl + "/index.json"] = bytes;
-    transport.files[kFeedUrl + "/index.json.sig"] = kBuiltinTestKey.Sign(bytes);
+    transport.files[kFeedUrl + "/index.json.sig"] = kTestKey.Sign(bytes);
     return transport;
 }
 

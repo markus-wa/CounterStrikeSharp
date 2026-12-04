@@ -58,7 +58,7 @@ This replaces `AutoUpdateEnabled` and `AutoUpdateURL`, which are ignored with a 
 
 ## GamedataFeedUrl
 
-The feed's base URL (`http://host[:port][/path]`). CS# reads `index.json`, `index.json.sig` and the snapshot files under it. Only plain `http://` is supported; integrity comes from the signature, not the transport. An `https://` or malformed URL logs a warning and CS# boots on the bundled file.
+The feed's base URL (`http://host[:port][/path]`, default `http://cssharp-gamedata.saiko.tech`). CS# reads `index.json`, `index.json.sig` and the snapshot files under it. Only plain `http://` is supported; integrity comes from the signature, not the transport. An `https://` or malformed URL logs a warning and CS# boots on the bundled file.
 
 ## GamedataFeedPublicKeys
 

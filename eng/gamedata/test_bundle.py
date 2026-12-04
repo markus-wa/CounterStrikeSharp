@@ -12,6 +12,7 @@ import unittest
 import bundle
 
 FIXTURES = bundle.FORK / bundle.FIXTURES
+TEST_KEY = bytes.fromhex("7a8dad7c818602e6381074af43f1bf44903323425627485d51125e2db4f28b5b")  # data repo publisher/test-key.pem
 # A data repo checkout: its publisher/snapshots.py is what bundle.py reads data repos with (CI: the gamedata job's).
 DATA_REPO = pathlib.Path(os.environ.get("GAMEDATA_REPO", pathlib.Path.home() / "dev/markus-wa/cssharp-gamedata"))
 
@@ -81,14 +82,18 @@ class SeqFloor(unittest.TestCase):
     def floor(self, index, signature=None):
         return bundle.seq_floor(index, self.signer.sign(index) if signature is None else signature, [self.signer.public_key])
 
-    def test_the_floor_is_the_seq_of_a_published_index_signed_by_a_built_in_key(self):
+    def test_the_floor_is_the_seq_of_a_published_index_signed_by_a_trusted_key(self):
+        # The data repo's publisher signed the fixtures with its test key, which the core trusts only when configured.
         index, signature = (FIXTURES / "index.json").read_bytes(), (FIXTURES / "index.json.sig").read_bytes()
-        self.assertEqual(bundle.seq_floor(index, signature, bundle.builtin_keys()), 1)
+        self.assertEqual(bundle.seq_floor(index, signature, [TEST_KEY]), 1)
         self.assertEqual(self.floor(self.INDEX), 7)
+        with self.assertRaisesRegex(ValueError, "signature"):
+            bundle.seq_floor(index, signature, bundle.builtin_keys())
 
     def test_the_built_in_keys_are_read_from_the_core(self):
         self.assertEqual([key.hex() for key in bundle.builtin_keys()],
-                         ["7a8dad7c818602e6381074af43f1bf44903323425627485d51125e2db4f28b5b"])
+                         ["851950cec60f9bfd5b2e15479445c93b945bb7e7d8399997ad9997ce85a38441",
+                          "0f09375d59bf952e7b2954a0cf4243a8f95e017e8e863f4b6a44045ce196539c"])
 
     def test_an_index_whose_signature_does_not_verify_is_refused_before_its_seq_is_read(self):
         signature = self.signer.sign(self.INDEX)

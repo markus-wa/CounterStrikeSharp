@@ -8,7 +8,12 @@
     "ServerLanguage": "en",
     "UnlockConCommands": true,
     "UnlockConVars": true,
-    "AutoUpdateEnabled": true,
-    "AutoUpdateURL": "http://gamedata.cssharp.dev",
-    "MaximumFrameTasksExecutedPerTick": 1024
+    "GamedataFeedEnabled": true,
+    "GamedataFeedUrl": "http://cssharp-gamedata.saiko.tech",
+    "GamedataFeedPollMinutes": 15,
+    "MaximumFrameTasksExecutedPerTick": 1024,
+    "FailMode": "disable",
+    "HealEnabled": true,
+    "SchemaMissMode": "warn",
+    "ForceEnableEngineFeatures": []
 }

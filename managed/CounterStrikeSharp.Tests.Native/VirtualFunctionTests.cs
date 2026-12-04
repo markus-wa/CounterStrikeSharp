@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -69,6 +70,27 @@ public class VirtualFunctionTests
         {
             VirtualFunctions.CCSPlayerPawnBase_PostThinkFunc.Unhook(preHookHandler, HookMode.Pre);
             VirtualFunctions.CCSPlayerPawnBase_PostThinkFunc.Unhook(postHookHandler, HookMode.Post);
+        }
+    }
+
+    [Fact]
+    public void FindSignature_FindsAFunctionDetouredInMemory_AtItsLiveAddress()
+    {
+        var signature = GameData.GetSignature("CCSPlayerPawnBase_PostThink");
+        var address = NativeAPI.FindSignature(Addresses.ServerPath, signature);
+        Assert.NotEqual(IntPtr.Zero, address);
+
+        var handler = (DynamicHook hook) => HookResult.Continue;
+        VirtualFunctions.CCSPlayerPawnBase_PostThinkFunc.Hook(handler, HookMode.Pre);
+        try
+        {
+            // The detour rewrote the function's first bytes in memory; the module file on disk still has the signature.
+            Assert.NotEqual(Convert.ToByte(signature[..2], 16), Marshal.ReadByte(address));
+            Assert.Equal(address, NativeAPI.FindSignature(Addresses.ServerPath, signature));
+        }
+        finally
+        {
+            VirtualFunctions.CCSPlayerPawnBase_PostThinkFunc.Unhook(handler, HookMode.Pre);
         }
     }
 

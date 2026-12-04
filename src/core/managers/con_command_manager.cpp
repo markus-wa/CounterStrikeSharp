@@ -41,11 +41,13 @@
 #include <algorithm>
 
 #include "core/coreconfig.h"
+#include "core/core_bindings.h"
 #include "core/log.h"
 #include "core/memory.h"
+#include "core/slot_binding_keys.h"
+#include "core/slot_hooks.h"
 #include "core/utils.h"
 #include "interfaces/cs2_interfaces.h"
-#include "metamod_oslink.h"
 #include "scripting/callback_manager.h"
 using json = nlohmann::json;
 
@@ -94,42 +96,37 @@ json WriteTypeJson(json obj, CSchemaType* current_type)
     return obj;
 }
 
-CON_COMMAND(css_dump_schema, "dump schema symbols")
+// A scope also declares types it only knows by name: some field refers to them, but no module registered their binding,
+// so their info is null (on 1.42.0.1: Attribute_t in !GlobalTypes). There is nothing to dump for those; they are named.
+template <typename Map, typename Declared, typename Info>
+void CollectDeclared(Map& map, Info* Declared::* info, std::vector<Info*>& found, std::vector<std::string>& unbound)
 {
-    std::ofstream output(utils::GamedataDirectory() + "/schema.json");
+    for (auto i = map.FirstInorder(); i != map.InvalidIndex(); i = map.NextInorder(i))
+    {
+        const Declared* declared = map.Element(i);
+        if (declared->*info == nullptr)
+        {
+            unbound.emplace_back(declared->m_sTypeName.Get());
+            continue;
+        }
+        found.push_back(declared->*info);
+    }
+}
 
-    CSchemaSystemTypeScope* pType = globals::schemaSystem->FindTypeScopeForModule(MODULE_PREFIX "server" MODULE_EXT);
+CSS_CON_COMMAND(css_dump_schema, "dump schema symbols")
+{
+    const auto path = utils::GamedataDirectory() + "/schema.json";
+    std::ofstream output(path);
 
-    auto index = pType->m_DeclaredClasses.m_Map.FirstInorder();
     std::vector<CSchemaClassInfo*> classes;
-    do
-    {
-        classes.push_back(pType->m_DeclaredClasses.m_Map.Element(index)->m_pClassInfo);
-        index = pType->m_DeclaredClasses.m_Map.NextInorder(index);
-    } while (index != pType->m_DeclaredClasses.m_Map.InvalidIndex());
-
-    index = pType->m_DeclaredEnums.m_Map.FirstInorder();
     std::vector<CSchemaEnumInfo*> enums;
-    do
+    std::vector<std::string> unbound;
+    for (auto* pType :
+         { globals::schemaSystem->FindTypeScopeForModule(MODULE_PREFIX "server" MODULE_EXT), globals::schemaSystem->GlobalTypeScope() })
     {
-        enums.push_back(pType->m_DeclaredEnums.m_Map.Element(index)->m_pEnumInfo);
-        index = pType->m_DeclaredEnums.m_Map.NextInorder(index);
-    } while (index != pType->m_DeclaredEnums.m_Map.InvalidIndex());
-
-    pType = globals::schemaSystem->GlobalTypeScope();
-    index = pType->m_DeclaredClasses.m_Map.FirstInorder();
-    do
-    {
-        classes.push_back(pType->m_DeclaredClasses.m_Map.Element(index)->m_pClassInfo);
-        index = pType->m_DeclaredClasses.m_Map.NextInorder(index);
-    } while (index != pType->m_DeclaredClasses.m_Map.InvalidIndex());
-
-    index = pType->m_DeclaredEnums.m_Map.FirstInorder();
-    do
-    {
-        enums.push_back(pType->m_DeclaredEnums.m_Map.Element(index)->m_pEnumInfo);
-        index = pType->m_DeclaredEnums.m_Map.NextInorder(index);
-    } while (index != pType->m_DeclaredEnums.m_Map.InvalidIndex());
+        CollectDeclared(pType->m_DeclaredClasses.m_Map, &CSchemaType_DeclaredClass::m_pClassInfo, classes, unbound);
+        CollectDeclared(pType->m_DeclaredEnums.m_Map, &CSchemaType_DeclaredEnum::m_pEnumInfo, enums, unbound);
+    }
 
     json j;
     j["classes"] = json::object();
@@ -176,8 +173,12 @@ CON_COMMAND(css_dump_schema, "dump schema symbols")
         }
     }
 
-    Msg("Schema dumped to %s\n", (utils::GamedataDirectory() + "/schema.json").c_str());
     output << std::setw(2) << j << std::endl;
+    std::string skipped;
+    for (const auto& name : unbound)
+        skipped += (skipped.empty() ? "" : ", ") + name;
+    Msg("Schema dumped to %s: %zu classes, %zu enums; %zu declared without a binding, skipped: %s\n", path.c_str(), classes.size(),
+        enums.size(), unbound.size(), unbound.empty() ? "none" : skipped.c_str());
 }
 
 ConCommandInfo::ConCommandInfo()
@@ -198,8 +199,14 @@ ConCommandManager::~ConCommandManager() {}
 
 void ConCommandManager::OnAllInitialized()
 {
-    m_hooks.Add(&ICvar::DispatchConCommand, globals::cvars, this, &ConCommandManager::Hook_DispatchConCommand, nullptr);
-    m_hooks.Add(&ICvar::DispatchConCommand, globals::cvars, this, nullptr, &ConCommandManager::Hook_DispatchConCommand_Post);
+    // By the slot index the boot Vtable Check verified, on the engine's ICvar (not the forwarding g_pCVar). Disabled
+    // console-dispatch: console-issued commands run without our callbacks or listeners; the server keeps running.
+    if (bindings::ShouldRegisterHooks(bindings::features::ConsoleDispatch, "DispatchConCommand hooks"))
+    {
+        constexpr SlotMethod kDispatchConCommand{ bindings::slots::ICvar_DispatchConCommand, &ICvar::DispatchConCommand };
+        HookSlot(m_hooks, kDispatchConCommand, globals::cvars, this, &ConCommandManager::Hook_DispatchConCommand, nullptr);
+        HookSlot(m_hooks, kDispatchConCommand, globals::cvars, this, nullptr, &ConCommandManager::Hook_DispatchConCommand_Post);
+    }
 
     m_global_cmd.callback_pre = globals::callbackManager.CreateCallback("OnClientCommandGlobalPre");
     m_global_cmd.callback_post = globals::callbackManager.CreateCallback("OnClientCommandGlobalPost");
@@ -235,7 +242,7 @@ void UnlockConCommands()
     int unhiddenConCommands = 0;
 
     ConCommandData* currentConCommand = nullptr;
-    ConCommandData* invalidConCommand = globals::cvars->GetConCommandData(ConCommandRef());
+    ConCommandData* invalidConCommand = g_pCVar->GetConCommandData(ConCommandRef());
     ConCommandRef ref = ConCommandRef((uint16)0);
 
     ConCommandData* data = g_pCVar->GetConCommandData(ConCommandRef());
@@ -252,8 +259,10 @@ void ConCommandManager::OnShutdown()
 {
     m_hooks.Clear();
 
+    // Nulled: m_global_cmd's destructor releases them again at exit (after a failed Start, or a quit without the fast exit).
     globals::callbackManager.ReleaseCallback(m_global_cmd.callback_pre);
     globals::callbackManager.ReleaseCallback(m_global_cmd.callback_post);
+    m_global_cmd.callback_pre = m_global_cmd.callback_post = nullptr;
 }
 
 void CommandCallback(const CCommandContext& context, const CCommand& command)
@@ -285,10 +294,10 @@ void ConCommandManager::AddCommandListener(const char* name, CallbackT callback,
         pInfo = new ConCommandInfo();
         m_cmd_lookup[strName] = pInfo;
 
-        ConCommandRef hExistingCommand = globals::cvars->FindConCommand(name);
+        ConCommandRef hExistingCommand = g_pCVar->FindConCommand(name);
         if (hExistingCommand.IsValidRef())
         {
-            pInfo->command = globals::cvars->GetConCommandData(hExistingCommand);
+            pInfo->command = g_pCVar->GetConCommandData(hExistingCommand);
         }
     }
 
@@ -337,7 +346,7 @@ void ConCommandManager::RemoveCommandListener(const char* name, CallbackT callba
 
 bool ConCommandManager::AddValveCommand(const char* name, const char* description, bool server_only, int flags)
 {
-    ConCommandRef hExistingCommand = globals::cvars->FindConCommand(name);
+    ConCommandRef hExistingCommand = g_pCVar->FindConCommand(name);
     if (hExistingCommand.IsValidRef()) return false;
 
     auto conCommand = new ConCommand(strdup(name), CommandCallback, description ? strdup(description) : "", flags);
@@ -358,14 +367,14 @@ bool ConCommandManager::AddValveCommand(const char* name, const char* descriptio
 
 bool ConCommandManager::RemoveValveCommand(const char* name)
 {
-    auto hFoundCommand = globals::cvars->FindConCommand(name);
+    auto hFoundCommand = g_pCVar->FindConCommand(name);
 
     if (!hFoundCommand.IsValidRef())
     {
         return false;
     }
 
-    globals::cvars->UnregisterConCommandCallbacks(hFoundCommand);
+    g_pCVar->UnregisterConCommandCallbacks(hFoundCommand);
 
     auto pInfo = m_cmd_lookup[std::string(name)];
     if (!pInfo)
@@ -459,6 +468,7 @@ HookResult ConCommandManager::ExecuteCommandCallbacks(
 KHook::Return<void>
 ConCommandManager::Hook_DispatchConCommand(ICvar* hookThis, ConCommandRef cmd, const CCommandContext& ctx, const CCommand& args)
 {
+    ++m_dispatchDepth;
     const char* name = args.Arg(0);
 
     CSSHARP_CORE_TRACE("[ConCommandManager::Hook_DispatchConCommand]: {}", name);
@@ -473,6 +483,7 @@ ConCommandManager::Hook_DispatchConCommand(ICvar* hookThis, ConCommandRef cmd, c
 KHook::Return<void>
 ConCommandManager::Hook_DispatchConCommand_Post(ICvar* hookThis, ConCommandRef cmd, const CCommandContext& ctx, const CCommand& args)
 {
+    --m_dispatchDepth;
     const char* name = args.Arg(0);
 
     auto result = ExecuteCommandCallbacks(name, ctx, args, HookMode::Post, CommandCallingContext::Console);
@@ -484,7 +495,7 @@ ConCommandManager::Hook_DispatchConCommand_Post(ICvar* hookThis, ConCommandRef c
 }
 bool ConCommandManager::IsValidValveCommand(const char* name)
 {
-    ConCommandRef pCmd = globals::cvars->FindConCommand(name);
+    ConCommandRef pCmd = g_pCVar->FindConCommand(name);
     return pCmd.IsValidRef();
 }
 

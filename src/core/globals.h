@@ -11,7 +11,6 @@
 #include <engine2/iengineservicemgr.h>
 #include <engine2/inetworkserverservice.h>
 #include <entity2/globalvars_base.h>
-#include "ISmmAPI.h"
 #include "engine2/ivengineserver2.h"
 #include "engine2/networkgameserverbase.h"
 
@@ -35,7 +34,6 @@ class CGlobalEntityList;
 class CDotNetManager;
 class ICvar;
 class IGameEventSystem;
-class CounterStrikeSharpMMPlugin;
 class CGameEntitySystem;
 class IGameEventListener2;
 class CSchemaSystem;
@@ -60,6 +58,7 @@ class ServerManager;
 class VoiceManager;
 class CCoreConfig;
 class CGameConfig;
+class IHost;
 
 namespace globals {
 
@@ -86,6 +85,7 @@ extern IPhysicsSurfaceProps* physicsSurfaceProps;
 extern IMDLCache* modelCache;
 extern IVoiceServer* voiceServer;
 extern CDotNetManager dotnetManager;
+// The engine's ICvar, for hooks. Calls go through g_pCVar, the verified ICvar (core/verified_cvar.h).
 extern ICvar* cvars;
 extern ISource2Server* server;
 extern CGlobalEntityList* globalEntityList;
@@ -110,8 +110,7 @@ extern TickScheduler tickScheduler;
 
 extern HookManager hookManager;
 extern IGameEventSystem* gameEventSystem;
-extern CounterStrikeSharpMMPlugin* mmPlugin;
-extern ISmmAPI* ismm;
+extern IHost* host;
 extern CCoreConfig* coreConfig;
 extern CGameConfig* gameConfig;
 
@@ -127,6 +126,8 @@ inline NetworkStateChanged_t* NetworkStateChanged = nullptr;
 extern std::thread::id gameThreadId;
 
 void Initialize();
+// Takes the core functions from the Resolution Report and installs the init hooks; call after ResolveCoreBindings.
+void InitializeHooks();
 void ShutdownHooks();
 // Should only be called within the active game loop (i e map should be loaded
 // and active) otherwise that'll be nullptr!

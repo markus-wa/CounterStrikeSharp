@@ -49,8 +49,15 @@ namespace CounterStrikeSharp.API.Modules.Utils
     /// </summary>
     public class CEntityKeyValues : NativeObject, IDisposable
     {
-        public CEntityKeyValues() : base(NativeAPI.EntityKeyValuesNew())
+        /// <exception cref="EngineFeatureUnavailableException">Engine Feature <c>cssharp.entity/key-values</c> is disabled</exception>
+        public CEntityKeyValues() : base(New())
         {
+        }
+
+        private static nint New()
+        {
+            EngineFeatures.Current.ThrowIfUnavailable(EngineFeatureNames.EntityKeyValues);
+            return NativeAPI.EntityKeyValuesNew();
         }
 
         public CEntityKeyValues(nint pointer) : base(pointer)

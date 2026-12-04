@@ -147,15 +147,32 @@ namespace CounterStrikeSharp.API.Core
         private void RegisterEventHandlerInternal<T>(string name, GameEventHandler<T> handler, bool post)
             where T : GameEvent
         {
-            var subscriber = new CallbackSubscriber(handler, handler,
+            // An event with an entity field (e.g. Userid) is skipped while entity lookups are disabled (logged once).
+            var wrappedHandler = handler;
+            var what = $"{name} event handler";
+            if (Bindings.ListenerEngineFeatures.NeedsEntityLookup(typeof(T)))
+                wrappedHandler = (@event, info) =>
+                    Bindings.ListenerEngineFeatures.CanBuildEntityArguments(EngineFeatures.Current, true, what,
+                        Logger ?? Application.Instance.Logger, this)
+                        ? handler(@event, info)
+                        : HookResult.Continue;
+
+            var subscriber = new CallbackSubscriber(handler, wrappedHandler,
                 () => DeregisterEventHandler(name, handler, post));
 
-            NativeAPI.HookEvent(name, subscriber.GetInputArgument(), post);
+            // Game events disabled: the handler stays registered (deregistering still works) but never fires.
+            if (EngineFeatures.Current.CheckRegistration(EngineFeatureNames.EventsGameEvents, "Game event handler",
+                    Logger ?? Application.Instance.Logger, this))
+            {
+                NativeAPI.HookEvent(name, subscriber.GetInputArgument(), post);
+            }
+
             Handlers[handler] = subscriber;
         }
 
         /// <summary>
-        /// Registers a game event handler.
+        /// Registers a game event handler. While entity lookups (<c>cssharp.entity/lookup</c>) are disabled, a handler for
+        /// an event with an entity field (e.g. <c>Userid</c>) is not called (logged once per event and plugin).
         /// </summary>
         /// <typeparam name="T">The type of the game event.</typeparam>
         /// <param name="handler">The event handler to register.</param>
@@ -219,8 +236,18 @@ namespace CounterStrikeSharp.API.Core
         /// <param name="mode">Whether to hook before or after the command is executed.</param>
         public void AddCommandListener(string? name, CommandInfo.CommandListenerCallback handler, HookMode mode = HookMode.Pre)
         {
+            // Registers either way: on a disabled cssharp.player/client-commands (client-typed commands) or
+            // cssharp.commands/console-dispatch (console-issued commands), those commands never reach it.
+            Bindings.ListenerEngineFeatures.CheckCommandListenerRegistration(EngineFeatures.Current,
+                Logger ?? Application.Instance.Logger, this);
+
             var wrappedHandler = new Func<int, IntPtr, HookResult>((i, ptr) =>
             {
+                // A player's command (slot not -1) names its caller, an entity lookup.
+                if (!Bindings.ListenerEngineFeatures.CanBuildEntityArguments(EngineFeatures.Current, i != -1,
+                        "Command listener on player commands", Logger ?? Application.Instance.Logger, this))
+                    return HookResult.Continue;
+
                 var caller = (i != -1) ? new CCSPlayerController(NativeAPI.GetEntityFromIndex(i + 1)) : null;
 
                 var command = new CommandInfo(ptr, caller);
@@ -268,6 +295,8 @@ namespace CounterStrikeSharp.API.Core
 
         /// <summary>
         /// Registers a global listener, e.g. <see cref="Listeners.OnTick"/>, <see cref="Listeners.OnClientConnect"/>.
+        /// While entity lookups (<c>cssharp.entity/lookup</c>) are disabled, a listener with an entity parameter is not
+        /// called (logged once per listener and plugin).
         /// </summary>
         /// <param name="handler"></param>
         /// <typeparam name="T">Listener delegate type</typeparam>
@@ -295,8 +324,18 @@ namespace CounterStrikeSharp.API.Core
             Application.Instance.Logger.LogDebug("Registering listener for {ListenerName} with {ParameterCount} parameters",
                 listenerName, parameterTypes.Length);
 
+            // Registers either way; on a disabled Engine Feature the listener never fires, so say so once.
+            Bindings.ListenerEngineFeatures.CheckRegistration(EngineFeatures.Current, listenerName,
+                Logger ?? Application.Instance.Logger, this);
+
+            var needsEntityLookup = parameterTypes.Any(Bindings.ListenerEngineFeatures.NeedsEntityLookup);
+            var what = $"{listenerName} listener";
             var wrappedHandler = new Func<ScriptContext, HookResult>(context =>
             {
+                if (!Bindings.ListenerEngineFeatures.CanBuildEntityArguments(EngineFeatures.Current, needsEntityLookup,
+                        what, Logger ?? Application.Instance.Logger, this))
+                    return HookResult.Continue;
+
                 var args = new object[parameterTypes.Length];
                 for (int i = 0; i < parameterTypes.Length; i++)
                 {
@@ -368,6 +407,9 @@ namespace CounterStrikeSharp.API.Core
         /// <returns>An instance of the <see cref="Timer"/></returns>
         public Timer AddTimer(float interval, Action callback, TimerFlags? flags = null)
         {
+            // Timers run from GameFrame: on a disabled cssharp.server/game-frame they are kept but never fire.
+            EngineFeatures.Current.CheckRegistration(EngineFeatureNames.ServerGameFrame, "Timer",
+                Logger ?? Application.Instance.Logger, this);
             var timer = new Timer(interval, callback, flags ?? 0);
             Timers.Add(timer);
             return timer;
@@ -383,6 +425,9 @@ namespace CounterStrikeSharp.API.Core
         /// <returns>An instance of the <see cref="Timer"/></returns>
         public Timer AddTickTimer(int tickInterval, Action callback, TimerFlags? flags = null)
         {
+            // Like AddTimer: run from GameFrame, kept but never fired on a disabled cssharp.server/game-frame.
+            EngineFeatures.Current.CheckRegistration(EngineFeatureNames.ServerGameFrame, "Timer",
+                Logger ?? Application.Instance.Logger, this);
             var timer = new Timer(tickInterval * Server.TickInterval, callback, flags ?? 0);
             Timers.Add(timer);
             return timer;
@@ -596,7 +641,13 @@ namespace CounterStrikeSharp.API.Core
             var subscriber = new CallbackSubscriber(handler, handler,
                 () => UnhookEntityOutput(classname, outputName, handler));
 
-            NativeAPI.HookEntityOutput(classname, outputName, subscriber.GetInputArgument(), mode);
+            // On a disabled Engine Feature the hook stays registered but never fires (logged once).
+            if (EngineFeatures.Current.CheckRegistration(EngineFeatureNames.EntityOutputHooks, "Entity output hook",
+                    Logger ?? Application.Instance.Logger, this))
+            {
+                NativeAPI.HookEntityOutput(classname, outputName, subscriber.GetInputArgument(), mode);
+            }
+
             EntityOutputHooks[handler] = subscriber;
         }
 
@@ -605,6 +656,9 @@ namespace CounterStrikeSharp.API.Core
             var subscriber = new CallbackSubscriber(handler, handler,
                 () => UnhookUserMessage(messageId, handler));
 
+            // On a disabled Engine Feature the hook stays registered but never fires (logged once).
+            EngineFeatures.Current.CheckRegistration(EngineFeatureNames.NetworkUserMessages, "User message hook",
+                Logger ?? Application.Instance.Logger, this);
             NativeAPI.HookUsermessage(messageId, subscriber.GetInputArgument(), mode);
             Handlers[handler] = subscriber;
         }

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -23,13 +24,11 @@ public class CommandTests
     public async Task AddCommandHandler()
     {
         NativeAPI.AddCommand("css_test_native", "description", true, (int)ConCommandFlags.FCVAR_LINKED_CONCOMMAND, _methodCallback);
-        NativeAPI.IssueServerCommand("css_test_native");
-        await WaitOneFrame();
+        await ExecuteCommandAsync("css_test_native");
         _mock.Verify(s => s(), Times.Once);
 
         NativeAPI.RemoveCommand("css_test_native", _methodCallback);
-        NativeAPI.IssueServerCommand("css_test_native");
-        await WaitOneFrame();
+        await ExecuteCommandAsync("css_test_native");
         _mock.Verify(s => s(), Times.Once);
         NativeAPI.RemoveCommand("css_test_native", _methodCallback);
     }
@@ -50,8 +49,7 @@ public class CommandTests
         });
 
         NativeAPI.AddCommand("css_test_public_chat", "description", true, (int)ConCommandFlags.FCVAR_LINKED_CONCOMMAND, methodCallback);
-        NativeAPI.IssueServerCommand("css_test_public_chat 1 2 3");
-        await WaitOneFrame();
+        await ExecuteCommandAsync("css_test_public_chat 1 2 3");
         mock.Verify(s => s(It.IsAny<int>(), It.IsAny<IntPtr>()), Times.Once);
     }
 
@@ -59,14 +57,31 @@ public class CommandTests
     public async Task CanTriggerCommandsWithSilentChatTrigger()
     {
         NativeAPI.AddCommand("css_test_silent_chat", "description", true, (int)ConCommandFlags.FCVAR_LINKED_CONCOMMAND, _methodCallback);
-        NativeAPI.IssueServerCommand("css_test_silent_chat");
-        await WaitOneFrame();
+        await ExecuteCommandAsync("css_test_silent_chat");
         _mock.Verify(s => s(), Times.Once);
 
-        NativeAPI.IssueServerCommand("say \"!test_silent_chat\"");
-        await WaitOneFrame();
+        await ExecuteCommandAsync("say \"!test_silent_chat\"");
         _mock.Verify(s => s(), Times.Exactly(2));
         NativeAPI.RemoveCommand("css_test_silent_chat", _methodCallback);
+    }
+
+    [Fact]
+    public async Task ChatTriggerTokenizesQuotedArguments()
+    {
+        // The chat trigger's command line goes through the core's own CCommand::Tokenize (CUtlBuffer::ParseToken).
+        string[]? args = null;
+        var methodCallback = FunctionReference.Create((int playerSlot, IntPtr commandInfo) =>
+        {
+            var cmdInfo = new CommandInfo(commandInfo, null);
+            args = Enumerable.Range(0, cmdInfo.ArgCount).Select(cmdInfo.GetArg).ToArray();
+        });
+
+        NativeAPI.AddCommand("css_test_quoted_chat", "description", true, (int)ConCommandFlags.FCVAR_LINKED_CONCOMMAND, methodCallback);
+        await ExecuteCommandAsync("say \"!test_quoted_chat \"a b\" c\"");
+        NativeAPI.RemoveCommand("css_test_quoted_chat", methodCallback);
+
+        Assert.NotNull(args);
+        Assert.Equal(new[] { "css_test_quoted_chat", "a b", "c" }, args.Take(3));
     }
 
     [Fact]
@@ -75,8 +90,7 @@ public class CommandTests
         bool called = false;
         NativeAPI.AddCommandListener("say", FunctionReference.Create(() => { called = true; }), true);
 
-        NativeAPI.IssueServerCommand("say Hello, world!");
-        await WaitOneFrame();
+        await ExecuteCommandAsync("say Hello, world!");
 
         Assert.True(called, "The 'say' command handler was not called.");
     }

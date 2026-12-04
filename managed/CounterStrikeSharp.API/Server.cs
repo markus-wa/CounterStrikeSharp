@@ -16,6 +16,8 @@
 
 using System.Collections.Concurrent;
 using System.Threading.Tasks;
+using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Core.Bindings;
 using CounterStrikeSharp.API.Modules.Memory;
 using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Logging;
@@ -41,6 +43,13 @@ namespace CounterStrikeSharp.API
         internal static void OnWorldUpdate()
         {
             ExecuteTickTasks(_onWorldUpdateTaskQueue);
+        }
+
+        // A task is queued even while the hook that runs it is disabled; it then never runs, and the first one warns.
+        private static void CheckFrameTask(string api)
+        {
+            if (Application.Instance is { } application)
+                FrameTaskEngineFeatures.CheckRegistration(EngineFeatures.Current, api, application.Logger);
         }
 
         private static void ExecuteTickTasks(ConcurrentQueue<Action> taskQueue)
@@ -72,9 +81,16 @@ namespace CounterStrikeSharp.API
         /// Executes a command on the server, as if it was entered from the console.
         /// </summary>
         /// <param name="command"></param>
-        public static void ExecuteCommand(string command) => NativeAPI.IssueServerCommand(command);
+        /// <exception cref="Core.EngineFeatureUnavailableException">Engine Feature <c>cssharp.server/execute-command</c> is
+        /// disabled</exception>
+        public static void ExecuteCommand(string command)
+        {
+            EngineFeatures.Current.ThrowIfUnavailable(EngineFeatureNames.ServerExecuteCommand);
+            NativeAPI.IssueServerCommand(command);
+        }
 
-        public static string MapName => NativeAPI.GetMapName();
+        /// <exception cref="Core.EngineFeatureUnavailableException">Engine Feature <c>cssharp.server/global-vars</c> is disabled</exception>
+        public static string MapName => GlobalVars(NativeAPI.GetMapName);
 
         /// <summary>
         /// Returns the total time the server has been running in seconds.
@@ -87,13 +103,15 @@ namespace CounterStrikeSharp.API
         /// e.g. 70.046875 would represent 70 seconds of map time and the 4483rd tick of the server (70.046875 / 0.015625).
         /// </summary>
         /// <remarks>Increments even when server is hibernating</remarks>
-        public static float CurrentTime => NativeAPI.GetCurrentTime();
+        /// <exception cref="Core.EngineFeatureUnavailableException">Engine Feature <c>cssharp.server/global-vars</c> is disabled</exception>
+        public static float CurrentTime => GlobalVars(NativeAPI.GetCurrentTime);
 
         /// <summary>
         /// Returns the current map tick count.
         /// CS2 is a 64 tick server, so the value will increment by 64 every second.
         /// </summary>
-        public static int TickCount => NativeAPI.GetTickCount();
+        /// <exception cref="Core.EngineFeatureUnavailableException">Engine Feature <c>cssharp.server/global-vars</c> is disabled</exception>
+        public static int TickCount => GlobalVars(NativeAPI.GetTickCount);
 
         /// <summary>
         /// Returns the total time the server has been running in seconds.
@@ -104,9 +122,23 @@ namespace CounterStrikeSharp.API
         /// <summary>
         /// Returns the time spent on last server or client frame
         /// </summary>
-        public static float FrameTime => NativeAPI.GetGameFrameTime();
+        /// <exception cref="Core.EngineFeatureUnavailableException">Engine Feature <c>cssharp.server/global-vars</c> is disabled</exception>
+        public static float FrameTime => GlobalVars(NativeAPI.GetGameFrameTime);
 
-        public static void PrecacheModel(string name) => NativeAPI.PrecacheModel(name);
+        // Map name, times, tick count and max players are read from the engine's global vars.
+        private static T GlobalVars<T>(Func<T> read)
+        {
+            Core.EngineFeatures.Current.ThrowIfUnavailable(Core.EngineFeatureNames.ServerGlobalVars);
+            return read();
+        }
+
+        /// <exception cref="Core.EngineFeatureUnavailableException">Engine Feature <c>cssharp.server/precache-model</c> is
+        /// disabled</exception>
+        public static void PrecacheModel(string name)
+        {
+            EngineFeatures.Current.ThrowIfUnavailable(EngineFeatureNames.ServerPrecacheModel);
+            NativeAPI.PrecacheModel(name);
+        }
 
         /// <summary>
         /// <inheritdoc cref="RunOnTick"/>
@@ -114,6 +146,7 @@ namespace CounterStrikeSharp.API
         /// </summary>
         public static Task RunOnTickAsync(int tick, Action task)
         {
+            CheckFrameTask(nameof(RunOnTick));
             var functionReference = FunctionReference.Create(task, FunctionLifetime.SingleUse);
             NativeAPI.QueueTaskForFrame(tick, functionReference);
             return functionReference.CompletionTask;
@@ -135,6 +168,7 @@ namespace CounterStrikeSharp.API
         /// </summary>
         public static Task NextFrameAsync(Action task)
         {
+            CheckFrameTask(nameof(NextFrame));
             var tcs = new TaskCompletionSource();
 
             _onTickTaskQueue.Enqueue(() =>
@@ -159,6 +193,7 @@ namespace CounterStrikeSharp.API
         /// </summary>
         public static Task<TResult> NextFrameAsync<TResult>(Func<TResult> task)
         {
+            CheckFrameTask(nameof(NextFrame));
             var tcs = new TaskCompletionSource<TResult>();
 
             _onTickTaskQueue.Enqueue(() =>
@@ -192,6 +227,7 @@ namespace CounterStrikeSharp.API
         /// </summary>
         public static Task NextWorldUpdateAsync(Action task)
         {
+            CheckFrameTask(nameof(NextWorldUpdate));
             var tcs = new TaskCompletionSource();
 
             _onWorldUpdateTaskQueue.Enqueue(() =>
@@ -216,6 +252,7 @@ namespace CounterStrikeSharp.API
         /// </summary>
         public static Task<TResult> NextWorldUpdateAsync<TResult>(Func<TResult> task)
         {
+            CheckFrameTask(nameof(NextWorldUpdate));
             var tcs = new TaskCompletionSource<TResult>();
 
             _onWorldUpdateTaskQueue.Enqueue(() =>
@@ -244,6 +281,8 @@ namespace CounterStrikeSharp.API
             NextWorldUpdateAsync(task);
         }
 
+        /// <exception cref="Core.EngineFeatureUnavailableException">Engine Feature <c>cssharp.chat/client-print</c> is disabled on this
+        /// build.</exception>
         public static void PrintToChatAll(string message)
         {
             VirtualFunctions.ClientPrintAll(HudDestination.Chat, message, 0, 0, 0, 0, 0);
@@ -251,19 +290,46 @@ namespace CounterStrikeSharp.API
 
         public static string GameDirectory => NativeAPI.GetGameDirectory();
 
+        /// <summary>
+        /// How CounterStrikeSharp was loaded: as a Metamod plugin (<see cref="API.HostMode.Plugin"/>, the default) or
+        /// through its own Proxy as the game server library (<see cref="API.HostMode.Proxy"/>, opted into in
+        /// <c>gameinfo.gi</c>). The mode that took effect, not the one configured: when the Proxy is set up but cannot
+        /// load the game server, Metamod loads CounterStrikeSharp in Plugin Mode. Fixed while the server runs.
+        /// </summary>
+        public static HostMode HostMode => (HostMode)QueryHostMode();
+
+        /// <summary>
+        /// Whether Metamod's API is reachable, so that <see cref="Utilities.MetaFactory"/> can find interfaces of Metamod
+        /// and its plugins; not whether Metamod is running. Always true in <see cref="API.HostMode.Plugin"/>. In
+        /// <see cref="API.HostMode.Proxy"/> true while Metamod runs CounterStrikeSharp's Metamod plugin: false without
+        /// Metamod, when Metamod failed to load, and after <c>meta unload</c> of CounterStrikeSharp although Metamod and
+        /// its other plugins run on (true again after <c>meta load</c>). Can change while the server runs, so query it
+        /// where you use Metamod.
+        /// </summary>
+        public static bool IsMetamodLoaded => QueryMetamodLoaded();
+
+        internal static Func<int> QueryHostMode = NativeAPI.GetHostMode;
+        internal static Func<bool> QueryMetamodLoaded = NativeAPI.IsMetamodLoaded;
+
         private static int? _maxPlayers;
 
         public static int MaxPlayers
         {
             get
             {
-                _maxPlayers ??= NativeAPI.GetMaxClients();
+                _maxPlayers ??= GlobalVars(NativeAPI.GetMaxClients);
 
                 return _maxPlayers.Value;
             }
         }
 
-        public static bool IsMapValid(string mapName) => NativeAPI.IsMapValid(mapName);
+        /// <exception cref="Core.EngineFeatureUnavailableException">Engine Feature <c>cssharp.server/is-map-valid</c> is
+        /// disabled</exception>
+        public static bool IsMapValid(string mapName)
+        {
+            EngineFeatures.Current.ThrowIfUnavailable(EngineFeatureNames.ServerIsMapValid);
+            return NativeAPI.IsMapValid(mapName);
+        }
 
         public static string[] GetMapList()
         {

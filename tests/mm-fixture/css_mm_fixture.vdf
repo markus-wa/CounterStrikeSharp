@@ -1,0 +1,5 @@
+"Metamod Plugin"
+{
+	"alias"	"css_mm_fixture"
+	"file"	"addons/css_mm_fixture/bin/linuxsteamrt64/css_mm_fixture"
+}

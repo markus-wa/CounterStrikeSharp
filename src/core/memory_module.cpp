@@ -1,10 +1,8 @@
-#include <khook.hpp>
 #include "core/memory_module.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <memory>
 #include <string_view>
 
@@ -15,17 +13,27 @@
 #include <Psapi.h>
 #include <winternl.h>
 #else
+#include <dlfcn.h>
 #include <elf.h>
+#include <fcntl.h>
+#include <libgen.h>
 #include <link.h>
+#include <locale>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
 #endif
 
-#include "core/gameconfig.h"
 #include "core/memory.h"
+#include "core/signature.h"
 #include "dbg.h"
 #include "log.h"
-#include "metamod_oslink.h"
 
 namespace counterstrikesharp::modules {
+
 void Initialize()
 {
     if (!moduleList.empty()) return;
@@ -106,11 +114,6 @@ CModule* GetModuleByName(std::string name)
     return it->get();
 }
 
-constexpr std::array modules_to_read_from_disk = {
-    MODULE_PREFIX "engine2" MODULE_EXT,
-    MODULE_PREFIX "server" MODULE_EXT,
-};
-
 #ifdef _WIN32
 CModule::CModule(std::string_view path, std::uint64_t base)
 {
@@ -132,23 +135,6 @@ CModule::CModule(std::string_view path, std::uint64_t base)
     m_baseAddress = base;
     m_size = nt_header->OptionalHeader.SizeOfImage;
 
-    const bool should_read_from_disk = std::any_of(modules_to_read_from_disk.begin(), modules_to_read_from_disk.end(), [&](const auto& i) {
-        return m_pszModule == i;
-    });
-
-    std::vector<std::uint8_t> disk_data{};
-    if (should_read_from_disk)
-    {
-        std::ifstream stream(m_pszPath, std::ios::in | std::ios::binary);
-        if (!stream.good())
-        {
-            CSSHARP_CORE_ERROR("Cannot open file {}", m_pszPath);
-            return;
-        }
-        disk_data.reserve(std::filesystem::file_size(m_pszPath));
-        disk_data.assign((std::istreambuf_iterator(stream)), std::istreambuf_iterator<char>());
-    }
-
     auto section = IMAGE_FIRST_SECTION(nt_header);
 
     for (auto i = 0; i < nt_header->FileHeader.NumberOfSections; i++, section++)
@@ -160,26 +146,7 @@ CModule::CModule(std::string_view path, std::uint64_t base)
         {
             const auto start = this->m_baseAddress + section->VirtualAddress;
             const auto size = (std::min)(section->SizeOfRawData, section->Misc.VirtualSize);
-            const auto data = reinterpret_cast<std::uint8_t*>(start);
-
-            auto& segment = m_vecSegments.emplace_back();
-
-            segment.address = start;
-            segment.bytes.reserve(size);
-
-            if (should_read_from_disk)
-            {
-                if (auto bytes = GetOriginalBytes(disk_data, start - m_baseAddress, size))
-                {
-                    CSSHARP_CORE_INFO("Copying bytes from disk for {}", m_pszPath);
-                    segment.bytes = bytes.value();
-                    continue;
-                }
-                CSSHARP_CORE_ERROR("Cannot get original bytes for {}", m_pszPath);
-                return;
-            }
-
-            segment.bytes.assign(&data[0], &data[size]);
+            m_vecSegments.push_back({ start, reinterpret_cast<const std::uint8_t*>(start), size });
         }
     }
 
@@ -212,19 +179,6 @@ CModule::CModule(std::string_view path, std::uint64_t base)
 }
 #else
 #ifdef __linux__
-#include "dbg.h"
-#include "sys/mman.h"
-#include <dlfcn.h>
-#include <elf.h>
-#include <fcntl.h>
-#include <libgen.h>
-#include <link.h>
-#include <locale>
-#include <stdio.h>
-#include <string.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-
 #include "tier0/memdbgon.h"
 #endif
 
@@ -232,7 +186,7 @@ CModule::CModule(std::string_view path, std::uint64_t base)
 // https://github.com/alliedmodders/sourcemod/blob/master/core/logic/MemoryUtils.cpp#L502-L587
 // https://github.com/komashchenko/DynLibUtils/blob/5eb95475170becfcc64fd5d32d14ec2b76dcb6d4/module_linux.cpp#L95
 // https://github.com/Source2ZE/CS2Fixes/blob/e1a7aebee8b846b9c6be514dba890646b04a7792/src/utils/plat_unix.cpp#L53
-int GetModuleInformation(HINSTANCE hModule, void** base, size_t* length, std::vector<Section>& m_sections)
+int GetModuleInformation(void* hModule, std::vector<Section>& m_sections)
 {
     link_map* lmap;
     if (dlinfo(hModule, RTLD_DI_LINKMAP, &lmap) != 0)
@@ -257,17 +211,6 @@ int GetModuleInformation(HINSTANCE hModule, void** base, size_t* length, std::ve
             ElfW(Ehdr)* ehdr = static_cast<ElfW(Ehdr)*>(map);
             ElfW(Shdr)* shdrs = reinterpret_cast<ElfW(Shdr)*>(reinterpret_cast<uintptr_t>(ehdr) + ehdr->e_shoff);
             const char* strTab = reinterpret_cast<const char*>(reinterpret_cast<uintptr_t>(ehdr) + shdrs[ehdr->e_shstrndx].sh_offset);
-
-            for (auto i = 0; i < ehdr->e_phnum; ++i)
-            {
-                ElfW(Phdr)* phdr = reinterpret_cast<ElfW(Phdr)*>(reinterpret_cast<uintptr_t>(ehdr) + ehdr->e_phoff + i * ehdr->e_phentsize);
-                if (phdr->p_type == PT_LOAD && phdr->p_flags & PF_X)
-                {
-                    *base = reinterpret_cast<void*>(lmap->l_addr + phdr->p_vaddr);
-                    *length = phdr->p_filesz;
-                    break;
-                }
-            }
 
             for (auto i = 0; i < ehdr->e_shnum; ++i)
             {
@@ -296,25 +239,15 @@ CModule::CModule(std::string_view path, dl_phdr_info* info)
     m_pszPath = path.data();
     m_baseAddress = info->dlpi_addr;
 
-    auto module = dlmount(m_pszModule.c_str());
-    GetModuleInformation(module, &m_base, &m_size, m_sections);
-
-    const bool should_read_from_disk = std::any_of(modules_to_read_from_disk.begin(), modules_to_read_from_disk.end(), [&](const auto& i) {
-        return m_pszModule == i;
-    });
-
-    std::vector<std::uint8_t> disk_data{};
-    if (should_read_from_disk)
+    // By the path dl_iterate_phdr reported: a module without a SONAME (e.g. a leftover libserver_valve.so) is not
+    // found by its basename.
+    auto module = dlopen(m_pszPath.c_str(), RTLD_NOW | RTLD_NOLOAD);
+    if (module == nullptr)
     {
-        std::ifstream stream(m_pszPath, std::ios::in | std::ios::binary);
-        if (!stream.good())
-        {
-            CSSHARP_CORE_ERROR("Cannot open file {}", m_pszPath);
-            return;
-        }
-        disk_data.reserve(std::filesystem::file_size(m_pszPath));
-        disk_data.assign((std::istreambuf_iterator(stream)), std::istreambuf_iterator<char>());
+        CSSHARP_CORE_WARN("Skipping module {}: cannot reopen it ({})", m_pszPath, dlerror());
+        return;
     }
+    GetModuleInformation(module, m_sections);
 
     for (auto i = 0; i < info->dlpi_phnum; i++)
     {
@@ -336,27 +269,7 @@ CModule::CModule(std::string_view path, dl_phdr_info* info)
 
         if (!is_executable || !is_readable) continue;
 
-        auto size = info->dlpi_phdr[i].p_filesz;
-        auto* data = reinterpret_cast<std::uint8_t*>(address);
-
-        auto& segment = m_vecSegments.emplace_back();
-
-        segment.address = address;
-        segment.bytes.reserve(size);
-
-        if (should_read_from_disk)
-        {
-            if (auto bytes = GetOriginalBytes(disk_data, address - m_baseAddress, size))
-            {
-                CSSHARP_CORE_INFO("Copying bytes from disk for {}", m_pszPath);
-                segment.bytes = bytes.value();
-                continue;
-            }
-            CSSHARP_CORE_ERROR("Cannot get original bytes for {}", m_pszPath);
-            return;
-        }
-
-        segment.bytes.assign(&data[0], &data[size]);
+        m_vecSegments.push_back({ address, reinterpret_cast<const std::uint8_t*>(address), info->dlpi_phdr[i].p_filesz });
     }
 
     if (m_fnCreateInterface == nullptr) return;
@@ -450,6 +363,34 @@ void CModule::DumpSymbols(ElfW(Dyn) * dyn)
         return lastSymbol;
     };
 
+    m_dynamicTables.base = m_baseAddress;
+    for (auto* entry = dyn; entry->d_tag != DT_NULL; ++entry)
+    {
+        switch (entry->d_tag)
+        {
+            case DT_RELA:
+                m_dynamicTables.rela = reinterpret_cast<const void*>(entry->d_un.d_ptr);
+                break;
+            case DT_RELASZ:
+                m_dynamicTables.relaSize = entry->d_un.d_val;
+                break;
+            case DT_JMPREL:
+                m_dynamicTables.jmprel = reinterpret_cast<const void*>(entry->d_un.d_ptr);
+                break;
+            case DT_PLTRELSZ:
+                m_dynamicTables.jmprelSize = entry->d_un.d_val;
+                break;
+            case DT_SYMTAB:
+                m_dynamicTables.symbols = reinterpret_cast<const void*>(entry->d_un.d_ptr);
+                break;
+            case DT_STRTAB:
+                m_dynamicTables.strings = reinterpret_cast<const char*>(entry->d_un.d_ptr);
+                break;
+            default:
+                break;
+        }
+    }
+
     ElfW(Sym) * symbols{};
     ElfW(Word) * hash_ptr{};
 
@@ -504,46 +445,65 @@ void CModule::DumpSymbols(ElfW(Dyn) * dyn)
 }
 #endif
 
-std::optional<std::vector<std::uint8_t>>
-CModule::GetOriginalBytes(const std::vector<std::uint8_t>& disk_data, std::uintptr_t rva, std::size_t size)
+MappedFile::MappedFile(const std::string& path)
 {
-    auto get_file_ptr_from_rva = [](std::uint8_t* data, std::uintptr_t address) -> std::optional<std::uintptr_t> {
 #ifdef _WIN32
-        // thank you praydog
-        // https://github.com/cursey/kananlib/blob/b0323a0b005fc9e3944e0ea36dcc98eda4b84eea/src/Module.cpp#L176
-
-        const auto dos_header = reinterpret_cast<PIMAGE_DOS_HEADER>(data);
-        const auto nt_header = reinterpret_cast<PIMAGE_NT_HEADERS>(&data[dos_header->e_lfanew]);
-        auto section = IMAGE_FIRST_SECTION(nt_header);
-        for (auto i = 0; i < nt_header->FileHeader.NumberOfSections; i++, section++)
+    const auto file = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    LARGE_INTEGER size{};
+    if (GetFileSizeEx(file, &size) && size.QuadPart > 0)
+    {
+        if (const auto mapping = CreateFileMappingA(file, nullptr, PAGE_READONLY, 0, 0, nullptr))
         {
-            auto section_size = section->Misc.VirtualSize;
-            if (section_size == 0)
-            {
-                section_size = section->SizeOfRawData;
-            }
-
-            if (address >= section->VirtualAddress && address < static_cast<uintptr_t>(section->VirtualAddress) + section_size)
-            {
-                const auto delta = section->VirtualAddress - section->PointerToRawData;
-
-                return reinterpret_cast<std::uintptr_t>(data + (address - delta));
-            }
+            // The view keeps the mapping alive.
+            if (const auto* view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0))
+                m_bytes = { static_cast<const std::uint8_t*>(view), static_cast<std::size_t>(size.QuadPart) };
+            CloseHandle(mapping);
         }
-        return std::nullopt;
+    }
+    CloseHandle(file);
 #else
-        // on linux you can just read from rva
-        return reinterpret_cast<std::uintptr_t>(data + address);
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd == -1) return;
+    struct stat st{};
+    if (fstat(fd, &st) == 0 && st.st_size > 0)
+    {
+        if (auto* map = mmap(nullptr, static_cast<std::size_t>(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0); map != MAP_FAILED)
+            m_bytes = { static_cast<const std::uint8_t*>(map), static_cast<std::size_t>(st.st_size) };
+    }
+    close(fd);
 #endif
-    };
+}
 
-    const auto disk_ptr = get_file_ptr_from_rva(const_cast<std::uint8_t*>(disk_data.data()), rva);
-    if (!disk_ptr) return std::nullopt;
+MappedFile::~MappedFile()
+{
+    if (m_bytes.empty()) return;
+#ifdef _WIN32
+    UnmapViewOfFile(m_bytes.data());
+#else
+    munmap(const_cast<std::uint8_t*>(m_bytes.data()), m_bytes.size());
+#endif
+}
 
-    const auto disk_bytes = reinterpret_cast<std::uint8_t*>(*disk_ptr);
-    std::vector<std::uint8_t> result{ &disk_bytes[0], &disk_bytes[size] };
-
-    return result;
+const std::vector<vtable::CodeSegment>& CModule::GetSegments()
+{
+    // Plugins may scan from any thread.
+    std::call_once(m_fileMapped, [this] {
+        m_file.emplace(m_pszPath);
+        for (auto& segment : m_vecSegments)
+        {
+            if (const auto* copy = PristineCopyOf(m_file->Bytes(), segment.address - m_baseAddress, segment.data, segment.size))
+            {
+                segment.data = copy;
+                continue;
+            }
+            // Never scan a misaligned copy: signatures would resolve to the wrong address.
+            CSSHARP_CORE_ERROR("On-disk bytes for {} at {:#x} are missing or do not match the loaded image, scanning loaded bytes",
+                               m_pszPath, segment.address);
+        }
+    });
+    return m_vecSegments;
 }
 
 void* CModule::FindSignature(const char* signature)
@@ -553,98 +513,23 @@ void* CModule::FindSignature(const char* signature)
         return nullptr;
     }
 
-    for (const auto& segment : m_vecSegments)
+    // Reject invalid patterns before scanning, so they cannot match as garbage bytes.
+    const auto pattern = ParseSignature(signature);
+    if (pattern.empty()) [[unlikely]]
     {
-        if (auto address = KHook::LookupSignature(reinterpret_cast<void*>(segment.address), segment.bytes.size(), signature))
-            return address;
-    }
-
-    auto pData = CGameConfig::HexToByte(signature);
-    if (pData.empty()) [[unlikely]]
-    {
-        CSSHARP_CORE_ERROR("Cannot convert signture \"{}\" to bytes", signature);
+        CSSHARP_CORE_ERROR("Cannot convert signature \"{}\" to bytes", signature);
         return nullptr;
     }
 
-    auto pOld = this->FindSignature(pData);
-    auto pNew = this->FindSignatureAlternative(pData);
-
-    if (pOld != pNew)
+    for (const auto& segment : GetSegments())
     {
-        CSSHARP_CORE_DEBUG(
-            "Signature {} found different pointers using different signature scanning methods. Found old address: {}, new address: {}",
-            signature, (void*)pOld, (void*)pNew);
+        if (const auto* match = FindPattern(segment.data, segment.size, pattern))
+            return reinterpret_cast<void*>(segment.address + static_cast<std::uintptr_t>(match - segment.data));
     }
-
-    if (pNew)
-    {
-        return pNew;
-    }
-
-    return pOld;
-}
-
-void* CModule::FindSignature(const std::vector<int16_t>& sigBytes)
-{
-    for (auto&& segment : m_vecSegments)
-    {
-        const auto size = segment.bytes.size();
-        auto* data = segment.bytes.data();
-
-        auto first_byte = sigBytes[0];
-        std::uint8_t* end = data + size - sigBytes.size();
-
-        for (std::uint8_t* current = data; current <= end; ++current)
-        {
-            if (first_byte != -1) current = std::find(current, end, first_byte);
-
-            if (current == end)
-            {
-                break;
-            }
-
-            if (std::equal(sigBytes.begin() + 1, sigBytes.end(), current + 1, [](auto opt, auto byte) {
-                return opt == -1 || opt == byte;
-            }))
-            {
-                return reinterpret_cast<void*>(current - data + segment.address);
-            }
-        }
-    }
-
-    return nullptr;
-}
-
-void* CModule::FindSignatureAlternative(const std::vector<int16_t>& sigBytes)
-{
-    if (m_base == 0 || m_size == 0)
-    {
-        return nullptr;
-    }
-
-    auto* data = reinterpret_cast<std::uint8_t*>(m_base);
-    const auto size = m_size;
-
-    auto first_byte = sigBytes[0];
-    std::uint8_t* end = data + size - sigBytes.size();
-
-    for (std::uint8_t* current = data; current <= end; ++current)
-    {
-        if (first_byte != -1) current = std::find(current, end, first_byte);
-
-        if (current == end)
-        {
-            break;
-        }
-
-        if (std::equal(sigBytes.begin() + 1, sigBytes.end(), current + 1, [](auto opt, auto byte) {
-            return opt == -1 || opt == byte;
-        }))
-        {
-            return reinterpret_cast<void*>(current - data + (std::uintptr_t)m_base);
-        }
-    }
-
+#ifdef _WIN32
+    // As before, Windows also finds plugin signatures anywhere else in the loaded image (data sections, headers).
+    if (const auto* match = FindPattern(static_cast<const std::uint8_t*>(m_base), m_size, pattern)) return const_cast<std::uint8_t*>(match);
+#endif
     return nullptr;
 }
 
@@ -775,56 +660,65 @@ void* CModule::FindVirtualTable(const std::string& name)
     Warning("Failed to find RTTI Complete Object Locator for %s\n", name.c_str());
     return nullptr;
 }
+
+const elf::RelocatedWords& CModule::Relocations()
+{
+    if (!m_relocations) m_relocations.emplace();
+    return *m_relocations;
+}
+
+rtti::VtableLookup CModule::LookupVirtualTable(const std::string& name)
+{
+    const auto address = reinterpret_cast<std::uintptr_t>(FindVirtualTable(name));
+    return { address, address != 0 ? 1u : 0u };
+}
 #endif
 
 #ifndef _WIN32
-void* CModule::FindVirtualTable(const std::string& name)
+const elf::RelocatedWords& CModule::Relocations()
 {
-    auto readOnlyData = GetSection(".rodata");
-    auto readOnlyRelocations = GetSection(".data.rel.ro");
+    if (!m_relocations)
+        m_relocations.emplace(m_dynamicTables, [](std::string_view name) {
+            return reinterpret_cast<std::uintptr_t>(dlsym(RTLD_DEFAULT, std::string(name).c_str()));
+        });
+    return *m_relocations;
+}
 
-    if (!readOnlyData || !readOnlyRelocations)
+rtti::VtableLookup CModule::LookupVirtualTable(const std::string& name)
+{
+    std::vector<rtti::MemoryRegion> names;
+    std::vector<rtti::MemoryRegion> data;
+    for (const auto& section : m_sections)
+    {
+        const rtti::MemoryRegion region{ static_cast<const std::uint8_t*>(section.m_pBase), section.m_iSize };
+        if (section.m_szName == ".rodata") names.push_back(region);
+        else if (section.m_szName == ".data.rel.ro" || section.m_szName == ".data.rel.ro.local")
+            data.push_back(region);
+    }
+
+    if (names.empty() || data.empty())
     {
         Warning("Failed to find .rodata or .data.rel.ro section\n");
+        return {};
+    }
+
+    return rtti::FindPrimaryVtable(name, names, data);
+}
+
+void* CModule::FindVirtualTable(const std::string& name)
+{
+    const auto lookup = LookupVirtualTable(name);
+    if (lookup.Ambiguous())
+    {
+        Warning("Ambiguous vtable for %s: %zu primary vtables match\n", name.c_str(), lookup.matchCount);
         return nullptr;
     }
-
-    std::string decoratedTableName = std::to_string(name.length()) + name;
-
-    SignatureIterator sigIt(readOnlyData->m_pBase, readOnlyData->m_iSize, (const byte*)decoratedTableName.c_str(),
-                            decoratedTableName.size() + 1);
-    void* classNameString = sigIt.FindNext(false);
-
-    if (!classNameString)
+    if (!lookup.Found())
     {
-        Warning("Failed to find type descriptor for %s\n", name.c_str());
+        Warning("Failed to find vtable for %s\n", name.c_str());
         return nullptr;
     }
-
-    SignatureIterator sigIt2(readOnlyRelocations->m_pBase, readOnlyRelocations->m_iSize, (const byte*)&classNameString, sizeof(void*));
-    void* typeName = sigIt2.FindNext(false);
-
-    if (!typeName)
-    {
-        Warning("Failed to find type name for %s\n", name.c_str());
-        return nullptr;
-    }
-
-    void* typeInfo = (void*)((uintptr_t)typeName - 0x8);
-
-    for (const auto& sectionName : { std::string_view(".data.rel.ro"), std::string_view(".data.rel.ro.local") })
-    {
-        auto section = GetSection(sectionName);
-        if (!section) continue;
-
-        SignatureIterator sigIt3(section->m_pBase, section->m_iSize, (const byte*)&typeInfo, sizeof(void*));
-
-        while (void* vtable = sigIt3.FindNext(false))
-            if (*(int64_t*)((uintptr_t)vtable - 0x8) == 0) return (void*)((uintptr_t)vtable + 0x8);
-    }
-
-    Warning("Failed to find vtable for %s\n", name.c_str());
-    return nullptr;
+    return reinterpret_cast<void*>(lookup.address);
 }
 #endif
 

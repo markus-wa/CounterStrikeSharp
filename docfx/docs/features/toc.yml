@@ -12,3 +12,6 @@
 
 - name: Shared Plugin API
   href: shared-plugin-api.md
+
+- name: Plugin Mode and Proxy Mode
+  href: plugin-mode-and-proxy-mode.md

@@ -20,6 +20,7 @@
 #include "scripting/script_engine.h"
 #include "igameevents.h"
 #include "core/function.h"
+#include "core/managers/con_command_manager.h"
 
 namespace counterstrikesharp {
 
@@ -44,7 +45,7 @@ extern std::vector<IGameEvent*> managed_game_events;
 
 extern size_t GetVirtualFunctionCacheSize();
 
-CON_COMMAND(css_dump_leaks, "dump css leaks")
+CSS_CON_COMMAND(css_dump_leaks, "dump css leaks")
 {
     auto virtualFunctionCount = GetVirtualFunctionCacheSize();
     Msg("===== Dumping leaks =====\n");

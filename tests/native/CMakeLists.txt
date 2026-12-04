@@ -88,6 +88,14 @@ add_executable(native_tests ${CSSHARP_TEST_SOURCES} ${CSSHARP_TESTED_SOURCES})
 find_package(Threads REQUIRED)
 target_link_libraries(native_tests PRIVATE zydis monocypher Threads::Threads)
 
+# The fast exit at quit (Linux) pins the library it is in, so it is tested from one, as the core is.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_library(css_fast_exit_test SHARED ${CSSHARP_ROOT}/src/core/fast_exit.cpp)
+    target_include_directories(css_fast_exit_test PRIVATE ${CSSHARP_ROOT}/src)
+    target_sources(native_tests PRIVATE fast_exit_test.cpp)
+    target_link_libraries(native_tests PRIVATE css_fast_exit_test dl)
+endif()
+
 target_include_directories(native_tests PRIVATE
     ${CSSHARP_ROOT}/src
     ${CSSHARP_ROOT}/libraries/doctest

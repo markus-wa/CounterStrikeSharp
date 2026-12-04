@@ -12,6 +12,8 @@
 #
 # Install (applied to the server copy only, never to this checkout):
 #   --gamedata FILE         Install FILE as gamedata.json instead of the built one.
+#   --gamedata-cache DIR    Install DIR as the Gamedata cache (gamedata/cache), e.g. a previous run's
+#                           gamedata-cache output, to boot as a second start would.
 #   --gamedata-jq FILTER    Apply a jq filter to the installed gamedata.json. Repeatable,
 #                           applied in order. Examples:
 #                             'del(.Host_Say)'                              key missing
@@ -55,14 +57,16 @@
 #   --require-smoke-pass    Fail when the smoke test reports any failed test.
 #
 # Output:
-#   --out DIR               Output dir (default: $CSS_E2E_HOME/runs/<timestamp>).
+#   --out DIR               Output dir (default: $CSS_E2E_HOME/runs/<timestamp>). Holds the logs and,
+#                           when the server wrote one, the Gamedata cache as gamedata-cache/.
 #
 # Exit codes: 0 ok, 1 setup/build error, 2 boot failure (exit or timeout before load),
 #             3 server died after load, 4 smoke test timed out, 5 checks failed.
 #
 # Environment:
 #   CSS_E2E_HOME        Cache root (default ~/.cache/cssharp-e2e): build dirs, downloads, server copy.
-#   CSS_E2E_SERVER_SRC  Pristine server install to copy once (default ~/.cache/cs2-14201). Never written.
+#   CSS_E2E_SERVER_SRC  Pristine server install to copy (default ~/.cache/cs2-14201); copied again when its
+#                       game/csgo/steam.inf changes (another build). Never written.
 #   CSS_E2E_LOCK        Lock file serialising server runs (default ~/.cache/cssharp-e2e.lock).
 #   CSS_E2E_S2SDK_SHA   s2sdk commit used for the native build (default: alliedmodders/s2sdk#128 head).
 #                       Harness-only override; the libraries/hl2sdk-cs2 submodule pointer is not used.
@@ -102,11 +106,13 @@ STEAMCLIENT=${CSS_E2E_STEAMCLIENT:-$HOME/.cache/cs2-poc-steamcmd/linux64/steamcl
 do_build=1 build_only=0 do_smoke=1 require_pass=0
 map=de_dust2 boot_timeout=180 smoke_timeout=900 settle=10 out=""
 gamedata_file=""
+gamedata_cache=""
 gamedata_jq=() core_jq=() server_patches=() plugins=() plugin_projects=() execs=() server_args=() removals=()
 # Boot is done when every one of these extended regexes matches a console line.
 ready=('Finished loading plugin Native Tests' 'Host activate: Loading \(')
 expect=() expect_not=() checks=()
 
+flags=${*@Q} # for summary.txt, so runs can be filtered by how they were started
 die() { echo "e2e: $*" >&2; exit 1; }
 log() { echo "e2e: $*" >&2; }
 
@@ -115,6 +121,7 @@ while [ $# -gt 0 ]; do
         --no-build) do_build=0 ;;
         --build-only) build_only=1 ;;
         --gamedata) gamedata_file=$(realpath "$2"); shift ;;
+        --gamedata-cache) gamedata_cache=$(realpath "$2"); shift ;;
         --gamedata-jq) gamedata_jq+=("$2"); shift ;;
         --core-jq) core_jq+=("$2"); shift ;;
         --server-patch) server_patches+=("$2"); shift ;;
@@ -207,7 +214,10 @@ build_native() {
 }
 
 # The API's compat check rewrites CompatibilitySuppressions.xml in the checkout; the harness skips it.
+# No compiler server or MSBuild node outlives a build: they would inherit the build lock's fd and hold the lock
+# for every other run until they idle out (or forever, while other builds keep the compiler server busy).
 DOTNET_PROPS="-p:ApiCompatValidateAssemblies=false -p:GenerateCompatibilitySuppressionFile=false"
+DOTNET_PROPS+=" -p:UseSharedCompilation=false -nodeReuse:false"
 
 # Build a managed project with bin/obj outside the checkout; prints the output dir.
 build_managed_project() {
@@ -292,7 +302,12 @@ fi
 
 # The server copy is made once. On copy-on-write filesystems it is a reflink
 # copy (no shared data at all). Otherwise it is a hardlink copy whose small
-# files (the ones a server may rewrite) are replaced by private copies.
+# files (the ones a server may rewrite) are replaced by private copies. It is made again when the pristine server
+# moved to another build (its steam.inf differs from the copy's), e.g. after a steamcmd update.
+if [ -e "$SERVER/.ready" ] && ! cmp -s "$SERVER_SRC/game/csgo/steam.inf" "$SERVER/game/csgo/steam.inf"; then
+    log "pristine server $SERVER_SRC is on another build than the copy"
+    rm -f "$SERVER/.ready"
+fi
 if [ ! -e "$SERVER/.ready" ]; then
     [ -x "$SERVER_SRC/game/bin/linuxsteamrt64/cs2" ] || die "no server at $SERVER_SRC"
     log "creating server copy $SERVER from $SERVER_SRC"
@@ -375,14 +390,15 @@ for r in "${removals[@]}"; do
 done
 
 css_cfg=$addons/counterstrikesharp/configs
-# Auto update would overwrite the gamedata under test.
-jq '.AutoUpdateEnabled = false' "$css_cfg/core.example.json" >"$css_cfg/core.json"
+# Boot on the gamedata under test (cases opt into a local feed with --core-jq).
+jq '.GamedataFeedEnabled = false' "$css_cfg/core.example.json" >"$css_cfg/core.json"
 for f in "${core_jq[@]}"; do
     jq "$f" "$css_cfg/core.json" >"$css_cfg/core.json.tmp" && mv "$css_cfg/core.json.tmp" "$css_cfg/core.json"
 done
 
 gd=$addons/counterstrikesharp/gamedata/gamedata.json
 [ -n "$gamedata_file" ] && cp "$gamedata_file" "$gd"
+[ -n "$gamedata_cache" ] && cp -r "$gamedata_cache" "$(dirname "$gd")/cache"
 for f in "${gamedata_jq[@]}"; do
     jq "$f" "$gd" >"$gd.tmp" || die "gamedata jq filter failed: $f"
     mv "$gd.tmp" "$gd"
@@ -531,6 +547,7 @@ shutdown_exit=$server_exit
 cp "$native_log" "$out/counterstrikesharp-native.log" 2>/dev/null || true
 # As the server left it, to compare with gamedata.installed.json (the runtime never writes Gamedata).
 cp "$gd" "$out/gamedata.after-run.json" 2>/dev/null || true
+[ -d "$(dirname "$gd")/cache" ] && cp -r "$(dirname "$gd")/cache" "$out/gamedata-cache"
 if [ -d "$addons/counterstrikesharp/logs" ]; then
     cp -a "$addons/counterstrikesharp/logs" "$out/css-logs"
 fi
@@ -577,6 +594,7 @@ if [ "$check_failures" -gt 0 ] && [ "$rc" = 0 ]; then status="$check_failures ch
 {
     echo "status: $status"
     echo "exit: $rc"
+    echo "flags: $flags"
     echo "build: $(cat "$PKG/BUILD")"
     echo "map: $map port: $port"
     echo "boot_seconds: $boot_secs"

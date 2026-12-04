@@ -18,7 +18,10 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include <nlohmann/json.hpp>
+
 #include "core/core_bindings.h"
+#include "core/core_gamedata.h"
 #include "core/coreconfig.h"
 #include "core/globals.h"
 #include "core/log.h"
@@ -27,16 +30,25 @@
 
 namespace counterstrikesharp {
 
-// The core Resolution Report and the native Engine Feature catalog, as JSON (see bindings::ResolutionReportToJson).
-// Managed reads it once at startup.
+// The core Resolution Report and the native Engine Feature catalog, as JSON (see bindings::ResolutionReportToJson), plus
+// "gamedata": the provenance of the Gamedata the Bindings were resolved against (feed::ProvenanceToJson). Managed
+// reads it once at startup.
 static std::string GetResolutionReport(ScriptContext& script_context)
 {
-    return bindings::ResolutionReportToJson(bindings::CoreResolutionReport(), bindings::NativeEngineFeatures());
+    auto report =
+        nlohmann::json::parse(bindings::ResolutionReportToJson(bindings::CoreResolutionReport(), bindings::NativeEngineFeatures()));
+    report["gamedata"] = feed::ProvenanceToJson(CoreGamedata().provenance);
+    return report.dump();
 }
+
+// The core Gamedata this boot resolved against (the feed's snapshot or the bundled file), so managed GameData lookups
+// read the same Gamedata as native instead of gamedata.json on disk.
+static std::string GetCoreGamedata(ScriptContext& script_context) { return CoreGamedata().bytes; }
 
 // The operator's FailMode: crash. Managed decides (it has the whole Engine Feature catalog), logs the startup report and
 // the fatal error naming the disabled Engine Features, then calls this. Natives are public, so native refuses too:
-// unless the operator set FailMode to crash and a core Binding failed (no Engine Feature can be disabled otherwise).
+// unless the operator set FailMode to crash and a core Binding failed or a Kill Switch is in force (no Engine Feature can
+// be disabled otherwise).
 static void FailModeStopServer(ScriptContext& script_context)
 {
     if (!globals::coreConfig->IsFailModeCrash())
@@ -45,12 +57,18 @@ static void FailModeStopServer(ScriptContext& script_context)
                                         globals::coreConfig->FailMode.c_str());
         return;
     }
-    const auto& bindings = bindings::CoreResolutionReport().Bindings();
-    if (std::none_of(bindings.begin(), bindings.end(), [](const bindings::BindingResult& binding) {
+    const auto& report = bindings::CoreResolutionReport();
+    const bool anyFailed = std::any_of(report.Bindings().begin(), report.Bindings().end(), [](const bindings::BindingResult& binding) {
         return !binding.Resolved();
-    }))
+    });
+    const bool anyKilled =
+        std::any_of(report.KillSwitches().begin(), report.KillSwitches().end(), [](const bindings::EngineFeatureKill& kill) {
+        return !kill.forced;
+    });
+    if (!anyFailed && !anyKilled)
     {
-        script_context.ThrowNativeError("Every core Binding resolved, so no core Engine Feature is disabled: not stopping the server");
+        script_context.ThrowNativeError(
+            "Every core Binding resolved and no Kill Switch is in force, so no core Engine Feature is disabled: not stopping the server");
         return;
     }
 
@@ -63,6 +81,7 @@ static void FailModeStopServer(ScriptContext& script_context)
 
 REGISTER_NATIVES(bindings, {
     ScriptEngine::RegisterNativeHandler("GET_RESOLUTION_REPORT", GetResolutionReport);
+    ScriptEngine::RegisterNativeHandler("GET_CORE_GAMEDATA", GetCoreGamedata);
     ScriptEngine::RegisterNativeHandler("FAIL_MODE_STOP_SERVER", FailModeStopServer);
 })
 } // namespace counterstrikesharp

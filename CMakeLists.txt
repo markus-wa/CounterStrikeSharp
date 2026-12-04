@@ -12,6 +12,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_subdirectory(libraries/spdlog)
 add_subdirectory(libraries/dyncall)
 add_subdirectory(libraries/zydis)
+add_subdirectory(libraries/monocypher)
 
 
 include("makefiles/protobuf.cmake")
@@ -36,8 +37,14 @@ set(SOURCE_FILES
     src/core/coreconfig.cpp
     src/core/gameconfig.h
     src/core/gameconfig.cpp
-    src/core/gameconfig_updater.h
-    src/core/gameconfig_updater.cpp
+    src/core/core_gamedata.h
+    src/core/core_gamedata.cpp
+    src/core/gamedata_feed.h
+    src/core/gamedata_feed.cpp
+    src/core/sha256.h
+    src/core/sha256.cpp
+    src/core/http_client.h
+    src/core/http_client.cpp
     src/core/log.h
     src/core/log.cpp
     src/scripting/script_engine.h
@@ -161,7 +168,12 @@ elseif(WIN32)
 endif()
 
 # Libraries
-target_link_libraries(${PROJECT_NAME} ${COUNTER_STRIKE_SHARP_LINK_LIBRARIES} Protobufs zydis)
+target_link_libraries(${PROJECT_NAME} ${COUNTER_STRIKE_SHARP_LINK_LIBRARIES} Protobufs zydis monocypher)
+
+# The Gamedata Feed seq this release was built against (core/core_gamedata.cpp): boot rejects a lower seq even when the
+# Gamedata cache holds no accepted index. Release builds pass -DCSSHARP_GAMEDATA_SEQ_FLOOR=<seq>.
+set(CSSHARP_GAMEDATA_SEQ_FLOOR 0 CACHE STRING "Lowest Gamedata Feed seq this build accepts")
+target_compile_definitions(${PROJECT_NAME} PRIVATE CSSHARP_GAMEDATA_SEQ_FLOOR=${CSSHARP_GAMEDATA_SEQ_FLOOR}ULL)
 
 add_custom_command(
     TARGET ${PROJECT_NAME} PRE_BUILD

@@ -49,7 +49,7 @@ echo "== contract: valid gamedata"
 
 echo "== contract: gamedata without fingerprint windows"
 "$run" "$@" --no-build \
-    --gamedata-jq 'with_entries(.value |= del(.vtable))' \
+    --gamedata-jq 'map_values(if type == "object" then del(.vtable) else . end)' \
     --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, [0-9]+ unverified$' \
     --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
     --expect-no-log '[Hh]ealed|[0-9]+ of [0-9]+ failed|cssharp\.[a-z-]+/[a-z-]+ (is )?disabled|is not a Slot Binding' \

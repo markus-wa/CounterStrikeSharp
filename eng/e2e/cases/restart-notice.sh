@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end cases for the Gamedata Feed poll while the server runs (GamedataFeedPollMinutes), with
 # RestartNoticeTestPlugin, against a local feed signed with the data repo's test key by its publisher (passed as
-# GamedataFeedPublicKeys: the core trusts it only when configured).
+# GamedataFeedPublicKeys: the core trusts it only when configured; and as the publisher's --trust-key for seq 2, which
+# needs cssharp-gamedata with --trust-key, markus-wa/cssharp-gamedata#13).
 #
 #   eng/e2e/cases/restart-notice.sh [run.sh options...]     e.g. --no-build
 #   CSS_E2E_GAMEDATA_REPO   the cssharp-gamedata checkout (default ~/dev/markus-wa/cssharp-gamedata)
@@ -41,11 +42,13 @@ mkdir -p "$(dirname "$snapshot")"
 jq -n --arg patch "$patch" '{patchVersion: $patch}' >"$(dirname "$snapshot")/build.json"
 jq 'del(.sourceRevision) + {"E2EFeedMarker": {"offsets": {"linux": 1, "windows": 1}}}' \
     "$repo/configs/addons/counterstrikesharp/gamedata/gamedata.json" >"$snapshot" || exit 1
-publish() { python3 "$gamedata_repo/publisher/publish.py" publish --key "$gamedata_repo/publisher/test-key.pem" "$@" "$work/data"; }
+key=$gamedata_repo/publisher/test-key.pem
+test_key=$(python3 "$gamedata_repo/publisher/publish.py" pubkey "$key" | cut -d' ' -f1) || exit 1
+publish() { python3 "$gamedata_repo/publisher/publish.py" publish --key "$key" "$@" "$work/data"; }
 publish --out "$work/v1" || exit 1
 jq '.E2EFeedMarker.offsets.linux = 2 | .disabledEngineFeatures = [{"id": "cssharp.player/respawn", "reason": "e2e update"}]' \
     "$snapshot" >"$snapshot.new" && mv "$snapshot.new" "$snapshot" || exit 1
-publish --previous "$work/v1/index.json" --out "$work/v2" || exit 1
+publish --previous "$work/v1/index.json" --trust-key "$test_key" --out "$work/v2" || exit 1
 ln -s v1 "$work/feed"
 
 python3 -I -u -m http.server --bind 127.0.0.1 --directory "$work" "$port" >"$work/httpd.out" 2>"$work/httpd.log" &
@@ -69,7 +72,6 @@ for server in httpd blackhole; do
 done
 blackhole_port=$(sed -n 's/^Serving HTTP (blackhole) port //p' "$work/blackhole.out")
 
-test_key=$(python3 "$gamedata_repo/publisher/publish.py" pubkey "$gamedata_repo/publisher/test-key.pem" | cut -d' ' -f1) || exit 1
 feed() { echo ".GamedataFeedEnabled = true | .GamedataFeedUrl = \"$1\" | .GamedataFeedPollMinutes = 1 | .GamedataFeedPublicKeys = [\"$test_key\"]"; }
 status=0
 case_run() {

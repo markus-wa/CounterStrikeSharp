@@ -16,7 +16,8 @@
 #               keeps working, `meta load` of it again is refused because the core already runs, and at quit the core is
 #               not stopped through the dropped plugin's freed hooks.
 # At quit each case checks that the engine got past unloading Metamod's plugins (CNetworkSystem::Shutdown), not the exit
-# code: plain Plugin Mode quits end in 137 or 139 at times after that line, unrelated to unloading (ticket 20).
+# code: quits sometimes hang after that line in tier0's heap teardown in exit() and are killed (137), unrelated to
+# unloading; 139 at quit has only been seen after force_unload or an unload and reload (ticket 20).
 # Exits non-zero if any case fails; each case's output dir is printed by run.sh.
 set -uo pipefail
 

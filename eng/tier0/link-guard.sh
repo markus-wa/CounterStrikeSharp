@@ -39,9 +39,9 @@ for sym in $imported; do
         *)
             echo "::error::New tier0 import $(named "$sym"). Define it in-tree: a row of src/core/tier0_shim.h or own code in src/core/tier0_linux.cpp." ;;
     esac
-    # What `ld -y` would say: the objects that reference it, the core's own and the SDK's static libraries'.
+    # What `ld -y` would say: the core's objects that reference it.
     find "$build/CMakeFiles/counterstrikesharp.dir" -name '*.o' -print0 |
-        xargs -0 nm -A --undefined-only "$root"/libraries/hl2sdk-cs2/lib/linux64/*.a |
+        xargs -0 nm -A --undefined-only |
         awk -v s="$sym" '$NF == s { sub(/:[^:]*$/, "", $1); print "  referenced by " $1 }' | sed "s| $root/| |" || true
     status=1
 done

@@ -15,8 +15,9 @@
  */
 
 // The Linux side of the tier0 shim (core/tier0_shim.h): every tier0 symbol the core uses, defined here with the core's
-// hidden visibility. Functions only Valve's tier0 can do are table rows: a trampoline jumping through a slot this file
-// fills at load. The rest is own code, including the Utl type members the engine sees through our ConVars and KeyValues.
+// hidden visibility. Functions whose tier0 behaviour the engine relies on (formatting and parsing it sees through our
+// ConVars and KeyValues, logging, the command line) are table rows: a trampoline jumping through a slot this file fills
+// at load, with tier0's export or else the own fallback. The rest is own code, including the Utl type members.
 
 #include <dlfcn.h>
 #include <malloc.h>

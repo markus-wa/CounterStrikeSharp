@@ -33,7 +33,7 @@ namespace counterstrikesharp {
 
 // The core Resolution Report and the native Engine Feature catalog, as JSON (see bindings::ResolutionReportToJson), plus
 // "gamedata": the provenance of the Gamedata the Bindings were resolved against (feed::ProvenanceToJson), and "tier0": the
-// tier0 shim's carried rows (tier0::FormatCarried). Managed reads it once at startup.
+// tier0 shim's carried rows (tier0::FormatCarried). Managed reads it at startup and again on OnResolutionReportChanged.
 static std::string GetResolutionReport(ScriptContext& script_context)
 {
     auto report =

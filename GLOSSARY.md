@@ -9,7 +9,7 @@ The per-OS table of signatures and offsets that tells CounterStrikeSharp where g
 _Avoid_: config, sigs file
 
 **Binding**:
-One Gamedata entry resolved against the game binary: a signature, an offset, a vtable slot, or a schema field. It either resolves or fails.
+One Gamedata entry resolved against the game binary: a signature, an offset, a vtable slot, or a schema field. A struct layout checked by a Layout Check is a Binding too. It either resolves or fails.
 _Avoid_: sig (for the concept), gamedata entry, address
 
 **Slot Binding**:
@@ -18,7 +18,11 @@ _Avoid_: vfunc offset, hook index (not every Gamedata "offset" is a Slot Binding
 
 **Vtable Check**:
 The boot-time verification of a class's live vtable against the expected fingerprints of the slots we use.
-_Avoid_: layout check, size check
+_Avoid_: size check; not a Layout Check (that is about struct layouts)
+
+**Layout Check**:
+The boot-time verification of an engine struct layout CounterStrikeSharp relies on outside the schema fields: its value read from the schema system, or confirmed by a self-test. A layout that can't be derived or fails its self-test fails its Binding with the failure reason `LayoutMismatch`, which disables only the Engine Features that depend on it.
+_Avoid_: struct check, size check
 
 **Heal**:
 A Slot Binding resolved at a different index than Gamedata states, because its expected fingerprint window matched exactly once nearby. Reported with its evidence; never written back to Gamedata at runtime.

@@ -81,9 +81,9 @@ void RunIdentitySelfTest(CEntityInstance* entity)
     // Reads inside the live entity and its identity only; the chunk array is checked in the child.
     const auto* identity = Read<const void*>(entity, *instanceIdentity);
     if (identity == nullptr) return;
-    const auto index = Read<std::uint32_t>(identity, *handleOffset) & 0x7FFF;
-    if (index % 512 == 0) return; // the first entity of a chunk would not show the identity size
-    const auto* chunks = reinterpret_cast<const void* const*>(&globals::entitySystem->m_EntityList);
+    const auto index = Read<std::uint32_t>(identity, *handleOffset) & kEntityHandleIndexMask;
+    if (index % kIdentitiesPerChunk == 0) return; // the first entity of a chunk would not show the identity size
+    const auto* chunks = reinterpret_cast<const void* const*>(globals::entitySystem->m_EntityList.m_pIdentityChunks);
     const EntityLayout layout{ .identitySize = *identitySize, .handleOffset = *handleOffset, .instanceIdentity = *instanceIdentity };
     RunLate(kIdentityKeys, [=] {
         return CheckEntityIdentity(entity, chunks, layout);

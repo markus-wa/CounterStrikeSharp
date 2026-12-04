@@ -39,7 +39,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Packaging and install, Rollout)
   - Fixed (D08): the link to `../features/plugin-mode-and-proxy-mode.md` resolves (page and features toc on spec-d); added a `Server.HostMode` pointer.
   - Fixed (D10): `-css_fail_closed` is a bare switch (`-css_fail_closed 0` is still on, the `+` form is not the flag), read only by the Proxy, so a game update that drops the line drops the protection (vanilla or Plugin Mode).
   - Fixed (standards): the fail-open text no longer says "logs one line" (the Proxy also logs `Loader status: mode=none`); the above-Metamod text names the boot checker warning (`gameinfo=above_metamod`) instead of "silently".
-  - Write path (D10's open item): Proxy-only, documented as a Known issue under Enabling Proxy Mode (stay in Plugin Mode if you rely on demos or `writeid`). The engine's DEFAULT_WRITE_PATH/GAME is the first `Game` line; Metamod fixes it after load (`provider_source2.cpp:90-135`), the Proxy does not, and under Metamod, Metamod's fix-up then picks the Proxy dir as first GAME path. The fix is ticket 19 (in flight).
+  - Write path (D10's open item): Proxy-only, documented as a Known issue under Enabling Proxy Mode (stay in Plugin Mode if you rely on demos or `writeid`). The engine's DEFAULT_WRITE_PATH/GAME is the first `Game` line; Metamod fixes it after load (`provider_source2.cpp:90-135`), the Proxy does not, and under Metamod, Metamod's fix-up then picks the Proxy dir as first GAME path. Fixed by ticket 19 (PR #73, 333b7da3): in Proxy Mode the core resets the write path like Metamod.
 
     | Mode | `-condebug` console.log | `tv_record` demo | `writeid` |
     |---|---|---|---|

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using CounterStrikeSharp.API.Core.Bindings;
 using CounterStrikeSharp.API.Core.Translations;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
@@ -35,7 +36,8 @@ public class CommandManager : ICommandManager
 
         _logger.LogDebug("Registering command {Command}", definition.Name);
 
-        if (!isRegistered)
+        // On a disabled cssharp.commands/add-command the definition is kept but the engine never sees it (logged once).
+        if (!isRegistered && EngineFeatures.Current.CheckRegistration(EngineFeatureNames.CommandsAddCommand, "Command", _logger, this))
         {
             NativeAPI.AddCommand(definition.Name, definition.Description,
                 definition.ExecutableBy == CommandUsage.SERVER_ONLY,
@@ -54,13 +56,18 @@ public class CommandManager : ICommandManager
 
         if (_commandDefinitions[definition.Name].Count == 0)
         {
-            NativeAPI.RemoveCommand(definition.Name, _internalFunctionReference);
+            if (EngineFeatures.IsAvailable(EngineFeatureNames.CommandsAddCommand))
+                NativeAPI.RemoveCommand(definition.Name, _internalFunctionReference);
             _commandDefinitions.Remove(definition.Name);
         }
     }
 
     private void HandleCommandInternal(int playerSlot, IntPtr commandInfo)
     {
+        // A player's command (slot not -1) names its caller, an entity lookup.
+        if (!ListenerEngineFeatures.CanBuildEntityArguments(EngineFeatures.Current, playerSlot != -1, "Commands run by players", _logger, this))
+            return;
+
         var caller = (playerSlot != -1) ? Utilities.GetPlayerFromSlot(playerSlot) : null;
         var info = new CommandInfo(commandInfo, caller);
 

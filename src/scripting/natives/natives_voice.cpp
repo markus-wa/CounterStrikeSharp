@@ -19,15 +19,25 @@
 
 #include "core/managers/player_manager.h"
 #include "scripting/autonative.h"
+#include "scripting/engine_feature_natives.h"
 #include "scripting/script_engine.h"
 
 namespace counterstrikesharp {
+
+// A controller's player slot (its entity index - 1).
+static int SlotOf(const entities::EntityLayout& layout, const CEntityInstance* controller)
+{
+    return entities::HandleOf(layout, controller).GetEntryIndex() - 1;
+}
 
 void SetClientListening(ScriptContext& scriptContext)
 {
     auto receiver = scriptContext.GetArgument<CEntityInstance*>(0);
     auto sender = scriptContext.GetArgument<CEntityInstance*>(1);
     auto listen = scriptContext.GetArgument<ListenOverride>(2);
+    if (!RequireEngineFeature(scriptContext, bindings::features::PlayerSetListening)) return;
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return;
 
     if (!receiver)
     {
@@ -41,11 +51,15 @@ void SetClientListening(ScriptContext& scriptContext)
         return;
     }
 
-    auto iSenderSlot = sender->GetEntityIndex().Get() - 1;
+    auto iSenderSlot = SlotOf(*layout, sender);
 
-    if (iSenderSlot < 0 || iSenderSlot >= globals::getGlobalVars()->maxClients) scriptContext.ThrowNativeError("Invalid sender");
+    if (iSenderSlot < 0 || iSenderSlot >= globals::playerManager.MaxClients())
+    {
+        scriptContext.ThrowNativeError("Invalid sender");
+        return;
+    }
 
-    auto pPlayer = globals::playerManager.GetPlayerBySlot(receiver->GetEntityIndex().Get() - 1);
+    auto pPlayer = globals::playerManager.GetPlayerBySlot(SlotOf(*layout, receiver));
 
     if (pPlayer == nullptr)
     {
@@ -60,6 +74,8 @@ ListenOverride GetClientListening(ScriptContext& scriptContext)
 {
     auto receiver = scriptContext.GetArgument<CEntityInstance*>(0);
     auto sender = scriptContext.GetArgument<CEntityInstance*>(1);
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return Listen_Default;
 
     if (!receiver)
     {
@@ -73,11 +89,15 @@ ListenOverride GetClientListening(ScriptContext& scriptContext)
         return Listen_Default;
     }
 
-    auto iSenderSlot = sender->GetEntityIndex().Get() - 1;
+    auto iSenderSlot = SlotOf(*layout, sender);
 
-    if (iSenderSlot < 0 || iSenderSlot >= globals::getGlobalVars()->maxClients) scriptContext.ThrowNativeError("Invalid sender");
+    if (iSenderSlot < 0 || iSenderSlot >= globals::playerManager.MaxClients())
+    {
+        scriptContext.ThrowNativeError("Invalid sender");
+        return Listen_Default;
+    }
 
-    auto pPlayer = globals::playerManager.GetPlayerBySlot(receiver->GetEntityIndex().Get() - 1);
+    auto pPlayer = globals::playerManager.GetPlayerBySlot(SlotOf(*layout, receiver));
 
     if (pPlayer == nullptr)
     {
@@ -92,13 +112,16 @@ void SetClientVoiceFlags(ScriptContext& scriptContext)
 {
     auto client = scriptContext.GetArgument<CEntityInstance*>(0);
     auto flags = scriptContext.GetArgument<VoiceFlag_t>(1);
+    if (!RequireEngineFeature(scriptContext, bindings::features::PlayerSetListening)) return;
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return;
 
     if (!client)
     {
         scriptContext.ThrowNativeError("Receiver is a null pointer");
         return;
     }
-    auto pPlayer = globals::playerManager.GetPlayerBySlot(client->GetEntityIndex().Get() - 1);
+    auto pPlayer = globals::playerManager.GetPlayerBySlot(SlotOf(*layout, client));
 
     if (pPlayer == nullptr)
     {
@@ -112,6 +135,8 @@ void SetClientVoiceFlags(ScriptContext& scriptContext)
 VoiceFlag_t GetClientVoiceFlags(ScriptContext& scriptContext)
 {
     auto client = scriptContext.GetArgument<CEntityInstance*>(0);
+    const auto layout = RequireEntityLayout(scriptContext);
+    if (!layout) return VoiceFlag_t{};
 
     if (!client)
     {
@@ -119,11 +144,12 @@ VoiceFlag_t GetClientVoiceFlags(ScriptContext& scriptContext)
         return VoiceFlag_t{};
     }
 
-    auto pPlayer = globals::playerManager.GetPlayerBySlot(client->GetEntityIndex().Get() - 1);
+    auto pPlayer = globals::playerManager.GetPlayerBySlot(SlotOf(*layout, client));
 
     if (pPlayer == nullptr)
     {
         scriptContext.ThrowNativeError("Invalid receiver");
+        return VoiceFlag_t{};
     }
 
     return pPlayer->GetVoiceFlags();

@@ -1,4 +1,3 @@
-#include "mm_plugin.h"
 #include "core/globals.h"
 #include "core/managers/player_manager.h"
 #include "core/tick_scheduler.h"
@@ -7,8 +6,6 @@
 #include "scripting/callback_manager.h"
 #include "scripting/dotnet_host.h"
 #include "timer_system.h"
-
-#include <ISmmPlugin.h>
 
 #include "log.h"
 #include "utils/virtual.h"
@@ -26,6 +23,7 @@
 #include <public/entity2/entitysystem.h>
 
 #include "core/hooks.h"
+#include "core/core_bindings.h"
 
 namespace counterstrikesharp {
 
@@ -66,8 +64,7 @@ CDotNetManager dotnetManager;
 ICvar* cvars = nullptr;
 ISource2Server* server = nullptr;
 CGlobalEntityList* globalEntityList = nullptr;
-CounterStrikeSharpMMPlugin* mmPlugin = nullptr;
-ISmmAPI* ismm = nullptr;
+IHost* host = nullptr;
 CGameEntitySystem* entitySystem = nullptr;
 CCoreConfig* coreConfig = nullptr;
 CGameConfig* gameConfig = nullptr;
@@ -125,41 +122,26 @@ void Initialize()
     if (!interfaces::pGameResourceServiceServer)
     {
         CSSHARP_CORE_ERROR("Failed to get CGameResourceServiceServer");
-        return;
     }
+}
 
-    GetLegacyGameEventListener = reinterpret_cast<GetLegacyGameEventListener_t*>(
-        modules::server->FindSignature(globals::gameConfig->GetSignature("LegacyGameEventListener")));
+void InitializeHooks()
+{
+    // Each Engine Feature gates on its own Bindings; a miss disables only that feature.
+    GetLegacyGameEventListener = reinterpret_cast<GetLegacyGameEventListener_t*>(bindings::GetBindingAddress("LegacyGameEventListener"));
 
-    if (GetLegacyGameEventListener == nullptr)
-    {
-        CSSHARP_CORE_ERROR("Failed to find signature for \'GetLegacyGameEventListener\'");
-        return;
-    }
+    if (bindings::IsEngineFeatureAvailable(bindings::features::StateChanged))
+        NetworkStateChanged = reinterpret_cast<NetworkStateChanged_t*>(bindings::GetBindingAddress("NetworkStateChanged"));
 
-    GameEventManagerInit = reinterpret_cast<GameEventManagerInit_t*>(
-        modules::server->FindSignature(globals::gameConfig->GetSignature("CGameEventManager_Init")));
+    if (!bindings::ShouldRegisterHooks(bindings::features::GameEvents, "game event hooks")) return;
 
-    if (GameEventManagerInit == nullptr)
-    {
-        CSSHARP_CORE_ERROR("Failed to find signature for \'GameEventManagerInit\'");
-        return;
-    }
-
-    NetworkStateChanged =
-        reinterpret_cast<NetworkStateChanged_t*>(modules::server->FindSignature(globals::gameConfig->GetSignature("NetworkStateChanged")));
-
-    if (NetworkStateChanged == nullptr)
-    {
-        CSSHARP_CORE_ERROR("Failed to find signature for \'NetworkStateChanged\'");
-        return;
-    }
-
+    GameEventManagerInit = reinterpret_cast<GameEventManagerInit_t*>(bindings::GetBindingAddress("CGameEventManager_Init"));
     initializationHooks.AddFunction(reinterpret_cast<void*>(GameEventManagerInit), &OnGameEventManagerInit, &OnGameEventManagerInitialized);
 }
 
 CGlobalVars* getGlobalVars()
 {
+    if (!bindings::IsEngineFeatureAvailable(bindings::features::GlobalVars)) return nullptr;
     INetworkGameServer* server = networkServerService->GetIGameServer();
     if (!server) return nullptr;
     return networkServerService->GetIGameServer()->GetGlobals();

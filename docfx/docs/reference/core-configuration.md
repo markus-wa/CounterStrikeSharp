@@ -48,12 +48,25 @@ When enabled, will remove the `FCVAR_HIDDEN`,`FCVAR_DEVELOPMENTONLY`, `FCVAR_MIS
 
 When enabled, will remove the `FCVAR_HIDDEN`,`FCVAR_DEVELOPMENTONLY`, `FCVAR_MISSING0`, `FCVAR_MISSING1`, `FCVAR_MISSING2`, `FCVAR_MISSING3` flags from all console variables.
 
-## AutoUpdateEnabled
+## GamedataFeedEnabled
 
-When enabled, CS# will check for any updates to the gamedata.json file and automatically update it if a new version is available.
+When enabled (the default, on Linux and Windows), CS# fetches the Gamedata for exactly the CS2 build the server runs from the signed Gamedata Feed at boot. The feed's index must carry a valid Ed25519 signature and the snapshot must match the size and sha256 it lists, or CS# boots on the bundled `gamedata.json` and logs why. The bundled file is never modified. The startup report has a `Gamedata:` line that says which was used. Set to `false` to always boot on the bundled file without any network access.
 
-## AutoUpdateURL
-The URL to use for the auto-update feature. This URL should point to a JSON file that contains the latest version of the gamedata.json file.
+Verified snapshots are cached in `gamedata/cache/` (the newest 20 builds) and re-verified on every boot, so a server that restarts while the feed is unreachable boots on its cached snapshot. When the feed has no snapshot for the running build yet, CS# carries forward the newest of the cached snapshots and the bundled file (by `SourceRevision`). An index with a lower `seq` than one already accepted, or than the release was built with, is rejected.
+
+This replaces `AutoUpdateEnabled` and `AutoUpdateURL`, which are ignored with a deprecation warning; the legacy `gamedata.etag` file is deleted.
+
+## GamedataFeedUrl
+
+The feed's base URL (`http://host[:port][/path]`, default `http://cssharp-gamedata.saiko.tech`). CS# reads `index.json`, `index.json.sig` and the snapshot files under it. Only plain `http://` is supported; integrity comes from the signature, not the transport. An `https://` or malformed URL logs a warning and CS# boots on the bundled file.
+
+## GamedataFeedPublicKeys
+
+Optional list of Ed25519 public keys (64 hex digits each) that may sign the feed's index, for operators who run their own feed. When set, it replaces the built-in keys.
+
+## GamedataFeedPollMinutes
+
+Minutes between checks for newer Gamedata while the server runs (default `15`; `0` turns the check off; ignored when `GamedataFeedEnabled` is `false`). Gamedata applies at boot only: when the feed has a newer verified snapshot for the running build, CS# stores it in `gamedata/cache/`, logs once that a restart will apply it, and raises the `OnGamedataUpdateAvailable` listener (build, seq and the Engine Features whose Gamedata changes) so an admin plugin can schedule the restart. CS# never restarts the server itself. The check runs off the game thread under the same limits and verification as the boot fetch.
 
 ## MaximumFrameTasksExecutedPerTick
 The maximum amount of `NextFrame` and `NextWorldUpdate` tasks that can be executed on a single game frame. The queue totals are tracked separately. Defaults to 1024. This value can be reduced to prevent long frame burstiness.

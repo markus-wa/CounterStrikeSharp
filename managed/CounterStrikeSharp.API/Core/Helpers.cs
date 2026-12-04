@@ -24,7 +24,7 @@ namespace CounterStrikeSharp.API.Core
 {
     public static class Helpers
     {
-        private const string dllPath = "counterstrikesharp";
+        private const string dllPath = "counterstrikesharp_core";
 
         [SecurityCritical]
         [DllImport(dllPath, EntryPoint = "InvokeNative")]

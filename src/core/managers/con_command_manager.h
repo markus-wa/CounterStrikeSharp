@@ -51,6 +51,14 @@ struct CaseInsensitiveComparator
     }
 };
 
+// The SDK's CON_COMMAND, but the ConCommand is never destroyed. A static ConCommand's destructor runs in exit() and
+// unregisters through g_pCVar: on the engine's ICvar that faults, because the engine's cvar shutdown has already emptied
+// the command table; through the forwarding ICvar it reads the Resolution Report, which exit() has already destroyed.
+#define CSS_CON_COMMAND(name, description)                                                    \
+    static void name##_callback(const CCommand& args);                                        \
+    static ConCommand& name##_command = *new ConCommand(#name, name##_callback, description); \
+    static void name##_callback(const CCommand& args)
+
 namespace counterstrikesharp {
 
 void UnlockConVars();
@@ -109,8 +117,11 @@ class ConCommandManager : public GlobalClass
         const char* name, const CCommandContext& ctx, const CCommand& args, HookMode mode, CommandCallingContext callingContext);
 
     CommandCallingContext GetCommandCallingContext(CCommand* args);
+    // Whether a console command runs inside our DispatchConCommand hooks now (game thread).
+    bool IsDispatching() const { return m_dispatchDepth > 0; }
 
   private:
+    int m_dispatchDepth = 0; // pre-hook in, post-hook out: KHook runs the post hooks also when a pre hook supersedes
     std::vector<ConCommandInfo*> m_cmd_list;
     std::map<std::string, ConCommandInfo*, CaseInsensitiveComparator> m_cmd_lookup;
     std::map<const CCommand*, CommandCallingContext> m_cmd_contexts;

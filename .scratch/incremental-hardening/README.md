@@ -5,6 +5,7 @@ Planning workspace for making CounterStrikeSharp survive CS2 game updates with f
 - `handoff.md`: research summary, T1 package, open questions. Start here.
 - `research/`: scripts and text evidence (report.html, gamedata history, backtest models, RTTI tooling).
 - Full archive (binaries, old build images, cloned repos; 6.2G, outside git): `~/dev/other/cssharp-hardening-research/scratchpad/`.
+- Tickets: GitHub issues on the fork, label [`hardening`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening) (migrated from `.scratch/*/issues/` on 2026-12-04; see `docs/agents/issue-tracker.md`).
 - Live report: https://claude.ai/artifact/CkhPT5n5hbWJyW3SZcy7y4
 
 ## Letter registry (canonical, 2026-11-27)
@@ -13,22 +14,22 @@ Single capital letters name **workstreams** only, and only as listed here. Every
 
 | Letter | Workstream | Where |
 |---|---|---|
-| A | Fail soft per Engine Feature (I1–I3) | `.scratch/hardening-a-fail-soft/` |
-| B | Vtable Checks, Slot Bindings, Heal (I4, I5) | `.scratch/hardening-b-boot-verify/` |
-| C | Signed Gamedata Feed, Kill Switch, CI per build (I6, I7) | `.scratch/hardening-c-fast-fix/` |
-| D | Own loader, opt-in Proxy Mode | `.scratch/hardening-d-own-loader/` |
-| E | tier0 at runtime + struct layout checks | `.scratch/hardening-e-tier0-structs/` |
-| F | Fork releases (hardening.1 cut 2026-12-03, hardening.2 to hardening.4 2026-12-04) and the PGL consumer bump | `incremental-hardening/issues/02` |
-| G | `IGameSystem` slot-shift safety | `incremental-hardening/issues/01` (candidate 2) |
-| H | Plugin Gamedata in the feed (likely wontfix) | `incremental-hardening/issues/01` (candidate 3) |
-| J | Correct the backtest artifact | `incremental-hardening/issues/01` (candidate 4) |
-| K | Managed VTable constructor argument swap | Backlog below |
+| A | Fail soft per Engine Feature (I1–I3) | `.scratch/hardening-a-fail-soft/`, [`hardening:A`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AA) |
+| B | Vtable Checks, Slot Bindings, Heal (I4, I5) | `.scratch/hardening-b-boot-verify/`, [`hardening:B`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AB) |
+| C | Signed Gamedata Feed, Kill Switch, CI per build (I6, I7) | `.scratch/hardening-c-fast-fix/`, [`hardening:C`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AC) |
+| D | Own loader, opt-in Proxy Mode | `.scratch/hardening-d-own-loader/`, [`hardening:D`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AD) |
+| E | tier0 at runtime + struct layout checks | `.scratch/hardening-e-tier0-structs/`, [`hardening:E`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AE) |
+| F | Fork releases (hardening.1 cut 2026-12-03, hardening.2 to hardening.4 2026-12-04) and the PGL consumer bump | #192, [`hardening:F`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AF) |
+| G | `IGameSystem` slot-shift safety | #231 |
+| H | Plugin Gamedata in the feed (likely wontfix) | #232 |
+| J | Correct the backtest artifact | #233 |
+| K | Managed VTable constructor argument swap | #227 |
 | L | Resolver PoC (auto-heal ideal stack, T2) | `~/dev/cs2-0downtime-mod-stack-poc/.scratch/resolver-poc/` |
 | M | Build archiver + `archived.json` new-build event | `~/dev/cs2-0downtime-mod-stack-poc/.scratch/build-archive/` |
 | N | PGL plugin-side levers | PGL-ESPORTS/esportal-monorepo#1420 |
 
 Rules:
-- **Tickets:** `<letter><NN>`, e.g. C09, D13, L28. A spec's sub-steps use its letter plus a number (the upstream note's C1–C5 are C's).
+- **Tickets:** `<letter><NN>`, e.g. C09, D13, L28. In this repo each is a GitHub issue titled `<letter><NN>: …` with label `hardening:<letter>`. A spec's sub-steps use its letter plus a number (the upstream note's C1–C5 are C's).
 - **Incident categories** (backtest, model) are words, never letters, e.g. `link` (tier0/loader), `struct` (hard-coded layout), `game-system` (IGameSystem), `semantic` (behaviour change).
 - **Unchanged:** I1–I7 (T1 items), T1/T2 (tiers).
 - The upstream note and every artifact use the same letters: tier0 + structs is **E**, the own loader is **D**.
@@ -142,13 +143,9 @@ Rules:
 ## Spec E candidate: tier0 at runtime + struct checks (2026-11-25)
 
 - Upstream-note alignment Q2. A–C leave 364 outage hours, all from tier0 link breaks and hard-coded struct layouts. Measured by E01 (`specsplit/e_split.py`): tier0 at runtime → 298.3 h, struct checks → 300.2 h, both → 156.7 h (Metamod floor); with D → 0 h. (AG2's link item added to the G1 model on 2026-12-03 from E01; before it: 329 → ~288 / ~265 / ~147 h.)
-- Investigation first: `.scratch/hardening-e-tier0-structs/issues/01-investigate-tier0-imports-and-struct-layouts.md` (research, must). It decides whether to spec E. Amends ADR-0001's "out of T1" only if E gets specced.
+- Investigation first: E01 (#173) (research, must). It decides whether to spec E. Amends ADR-0001's "out of T1" only if E gets specced.
 - Specced 2026-12-03 after E01 (spec E: yes): `.scratch/hardening-e-tier0-structs/spec.md`, tickets 02–10 (must 02–08; 09 and 10 deferred, needs-triage). Base branch `hardening/spec-c`. Needs an ADR amending ADR-0001/0005.
 - The upstream note badges it "consider" (both parts "investigate"). Letters follow the registry above: tier0 + structs is E, the own loader is D (the note used to swap them).
-
-## Backlog (not ticketed)
-
-- Managed VTable constructor passes symbol name and binary path in swapped order (found during the code survey; unrelated to hardening).
 
 ## Plan of record
 

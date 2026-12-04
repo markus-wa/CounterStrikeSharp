@@ -1,33 +1,34 @@
-# Issue tracker: Local Markdown
+# Issue tracker: GitHub issues
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Tickets live as GitHub issues on [markus-wa/CounterStrikeSharp](https://github.com/markus-wa/CounterStrikeSharp/issues) (the fork). Specs, research and decisions stay as markdown in `.scratch/<feature-slug>/` on `hardening/plan`. Until 2026-12-04 tickets were files in `.scratch/<feature-slug>/issues/`; each migrated issue links its last file version.
 
 ## Conventions
 
-- One feature per directory: `.scratch/<feature-slug>/`
-- The spec is `.scratch/<feature-slug>/spec.md`
-- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
-- Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
-- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- One feature per directory: `.scratch/<feature-slug>/spec.md`. Its tickets are issues labelled with the workstream: `hardening` plus `hardening:<letter>` (letters from the registry in `.scratch/incremental-hardening/README.md`).
+- Title: `<letter><NN>: <title>`, e.g. `C20: Upstream Gamedata fixes reach the feed within hours`. A new ticket takes the next free `NN` in its workstream; refer to tickets by id and issue number (`C20 (#145)`).
+- Triage state is a label (see `triage-labels.md`); resolved = closed as completed, wontfix = closed as not planned.
+- Tier is a label: `tier:must` or `tier:later`. Follow-ups found during other work get `loose-end` until triaged.
+- The body keeps the ticket shape: Spec link, **What to build**, **Blocked by** (issue refs), **Size / risk**, acceptance checkboxes.
+- Comments and conversation history are issue comments.
 
 ## When a skill says "publish to the issue tracker"
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+`gh issue create -R markus-wa/CounterStrikeSharp` with the labels above.
 
 ## When a skill says "fetch the relevant ticket"
 
-Read the file at the referenced path. The user will normally pass the path or the issue number directly.
+`gh issue view <number> -R markus-wa/CounterStrikeSharp --comments`. The user will normally pass the number or the ticket id.
 
 ## Wayfinding operations
 
-Used by `/skill:wayfinder`. The **map** is a file with one **child** file per ticket.
+Used by `/skill:wayfinder`. The **map** stays a file; its children are issues.
 
 - **Map**: `.scratch/<effort>/map.md` (the Notes / Decisions-so-far / Fog body).
-- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
-- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
-- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
-- **Claim**: set `Status: claimed` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+- **Child ticket**: an issue labelled with the effort, with the question in the body and a `Type:` line (`research`/`prototype`/`grilling`/`task`).
+- **Blocking**: a `Blocked by: #N, #N` line near the top. A ticket is unblocked when every issue it lists is closed.
+- **Frontier**: open, unblocked issues of the effort without `in-progress`; lowest number wins.
+- **Claim**: add the `in-progress` label before any work.
+- **Resolve**: comment the answer under an `## Answer` heading, close the issue, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
 
 ## `.scratch/` lives only on `hardening/plan`
 

@@ -62,8 +62,11 @@ Register it in `Load`: a plugin loaded after it fired (hot reload, `css_plugins 
 
 This matters only when a CounterStrikeSharp plugin and a Metamod plugin (such as CS2Fixes) hook the same game function.
 
-- **Plugin Mode:** unchanged. CounterStrikeSharp hooks through Metamod like any Metamod plugin, so the order follows Metamod's plugin load order.
-- **Proxy Mode:** CounterStrikeSharp hooks through its own hooking instance, and Metamod plugins place their hooks before CounterStrikeSharp starts. CounterStrikeSharp's hooks are therefore the outer ones: your pre-hooks run before the Metamod plugins' hooks on that function, and your post-hooks after them. A pre-hook that blocks the call (`HookResult.Handled` or `HookResult.Stop`) also keeps the Metamod plugins' hooks on that function from running.
+- **Plugin Mode:** unchanged. CounterStrikeSharp hooks through Metamod like any Metamod plugin: all hooks on a function share one chain, ordered by Metamod's hook library. A pre-hook that blocks the call (`HookResult.Handled` or `HookResult.Stop`) skips only the game's function: the Metamod plugins' hooks on that function still run. Don't rely on running before or after a given Metamod plugin; with a test plugin that has both pre- and post-hooks, its hooks ran outside CounterStrikeSharp's.
+- **Proxy Mode:** CounterStrikeSharp hooks through its own hooking instance, which wraps whatever is already hooked when it hooks. Metamod plugins loaded at server start add the hooks of their `Load` before CounterStrikeSharp starts, so on those functions CounterStrikeSharp's hooks are the outer ones: your pre-hooks run before the Metamod plugins' hooks on that function, and your post-hooks after them. A pre-hook that blocks the call also keeps the Metamod plugins' hooks on that function from running: to them, the call never happened.
+- **Proxy Mode, Metamod hooks added later** (a Metamod plugin `meta load`ed after start, or one that adds a hook after loading): on a function that neither Metamod nor a Metamod plugin hooked before CounterStrikeSharp started, the new hooks are the outer ones (their pre-hooks before yours, their post-hooks after yours). On a function Metamod's side already hooked by then, such as `IServerGameClients::ClientCommand` (hooked by Metamod itself for its `meta` client command), CounterStrikeSharp's hooks stay outer.
+
+The end-to-end case `eng/e2e/cases/coexistence.sh` checks this order with a test Metamod plugin on `GameFrame` and `ClientCommand`.
 
 ## No unload of CounterStrikeSharp
 

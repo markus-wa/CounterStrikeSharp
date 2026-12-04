@@ -156,4 +156,38 @@ public class EntityIOTests
             entity.Remove();
         }
     }
+
+    // Classname and output name each take `*` as a wildcard: every combination fires once for a matching output.
+    [Theory]
+    [InlineData("prop_dynamic", "OnUser4")]
+    [InlineData("prop_dynamic", "*")]
+    [InlineData("*", "OnUser4")]
+    [InlineData("*", "*")]
+    public async Task HookEntityOutput_Wildcards_FireOnceForMatchingOutput(string classname, string outputName)
+    {
+        var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(entity);
+
+        var fired = 0;
+        EntityIO.EntityOutputHandler handler = (_, name, _, caller, _, _) =>
+        {
+            if (caller == entity && name == "OnUser4") fired++;
+            return HookResult.Continue;
+        };
+
+        NativeTestsPlugin.Instance.HookEntityOutput(classname, outputName, handler);
+        try
+        {
+            entity.AcceptInput("FireUser4");
+            await WaitOneFrame();
+
+            Assert.Equal(EngineFeatures.IsAvailable(EngineFeature.EntityOutputHooks) ? 1 : 0, fired);
+        }
+        finally
+        {
+            NativeTestsPlugin.Instance.UnhookEntityOutput(classname, outputName, handler);
+            entity.Remove();
+        }
+    }
 }

@@ -6,11 +6,15 @@ Spec: `.scratch/hardening-d-own-loader/spec.md`, `.scratch/hardening-d-own-loade
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human
+**Status:** later (held by Markus 2026-12-04: follow-up, not now)
 
 **Tier:** 0 standalone · later
 
 **Size / risk:** S · low. A human decision, and it's public.
 
-- [ ] Decision recorded (post now / after 11 / not upstream)
+- [x] Decision recorded (post now / after 11 / not upstream)
 - [ ] If posted: link and maintainer feedback summarised under ## Comments
+
+## Comments
+
+- 2026-12-04 (agent, main session): Markus decided: hold: follow-up, not now. The RFC is not posted; the ticket stays on the spec's Later list.

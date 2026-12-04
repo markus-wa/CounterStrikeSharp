@@ -18,7 +18,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "core/globals.h"
 
@@ -35,13 +37,22 @@ class CCoreConfig
     std::string ServerLanguage = "en";
     bool UnlockConCommands = true;
     bool UnlockConVars = true;
-    bool AutoUpdateEnabled = true;
-    std::string AutoUpdateURL = std::string("http://gamedata.cssharp.dev");
+    // The Gamedata Feed (ADR-0006, core/gamedata_feed.h): whether boot fetches a signed snapshot for this build, from
+    // where, and which public keys (64 hex digits each) replace the built-in ones when set.
+    bool GamedataFeedEnabled = true;
+    std::string GamedataFeedUrl = std::string("http://cssharp-gamedata.saiko.tech");
+    std::optional<std::vector<std::string>> GamedataFeedPublicKeys;
+    // Minutes between polls for newer Gamedata while the server runs (core/core_gamedata.h); 0: no polling.
+    int GamedataFeedPollMinutes = 15;
+    // The removed legacy updater's keys (AutoUpdateEnabled, AutoUpdateURL) present in the file: ignored, reported once.
+    std::vector<std::string> LegacyConfigKeys;
     // What happens when a core Engine Feature is disabled after boot resolution: "disable" (fail soft, ADR-0002) or
     // "crash" (stop the server after the startup report). Unknown values fall back to "disable" with a warning.
     std::string FailMode = std::string("disable");
     // Whether a Slot Binding whose window does not match at its Gamedata index may Heal (Linux; Windows has no Vtable Check).
     bool HealEnabled = true;
+    // Engine Features the operator keeps available although a Gamedata Kill Switch disables them (never a failed Binding).
+    std::vector<std::string> ForceEnableEngineFeatures;
 
     using json = nlohmann::json;
     CCoreConfig(const std::string& path);

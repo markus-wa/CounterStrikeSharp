@@ -13,6 +13,7 @@ internal enum BindingKind
     RttiVtable,
     SchemaField,
     Slot,
+    Layout,
 }
 
 /// <summary>
@@ -36,7 +37,9 @@ internal sealed record SlotEvidence(
 /// One Binding in the Resolution Report: resolved (with its address or offset) or failed (with a reason). A Slot
 /// Binding's offset is its slot index; <paramref name="Unverified"/> marks one used at its Gamedata index without a
 /// Vtable Check, <paramref name="Healed"/> one found at another index than Gamedata states (its offset is the new
-/// index, <see cref="SlotEvidence.StatedIndex"/> the old one). Both still count as resolved.
+/// index, <see cref="SlotEvidence.StatedIndex"/> the old one). A Layout Binding is <paramref name="Unverified"/> when its
+/// self-test could not run and <paramref name="Pending"/> until it runs (checks that need a running game). All of these
+/// still count as resolved.
 /// </summary>
 internal sealed record BindingResult(
     string Key,
@@ -49,22 +52,34 @@ internal sealed record BindingResult(
     string Library,
     bool Unverified = false,
     SlotEvidence? Slot = null,
-    bool Healed = false);
+    bool Healed = false,
+    bool Pending = false);
+
+/// <summary>
+/// A Kill Switch on a whole Engine Feature (mirrors <c>bindings::EngineFeatureKill</c>): Gamedata's
+/// <c>disabledEngineFeatures</c> names it with a reason. <paramref name="Forced"/> when the operator's
+/// <c>ForceEnableEngineFeatures</c> keeps it available anyway. The id is not checked against any catalog; whether it was
+/// carried forward from another build is the provenance's (<see cref="ResolutionReport.Gamedata"/>).
+/// </summary>
+internal sealed record EngineFeatureKill(string Id, string Reason, bool Forced = false);
 
 /// <summary>
 /// The immutable Resolution Report for the running build (GLOSSARY.md): the build id, every core Binding as native
 /// resolved it at boot, and the native-owned Engine Features (name + Binding keys). Native keeps the authoritative
-/// copy; managed reads it once through <see cref="FromJson"/>. Tests build it by hand.
+/// copy; managed reads it through <see cref="FromJson"/> at startup and again when native replaces it (a Layout
+/// self-test that runs once the game does). Tests build it by hand.
 /// </summary>
 internal sealed class ResolutionReport
 {
     private readonly Dictionary<string, BindingResult> _bindings;
 
     public ResolutionReport(string buildId, IEnumerable<BindingResult> bindings,
-        IEnumerable<EngineFeatureDeclaration> nativeFeatures, bool healEnabled = true)
+        IEnumerable<EngineFeatureDeclaration> nativeFeatures, bool healEnabled = true,
+        IEnumerable<EngineFeatureKill>? killSwitches = null)
     {
         BuildId = buildId;
         HealEnabled = healEnabled;
+        KillSwitches = killSwitches?.ToList() ?? [];
         Bindings = bindings.ToList();
         NativeFeatures = nativeFeatures.ToList();
         _bindings = new Dictionary<string, BindingResult>();
@@ -80,6 +95,15 @@ internal sealed class ResolutionReport
 
     /// <summary>Engine Features declared by native code; their Bindings are keys into this report.</summary>
     public IReadOnlyList<EngineFeatureDeclaration> NativeFeatures { get; }
+
+    /// <summary>Gamedata's feature-level Kill Switches, in Gamedata order.</summary>
+    public IReadOnlyList<EngineFeatureKill> KillSwitches { get; }
+
+    /// <summary>Where the Gamedata the Bindings were resolved against came from; null in reports built without it.</summary>
+    public GamedataProvenance? Gamedata { get; init; }
+
+    /// <summary>The tier0 shim's rows resolved by an alternative name or carried by own code, one line each (native wording).</summary>
+    public IReadOnlyList<string> Tier0 { get; init; } = [];
 
     /// <summary>null when native did not resolve the key (it is not in core Gamedata and no native feature declares it).</summary>
     public BindingResult? Find(string key) => _bindings.GetValueOrDefault(key);
@@ -98,9 +122,11 @@ internal sealed class ResolutionReport
                     ? null
                     : new SlotEvidence(b.Slot.Class, b.Slot.StatedIndex, b.Slot.Match, b.Slot.VtableSize, b.Slot.RecordedVtableSize,
                         b.Slot.Window),
-                b.Status == "Healed")),
+                b.Status == "Healed",
+                b.Status == "Pending")),
             dto.Features.Select(f => new EngineFeatureDeclaration(f.Name, f.Bindings.Select(BindingDeclaration.Any).ToList())),
-            dto.HealEnabled ?? true);
+            dto.HealEnabled ?? true,
+            dto.KillSwitches) { Gamedata = dto.Gamedata, Tier0 = dto.Tier0 ?? [] };
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -109,7 +135,9 @@ internal sealed class ResolutionReport
         Converters = { new JsonStringEnumConverter() },
     };
 
-    private sealed record ReportDto(string BuildId, List<BindingDto> Bindings, List<FeatureDto> Features, bool? HealEnabled = null);
+    private sealed record ReportDto(string BuildId, List<BindingDto> Bindings, List<FeatureDto> Features, bool? HealEnabled = null,
+        List<EngineFeatureKill>? KillSwitches = null, GamedataProvenance? Gamedata = null,
+        List<string>? Tier0 = null);
 
     private sealed record BindingDto(
         string Key,

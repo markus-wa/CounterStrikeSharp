@@ -54,6 +54,15 @@ public enum EngineFeature
     /// <summary><c>cssharp.entity/emit-sound</c></summary>
     EntityEmitSound = -654186022,
 
+    /// <summary><c>cssharp.entity/key-values</c></summary>
+    EntityKeyValues = 1271655983,
+
+    /// <summary><c>cssharp.entity/lifecycle-events</c></summary>
+    EntityLifecycleEvents = 771837909,
+
+    /// <summary><c>cssharp.entity/lookup</c></summary>
+    EntityLookup = -462628767,
+
     /// <summary><c>cssharp.entity/output-hooks</c></summary>
     EntityOutputHooks = -1424924309,
 
@@ -77,6 +86,9 @@ public enum EngineFeature
 
     /// <summary><c>cssharp.entity/trigger-touch-hooks</c></summary>
     EntityTriggerTouchHooks = 1371977122,
+
+    /// <summary><c>cssharp.entity/vdata</c></summary>
+    EntityVData = 1737141979,
 
     /// <summary><c>cssharp.events/fire-event-to-client</c></summary>
     EventsFireEventToClient = 418056366,
@@ -158,6 +170,9 @@ public enum EngineFeature
 
     /// <summary><c>cssharp.player/respawn</c></summary>
     PlayerRespawn = -210670737,
+
+    /// <summary><c>cssharp.player/services-pawn</c></summary>
+    PlayerServicesPawn = 81720574,
 
     /// <summary><c>cssharp.player/set-fake-client-convar</c></summary>
     PlayerSetFakeClientConvar = 1796428001,
@@ -274,6 +289,15 @@ public static class EngineFeatureNames
     /// <summary><c>cssharp.entity/emit-sound</c></summary>
     public const string EntityEmitSound = "cssharp.entity/emit-sound";
 
+    /// <summary><c>cssharp.entity/key-values</c></summary>
+    public const string EntityKeyValues = "cssharp.entity/key-values";
+
+    /// <summary><c>cssharp.entity/lifecycle-events</c></summary>
+    public const string EntityLifecycleEvents = "cssharp.entity/lifecycle-events";
+
+    /// <summary><c>cssharp.entity/lookup</c></summary>
+    public const string EntityLookup = "cssharp.entity/lookup";
+
     /// <summary><c>cssharp.entity/output-hooks</c></summary>
     public const string EntityOutputHooks = "cssharp.entity/output-hooks";
 
@@ -297,6 +321,9 @@ public static class EngineFeatureNames
 
     /// <summary><c>cssharp.entity/trigger-touch-hooks</c></summary>
     public const string EntityTriggerTouchHooks = "cssharp.entity/trigger-touch-hooks";
+
+    /// <summary><c>cssharp.entity/vdata</c></summary>
+    public const string EntityVData = "cssharp.entity/vdata";
 
     /// <summary><c>cssharp.events/fire-event-to-client</c></summary>
     public const string EventsFireEventToClient = "cssharp.events/fire-event-to-client";
@@ -378,6 +405,9 @@ public static class EngineFeatureNames
 
     /// <summary><c>cssharp.player/respawn</c></summary>
     public const string PlayerRespawn = "cssharp.player/respawn";
+
+    /// <summary><c>cssharp.player/services-pawn</c></summary>
+    public const string PlayerServicesPawn = "cssharp.player/services-pawn";
 
     /// <summary><c>cssharp.player/set-fake-client-convar</c></summary>
     public const string PlayerSetFakeClientConvar = "cssharp.player/set-fake-client-convar";
@@ -465,6 +495,9 @@ public static class EngineFeatureNames
         EngineFeature.EntityCreate => EntityCreate,
         EngineFeature.EntityDispatchSpawn => EntityDispatchSpawn,
         EngineFeature.EntityEmitSound => EntityEmitSound,
+        EngineFeature.EntityKeyValues => EntityKeyValues,
+        EngineFeature.EntityLifecycleEvents => EntityLifecycleEvents,
+        EngineFeature.EntityLookup => EntityLookup,
         EngineFeature.EntityOutputHooks => EntityOutputHooks,
         EngineFeature.EntityRemove => EntityRemove,
         EngineFeature.EntitySetModel => EntitySetModel,
@@ -473,6 +506,7 @@ public static class EngineFeatureNames
         EngineFeature.EntityTakeDamageHooks => EntityTakeDamageHooks,
         EngineFeature.EntityTeleport => EntityTeleport,
         EngineFeature.EntityTriggerTouchHooks => EntityTriggerTouchHooks,
+        EngineFeature.EntityVData => EntityVData,
         EngineFeature.EventsFireEventToClient => EventsFireEventToClient,
         EngineFeature.EventsGameEvents => EventsGameEvents,
         EngineFeature.GameRulesFindPickerEntity => GameRulesFindPickerEntity,
@@ -500,6 +534,7 @@ public static class EngineFeatureNames
         EngineFeature.PlayerPostThinkHooks => PlayerPostThinkHooks,
         EngineFeature.PlayerPrintToConsole => PlayerPrintToConsole,
         EngineFeature.PlayerRespawn => PlayerRespawn,
+        EngineFeature.PlayerServicesPawn => PlayerServicesPawn,
         EngineFeature.PlayerSetFakeClientConvar => PlayerSetFakeClientConvar,
         EngineFeature.PlayerSetListening => PlayerSetListening,
         EngineFeature.PlayerSetPawn => PlayerSetPawn,

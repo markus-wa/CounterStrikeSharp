@@ -1,0 +1,5 @@
+# Third-party Metamod plugin releases the coexistence checks load (coexistence.sh and proxy-mode.sh with
+# CSS_E2E_MM_ADDONS; release checklist step 5; CI per build). Linux steamrt3 builds. Fetch with fetch-mm-addons.sh.
+# name url sha256
+cs2fixes https://github.com/Source2ZE/CS2Fixes/releases/download/v2.2.1/CS2Fixes-v2.2.1-steamrt3.tar.gz 915938d864eab8d6cd50e661be087dd6e02030f2062f4b1b57a0c2b0c4401f2b
+multiaddonmanager https://github.com/Source2ZE/MultiAddonManager/releases/download/v1.7.5/MultiAddonManager-v1.7.5-steamrt3.tar.gz e6e6ff6470153b4579f7d668871c3562184ef325d9934bdfb6566c34cae274b3

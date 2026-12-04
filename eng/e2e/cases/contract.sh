@@ -39,7 +39,7 @@ unverified+='INetworkMessages::FindNetworkMessageById, INetworkMessages::FindNet
 
 echo "== contract: valid gamedata"
 "$run" "$@" \
-    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, 4 unverified$' \
+    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, 4 unverified(, [0-9]+ pending self-test)?$' \
     --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
     --expect-log "^ +$unverified" \
     --expect-no-log '[Hh]ealed|[0-9]+ of [0-9]+ failed|cssharp\.[a-z-]+/[a-z-]+ (is )?disabled|compiled call|is not a Slot Binding|Vtable of [A-Za-z0-9_]+ \([a-z0-9]+\) has [0-9]+ slots' \
@@ -49,8 +49,8 @@ echo "== contract: valid gamedata"
 
 echo "== contract: gamedata without fingerprint windows"
 "$run" "$@" --no-build \
-    --gamedata-jq 'with_entries(.value |= del(.vtable))' \
-    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, [0-9]+ unverified$' \
+    --gamedata-jq 'map_values(if type == "object" then del(.vtable) else . end)' \
+    --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved, [0-9]+ unverified(, [0-9]+ pending self-test)?$' \
     --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
     --expect-no-log '[Hh]ealed|[0-9]+ of [0-9]+ failed|cssharp\.[a-z-]+/[a-z-]+ (is )?disabled|is not a Slot Binding' \
     --check "$(outcome passed GameFrameTests.GameFrame_Ticks TimerTests.CreateTimer_ExecutesCallback GameClassSlotTests.GameClassVirtuals_ReadByKey_FollowTheVtableCheck)" \

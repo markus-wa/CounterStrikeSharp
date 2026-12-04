@@ -14,6 +14,7 @@
  *  along with CounterStrikeSharp.  If not, see <https://www.gnu.org/licenses/>. *
  */
 
+#include <core/host.h>
 #include <scripting/autonative.h>
 #include <scripting/script_engine.h>
 
@@ -22,9 +23,17 @@ namespace counterstrikesharp {
 static void* MetaFactory(ScriptContext& script_context)
 {
     auto interfaceName = script_context.GetArgument<const char*>(0);
-    void* ptr = globals::ismm->MetaFactory(interfaceName, nullptr, nullptr);
+    void* ptr = globals::host->MetaFactory(interfaceName);
     return ptr;
 }
 
-REGISTER_NATIVES(metamod, { ScriptEngine::RegisterNativeHandler("META_FACTORY", MetaFactory); })
+static int GetHostMode(ScriptContext& script_context) { return static_cast<int>(globals::host->Mode()); }
+
+static bool IsMetamodLoaded(ScriptContext& script_context) { return globals::host->IsMetamodLoaded(); }
+
+REGISTER_NATIVES(metamod, {
+    ScriptEngine::RegisterNativeHandler("META_FACTORY", MetaFactory);
+    ScriptEngine::RegisterNativeHandler("GET_HOST_MODE", GetHostMode);
+    ScriptEngine::RegisterNativeHandler("IS_METAMOD_LOADED", IsMetamodLoaded);
+})
 } // namespace counterstrikesharp

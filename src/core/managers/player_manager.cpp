@@ -39,6 +39,7 @@
 
 #include "core/core_bindings.h"
 #include "core/engine_server_calls.h"
+#include "core/entity_lookup.h"
 #include "core/log.h"
 #include "core/slot_binding_keys.h"
 #include "core/slot_hooks.h"
@@ -352,10 +353,14 @@ void PlayerManager::RunThink() const
 {
     // VPROF_BUDGET("CS#::PlayerManager::RunThink", "CS# On Frame");
 
+    static bool warned = false;
+    const auto layout = entities::LayoutForHook(warned, "player button events");
+    if (!layout) return;
+
     for (int i = 0; i < MaxClients(); i++)
     {
         auto player = GetPlayerBySlot(i);
-        auto pController = (CCSPlayerController*)globals::entitySystem->GetEntityInstance(CEntityIndex(i + 1));
+        auto pController = (CCSPlayerController*)entities::ByIndex(*layout, i + 1);
 
         if (!player || !pController || !pController->m_hPlayerPawn().IsValid())
         {
@@ -364,7 +369,7 @@ void PlayerManager::RunThink() const
 
         if (((CBasePlayerController*)pController)->m_iConnected() != PlayerConnectedState::PlayerConnected) continue;
 
-        auto pawn = pController->m_hPlayerPawn().Get();
+        auto pawn = (CCSPlayerPawn*)entities::ByHandle(*layout, pController->m_hPlayerPawn());
         if (!pawn || !pawn->m_pMovementServices()) continue;
 
         auto buttonStates = pawn->m_pMovementServices()->m_nButtons().m_pButtonStates();

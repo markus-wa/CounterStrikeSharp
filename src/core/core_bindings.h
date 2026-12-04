@@ -7,17 +7,28 @@
 #include <optional>
 #include <string_view>
 
+#include <span>
+
 #include "core/binding_resolver.h"
 #include "core/engine_features.h"
+#include "core/self_tests.h"
 
 namespace counterstrikesharp::bindings {
 
+// The running build, from the game's steam.inf (fields "unknown" when it is missing).
+BuildIdentity ReadBuildIdentity();
+
 // Resolves every core Binding once. Call at boot after the modules are located and before anything registers hooks.
-// Logs one summary line naming each failed Binding and its reason.
+// Logs one summary line naming each failed Binding and its reason. Runs the schema system self-test first; the other
+// Layout Bindings are pending until their self-tests run (core/core_self_tests.h).
 void ResolveCoreBindings();
 
-// The report from ResolveCoreBindings (empty before it ran).
+// The current report: from ResolveCoreBindings (empty before it ran), then with each Layout self-test's outcome.
 const ResolutionReport& CoreResolutionReport();
+
+// Puts a Layout self-test's outcome on its Layout Bindings (bindings::WithSelfTest) as the new current report, and fires
+// "OnResolutionReportChanged" so managed rebuilds its Engine Feature set (and applies FailMode). Game thread.
+void ApplyCoreSelfTest(std::span<const std::string_view> keys, SelfTestOutcome outcome);
 
 // True if the named Engine Feature is in the native catalog and all of its Bindings resolved.
 bool IsEngineFeatureAvailable(std::string_view feature);
@@ -25,7 +36,7 @@ bool IsEngineFeatureAvailable(std::string_view feature);
 // Address of a resolved Signature or RttiVtable Binding; nullptr if it failed or is not declared.
 void* GetBindingAddress(std::string_view key);
 
-// Value of a resolved Offset or SchemaField Binding; nullopt if it failed or is not declared.
+// Value of a resolved Offset, SchemaField or Layout Binding; nullopt if it failed or is not declared.
 std::optional<std::int64_t> GetBindingOffset(std::string_view key);
 
 // Slot index of a verified (or unverified) Slot Binding; nullopt if it failed, is not declared, or (Windows) has no

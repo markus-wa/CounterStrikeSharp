@@ -15,60 +15,16 @@
 #include "mm_plugin.h"
 
 #include <cstdio>
+#include <string>
 
-#include "convar.h"
-#include "core/detours.h"
-#include "core/coreconfig.h"
-#include "core/core_bindings.h"
-#include "core/game_system.h"
-#include "core/gameconfig.h"
-#include "core/gameconfig_updater.h"
-#include "core/global_listener.h"
-#include "core/log.h"
-#include "core/slot_binding_keys.h"
-#include "core/slot_hooks.h"
-#include "core/verified_cvar.h"
-#include "core/managers/entity_manager.h"
-#include "core/tick_scheduler.h"
-#include "core/timer_system.h"
-#include "core/utils.h"
-#include "entity2/entitysystem.h"
-#include "engine2/igameeventsystem.h"
-#include "interfaces/cs2_interfaces.h"
-#include "engine2/inetworkgameserver.h"
-#include "scripting/callback_manager.h"
-#include "scripting/dotnet_host.h"
-#include "scripting/script_engine.h"
-#include "tier0/vprof.h"
-#include "tier0/icommandline.h"
-#include "tier0/utlstringtoken.h"
-
-DLL_IMPORT ICommandLine* CommandLine();
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 #define VERSION_STRING  "v" SEMVER " @ " GITHUB_SHA
 #define BUILD_TIMESTAMP __DATE__ " " __TIME__
-
-counterstrikesharp::GlobalClass* counterstrikesharp::GlobalClass::head = nullptr;
-
-// TODO: Workaround for windows, we __MUST__ have COUNTERSTRIKESHARP_API to handle it.
-// like on windows it should be `extern "C" __declspec(dllexport)`, on linux it should be anything else.
-DLL_EXPORT void InvokeNative(counterstrikesharp::fxNativeContext& context)
-{
-    if (context.nativeIdentifier == 0) return;
-
-    if (context.nativeIdentifier != counterstrikesharp::hash_string_const("QUEUE_TASK_FOR_FRAME") &&
-        context.nativeIdentifier != counterstrikesharp::hash_string_const("GET_SCHEMA_OFFSET") &&
-        counterstrikesharp::globals::gameThreadId != std::this_thread::get_id())
-    {
-        counterstrikesharp::ScriptContextRaw scriptContext(context);
-        scriptContext.ThrowNativeError("Invoked on a non-main thread");
-
-        CSSHARP_CORE_CRITICAL("Native {:x} was invoked on a non-main thread", context.nativeIdentifier);
-        return;
-    }
-
-    counterstrikesharp::ScriptEngine::InvokeNative(context);
-}
 
 PLUGIN_EXPOSE(CounterStrikeSharpMMPlugin, counterstrikesharp::gPlugin);
 
@@ -76,300 +32,151 @@ namespace counterstrikesharp {
 
 CounterStrikeSharpMMPlugin gPlugin;
 
+// The core library in this binary's directory (bin/<platform>/). Never unloaded: it hosts the .NET runtime, which
+// cannot be unloaded, so it stays loaded after `meta unload` and a later Load gets the same core back, as the single
+// binary before the split did. The Bootstrap pins itself for the same reason: the core keeps pointing at its host
+// (globals::host) after Stop, so `meta unload` must not unmap it, which the single binary never was either.
+static ICore* LoadCore(char* error, size_t maxlen)
+{
+    CoreEntryFn entry = nullptr;
+#ifdef _WIN32
+    HMODULE self = nullptr;
+    std::wstring path(32768, L'\0');
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&LoadCore),
+                            &self))
+    {
+        snprintf(error, maxlen, "Could not locate and pin the CounterStrikeSharp Bootstrap: error %lu", GetLastError());
+        return nullptr;
+    }
+    path.resize(GetModuleFileNameW(self, path.data(), static_cast<DWORD>(path.size())));
+    path.erase(path.find_last_of(L"\\/") + 1).append(L"counterstrikesharp_core.dll");
+    HMODULE core = LoadLibraryW(path.c_str());
+    if (!core)
+    {
+        snprintf(error, maxlen, "Could not load counterstrikesharp_core.dll next to the Bootstrap: error %lu", GetLastError());
+        return nullptr;
+    }
+    entry = reinterpret_cast<CoreEntryFn>(GetProcAddress(core, "CounterStrikeSharpCore"));
+#else
+    Dl_info self{};
+    if (!dladdr(reinterpret_cast<void*>(&LoadCore), &self) || !self.dli_fname ||
+        !dlopen(self.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE))
+    {
+        snprintf(error, maxlen, "Could not locate and pin the CounterStrikeSharp Bootstrap");
+        return nullptr;
+    }
+    std::string path(self.dli_fname);
+    path.erase(path.find_last_of('/') + 1).append("counterstrikesharp_core.so");
+    void* core = dlopen(path.c_str(), RTLD_NOW);
+    if (!core)
+    {
+        snprintf(error, maxlen, "Could not load the CounterStrikeSharp core: %s", dlerror());
+        return nullptr;
+    }
+    entry = reinterpret_cast<CoreEntryFn>(dlsym(core, "CounterStrikeSharpCore"));
+#endif
+    if (!entry)
+    {
+        snprintf(error, maxlen, "The CounterStrikeSharp core library has no CounterStrikeSharpCore export");
+        return nullptr;
+    }
+    return GetCore(entry, error, maxlen);
+}
+
+// Proxy Mode: CounterStrikeSharp's Proxy (proxy/bin/<platform>/libserver.so in this install) is loaded as Metamod's game
+// DLL, so it runs the core on its own host. Found by file, not by name: Metamod's loader names it by its `Game` path.
+// Tested by the presence of its marker export, not its value: Metamod's loader calls the Proxy's Init (which starts the
+// core) only after loading its plugins, so the Proxy runs no core yet during this Load.
+static bool ProxyLoaded()
+{
+#ifdef _WIN32
+    return false; // shortcut: no Windows Proxy (proxy/bin/win64/server.dll) yet, until ticket 13
+#else
+    Dl_info self{};
+    if (!dladdr(reinterpret_cast<void*>(&ProxyLoaded), &self) || !self.dli_fname) return false;
+    std::string path(self.dli_fname);
+    path.erase(path.find_last_of('/') + 1).append("../../proxy/bin/linuxsteamrt64/libserver.so");
+    void* proxy = dlopen(path.c_str(), RTLD_NOW | RTLD_NOLOAD);
+    if (!proxy) return false;
+    const bool marked = dlsym(proxy, "CounterStrikeSharpProxyCore") != nullptr;
+    dlclose(proxy);
+    return marked;
+#endif
+}
+
 bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, size_t maxlen, bool late)
 {
     PLUGIN_SAVEVARS();
+    m_proxyMode = ProxyLoaded();
+    if (m_proxyMode)
+    {
+        // The same core library the Proxy runs or is about to start (one per process): only Metamod's API and its
+        // all-plugins-loaded go to it. Level events are the own host's, so no Metamod listener.
+        m_core = LoadCore(error, maxlen);
+        if (!m_core) return false;
+        m_core->AttachMetamod(this);
+        META_CONPRINT("[CounterStrikeSharp] Proxy Mode: the Proxy runs the core, the Bootstrap only hands it Metamod's API\n");
+        return true;
+    }
     if (!KHook::__exported__khook)
     {
         snprintf(error, maxlen, "CounterStrikeSharp requires Metamod with KHook (plugin API 18)");
         return false;
     }
-    struct LoadGuard
-    {
-        bool succeeded = false;
-        ~LoadGuard()
-        {
-            if (!succeeded)
-            {
-                HookSet::ClearAll();
-                DynamicHook::ShutdownAll();
-            }
-        }
-    } guard;
-    try
-    {
-        ismm->AddListener(this, this);
-
-        globals::ismm = ismm;
-        globals::gameThreadId = std::this_thread::get_id();
-
-        Log::Init();
-
-        CSSHARP_CORE_INFO("Initializing with command line: {}", CommandLine()->GetCmdLine());
-        const char* basePath = CommandLine()->ParmValue(CUtlStringToken("+css_basepath"), "/addons/counterstrikesharp");
-
-        GET_V_IFACE_CURRENT(GetEngineFactory, globals::engineServer2, IVEngineServer2, SOURCE2ENGINETOSERVER_INTERFACE_VERSION);
-        GET_V_IFACE_CURRENT(GetEngineFactory, globals::engine, IVEngineServer, INTERFACEVERSION_VENGINESERVER);
-        GET_V_IFACE_CURRENT(GetEngineFactory, globals::cvars, ICvar, CVAR_INTERFACE_VERSION);
-        GET_V_IFACE_CURRENT(GetEngineFactory, g_pGameResourceServiceServer, IGameResourceService,
-                            GAMERESOURCESERVICESERVER_INTERFACE_VERSION);
-        GET_V_IFACE_ANY(GetServerFactory, globals::server, IServerGameDLL, INTERFACEVERSION_SERVERGAMEDLL);
-        GET_V_IFACE_ANY(GetServerFactory, globals::serverGameClients, IServerGameClients, INTERFACEVERSION_SERVERGAMECLIENTS);
-        GET_V_IFACE_ANY(GetEngineFactory, globals::networkServerService, INetworkServerService, NETWORKSERVERSERVICE_INTERFACE_VERSION);
-        GET_V_IFACE_ANY(GetEngineFactory, globals::schemaSystem, CSchemaSystem, SCHEMASYSTEM_INTERFACE_VERSION);
-        GET_V_IFACE_ANY(GetEngineFactory, globals::gameEventSystem, IGameEventSystem, GAMEEVENTSYSTEM_INTERFACE_VERSION);
-        GET_V_IFACE_ANY(GetEngineFactory, globals::engineServiceManager, IEngineServiceMgr, ENGINESERVICEMGR_INTERFACE_VERSION);
-        GET_V_IFACE_ANY(GetEngineFactory, globals::networkMessages, INetworkMessages, NETWORKMESSAGES_INTERFACE_VERSION);
-        GET_V_IFACE_ANY(GetServerFactory, globals::gameEntities, ISource2GameEntities, SOURCE2GAMEENTITIES_INTERFACE_VERSION);
-        g_pCVar = globals::cvars;
-        g_pSource2GameEntities = globals::gameEntities;
-        interfaces::pGameResourceServiceServer = (CGameResourceService*)g_pGameResourceServiceServer;
-
-        if (utils::RelativeDirectory(std::string(basePath)) == "NotFound")
-        {
-            CSSHARP_CORE_ERROR("Invalid base path: {}", basePath);
-            return false;
-        }
-        CSSHARP_CORE_INFO("Current root directory: {}", utils::GetRootDirectory());
-
-        auto coreconfig_path = std::string(utils::ConfigsDirectory() + "/core");
-        globals::coreConfig = new CCoreConfig(coreconfig_path);
-        char coreconfig_error[255] = "";
-
-        if (!globals::coreConfig->Init(coreconfig_error, sizeof(coreconfig_error)))
-        {
-            CSSHARP_CORE_ERROR("Could not read \'{}\'. Error: {}", coreconfig_path, coreconfig_error);
-            return false;
-        }
-
-        CSSHARP_CORE_INFO("CoreConfig loaded.");
-
-        if (globals::coreConfig->AutoUpdateEnabled)
-        {
-#ifdef _WIN32
-            if (!update::TryUpdateGameConfig())
-            {
-                CSSHARP_CORE_ERROR("Failed to update game config.");
-            }
-#else
-            CSSHARP_CORE_WARN("Auto-update is not currently supported on this platform.");
-#endif
-        }
-
-        auto gamedata_path = std::string(utils::GamedataDirectory() + "/gamedata.json");
-        globals::gameConfig = new CGameConfig(gamedata_path);
-        char conf_error[255] = "";
-
-        if (!globals::gameConfig->Init(conf_error, sizeof(conf_error)))
-        {
-            CSSHARP_CORE_ERROR("Could not read \'{}\'. Error: {}", gamedata_path, conf_error);
-            return false;
-        }
-
-        globals::Initialize();
-        bindings::ResolveCoreBindings();
-        // From here on every ICvar call (ours and the SDK's ConVar/ConCommand code) goes through verified slots.
-        ICvar* const verifiedCvar = bindings::VerifiedCvar(globals::cvars);
-        g_pCVar = verifiedCvar;
-        globals::InitializeHooks();
-
-        CSSHARP_CORE_INFO("Globals loaded.");
-        globals::mmPlugin = &gPlugin;
-
-        CALL_GLOBAL_LISTENER(OnAllInitialized());
-
-        on_activate_callback = globals::callbackManager.CreateCallback("OnMapStart");
-        on_map_end_callback = globals::callbackManager.CreateCallback("OnMapEnd");
-        on_metamod_all_plugins_loaded_callback = globals::callbackManager.CreateCallback("OnMetamodAllPluginsLoaded");
-
-        // By the slot index the boot Vtable Check verified. Disabled game-frame: no ticks, timers or frame tasks; the
-        // server keeps running and the startup report names the failed Binding.
-        if (bindings::ShouldRegisterHooks(bindings::features::GameFrame, "GameFrame hook"))
-            HookSlot(m_hooks, SlotMethod{ bindings::slots::ISource2Server_GameFrame, &IServerGameDLL::GameFrame }, globals::server, this,
-                     nullptr, &CounterStrikeSharpMMPlugin::Hook_GameFrame);
-        // Never-moved interfaces, hooked by verified slot index too. Disabled startup: no entity system or OnMapStart;
-        // disabled loop-mode: game event hooks registered before the game loop are never flushed (game-events needs it).
-        if (bindings::ShouldRegisterHooks(bindings::features::Startup, "StartupServer hook"))
-            HookSlot(m_hooks, SlotMethod{ bindings::slots::INetworkServerService_StartupServer, &INetworkServerService::StartupServer },
-                     globals::networkServerService, this, nullptr, &CounterStrikeSharpMMPlugin::Hook_StartupServer);
-        if (bindings::ShouldRegisterHooks(bindings::features::LoopMode, "loop mode hooks"))
-        {
-            HookSlot(m_hooks, SlotMethod{ bindings::slots::IEngineServiceMgr_RegisterLoopMode, &IEngineServiceMgr::RegisterLoopMode },
-                     globals::engineServiceManager, this, &CounterStrikeSharpMMPlugin::Hook_RegisterLoopMode, nullptr);
-            HookSlot(m_hooks, SlotMethod{ bindings::slots::IEngineServiceMgr_FindService, &IEngineServiceMgr::FindService },
-                     globals::engineServiceManager, this, nullptr, &CounterStrikeSharpMMPlugin::Hook_FindService);
-        }
-
-        // Gated with the CGameEventManager_Init hook in globals::InitializeHooks (which logs when game events are disabled).
-        if (bindings::IsEngineFeatureAvailable(bindings::features::GameEvents))
-            HookSlotVTable(m_hooks,
-                           SlotMethod{ bindings::slots::IGameEventManager2_LoadEventsFromFile, &IGameEventManager2::LoadEventsFromFile },
-                           reinterpret_cast<void**>(bindings::GetBindingAddress("CGameEventManager")), this,
-                           &CounterStrikeSharpMMPlugin::Hook_LoadEventsFromFile, nullptr);
-
-        // .NET failing to start is fatal (ADR-0002): CounterStrikeSharp refuses to load. Undo what the managers registered
-        // with the engine; the guard removes every hook. Before the game system, which cannot be taken out again.
-        if (!globals::dotnetManager.Initialize())
-        {
-            CSSHARP_CORE_ERROR("Failed to initialize .NET runtime, CounterStrikeSharp will not load");
-            CALL_GLOBAL_LISTENER(OnShutdown());
-            snprintf(error, maxlen, "Failed to initialize .NET runtime");
-            return false;
-        }
-
-        // A disabled cssharp.server/game-system-events is reported with the other Engine Features, not here.
-        if (InitGameSystems())
-        {
-            CSSHARP_CORE_INFO("Initialized GameSystem.");
-        }
-
-        CSSHARP_CORE_INFO("Hooks added.");
-
-        // Used by Metamod Console Commands. The SDK aborts the process if a registration fails, so on a disabled
-        // add-command (its ICvar Slot Bindings) our own console commands are not registered.
-        g_pCVar = verifiedCvar;
-        if (bindings::IsEngineFeatureAvailable(bindings::features::AddCommand))
-            ConVar_Register(FCVAR_RELEASE | FCVAR_CLIENT_CAN_EXECUTE | FCVAR_GAMEDLL);
-        else
-            CSSHARP_CORE_WARN("{}, not registering core console commands", bindings::DescribeUnavailable(bindings::features::AddCommand));
-
-        guard.succeeded = true;
-        return true;
-    }
-    catch (const std::exception& exception)
-    {
-        snprintf(error, maxlen, "Failed to initialize CounterStrikeSharp hooks: %s", exception.what());
-        return false;
-    }
-}
-
-KHook::Return<void> CounterStrikeSharpMMPlugin::Hook_StartupServer(INetworkServerService* hookThis,
-                                                                   const GameSessionConfiguration_t& config,
-                                                                   ISource2WorldSession*,
-                                                                   const char*)
-{
-    globals::entitySystem = GameEntitySystem();
-    globals::entitySystem->AddListenerEntity(&globals::entityManager.entityListener);
-
-    globals::timerSystem.OnStartupServer();
-
-    // Null while cssharp.server/global-vars is disabled: the map name is unknown, the entity system still starts.
-    const auto* globalVars = globals::getGlobalVars();
-    on_activate_callback->ScriptContext().Reset();
-    on_activate_callback->ScriptContext().Push(globalVars ? globalVars->mapname.ToCStr() : "");
-    on_activate_callback->Execute();
-    return { KHook::Action::Ignore };
-}
-bool CounterStrikeSharpMMPlugin::Unload(char* error, size_t maxlen)
-{
-    HookSet::ClearAll();
-    globals::ShutdownHooks();
-    DynamicHook::ShutdownAll();
-    {
-        CALL_GLOBAL_LISTENER(OnShutdown());
-    }
-
-    globals::callbackManager.ReleaseCallback(on_activate_callback);
-    globals::callbackManager.ReleaseCallback(on_map_end_callback);
-    globals::callbackManager.ReleaseCallback(on_metamod_all_plugins_loaded_callback);
-
+    m_core = LoadCore(error, maxlen);
+    if (!m_core) return false;
+    ismm->AddListener(this, this);
+    if (!m_core->Start(*this, error, maxlen)) return false;
+    m_startedBy = id;
     return true;
 }
 
-void CounterStrikeSharpMMPlugin::AllPluginsLoaded()
+bool CounterStrikeSharpMMPlugin::Unload(char* error, size_t maxlen)
 {
-    /* This is where we'd do stuff that relies on the mod or other plugins
-     * being initialized (for example, cvars added and events registered).
-     */
-    on_metamod_all_plugins_loaded_callback->ScriptContext().Reset();
-    on_metamod_all_plugins_loaded_callback->Execute();
-
-    if (globals::entityManager.Func_OnTakeDamage)
+    // In Proxy Mode the core runs on: MetaFactory finds nothing until a Bootstrap hands Metamod's API over again.
+    if (m_proxyMode)
     {
-        globals::entityManager.Func_OnTakeDamage->AddHook(&OnTakeDamageProxy);
+        m_core->AttachMetamod(nullptr);
+        return true;
     }
+    // Only the Metamod plugin that started the core stops it. Metamod also unloads a Load it refused (at the latest at
+    // quit), for instance one that found the core already running after `meta force_unload` had dropped the plugin that
+    // started it and freed the KHook instance the core's hooks were on.
+    auto* plugins = static_cast<SourceMM::ISmmPluginManager*>(g_SMAPI->MetaFactory(MMIFACE_PLMANAGER, nullptr, nullptr));
+    if (!plugins->Query(m_startedBy, nullptr, nullptr, nullptr)) return true;
+    // Refused while the server runs: `meta unload` keeps CounterStrikeSharp loaded. `meta force_unload` drops it anyway,
+    // and Metamod then removes every hook of the core's KHook instance (Metamod's per-plugin one): the core is left
+    // without hooks until the server restarts.
+    if (!m_core->CanStop(error, maxlen)) return false;
+    m_core->Stop();
+    return true;
 }
 
-KHook::Return<void> CounterStrikeSharpMMPlugin::Hook_GameFrame(IServerGameDLL* hookThis, bool simulating, bool bFirstTick, bool bLastTick)
-{
-    /**
-     * simulating:
-     * ***********
-     * true  | game is ticking
-     * false | game is not ticking
-     */
-    // VPROF_BUDGET("CS#::Hook_GameFrame", "CS# On Frame");
-    DynamicHook::CollectRetired();
-    globals::timerSystem.OnGameFrame(simulating);
+void CounterStrikeSharpMMPlugin::AllPluginsLoaded() { m_core->OnAllPluginsLoaded(); }
 
-    // Tick-scheduled tasks need the tick count: none run while cssharp.server/global-vars is disabled.
-    const auto* globalVars = globals::getGlobalVars();
-    if (globalVars == nullptr) return { KHook::Action::Ignore };
-    auto callbacks = globals::tickScheduler.getCallbacks(globalVars->tickcount);
-    if (callbacks.size() > 0)
-    {
-        CSSHARP_CORE_TRACE("Executing frame specific tasks of size: {0} on tick number {1}", callbacks.size(), globalVars->tickcount);
-
-        for (auto& callback : callbacks)
-        {
-            callback();
-        }
-    }
-    return { KHook::Action::Ignore };
-}
-
-// Potentially might not work
 void CounterStrikeSharpMMPlugin::OnLevelInit(
     char const* pMapName, char const* pMapEntities, char const* pOldLevel, char const* pLandmarkName, bool loadGame, bool background)
 {
-    CSSHARP_CORE_TRACE("name={0},mapname={1}", "LevelInit", pMapName);
-
-    m_has_level_initialized = true;
+    m_core->OnLevelStart(pMapName);
 }
 
-KHook::Return<void> CounterStrikeSharpMMPlugin::Hook_RegisterLoopMode(IEngineServiceMgr* hookThis,
-                                                                      const char* pszLoopModeName,
-                                                                      ILoopModeFactory* pLoopModeFactory,
-                                                                      void** ppGlobalPointer)
-{
-    if (strcmp(pszLoopModeName, "game") == 0)
-    {
-        if (!globals::gameLoopInitialized) globals::gameLoopInitialized = true;
+void CounterStrikeSharpMMPlugin::OnLevelShutdown() { m_core->OnLevelEnd(); }
 
-        CALL_GLOBAL_LISTENER(OnGameLoopInitialized());
-    }
-    return { KHook::Action::Ignore };
-}
+CreateInterfaceFn CounterStrikeSharpMMPlugin::EngineFactory() { return g_SMAPI->GetEngineFactory(); }
 
-KHook::Return<IEngineService*> CounterStrikeSharpMMPlugin::Hook_FindService(IEngineServiceMgr* hookThis, const char* serviceName)
-{
-    return { KHook::Action::Ignore };
-}
+CreateInterfaceFn CounterStrikeSharpMMPlugin::ServerFactory() { return g_SMAPI->GetServerFactory(); }
 
-KHook::Return<int> CounterStrikeSharpMMPlugin::Hook_LoadEventsFromFile(IGameEventManager2* hookThis, const char* filename, bool bSearchAll)
-{
-    ExecuteOnce(globals::gameEventManager = hookThis);
+KHook::IKHook* CounterStrikeSharpMMPlugin::KHookInstance() { return KHook::__exported__khook; }
 
-    return { KHook::Action::Ignore, 0 };
-}
+void CounterStrikeSharpMMPlugin::ConsolePrint(const char* message) { META_CONPRINT(message); }
 
-void CounterStrikeSharpMMPlugin::OnLevelShutdown()
-{
-    CSSHARP_CORE_TRACE("name={0}", "LevelShutdown");
+const char* CounterStrikeSharpMMPlugin::GameDirectory() { return g_SMAPI->GetBaseDir(); }
 
-    if (!m_has_level_initialized)
-    {
-        return;
-    }
+void* CounterStrikeSharpMMPlugin::MetaFactory(const char* name) { return g_SMAPI->MetaFactory(name, nullptr, nullptr); }
 
-    m_has_level_initialized = false;
+HostMode CounterStrikeSharpMMPlugin::Mode() { return HostMode::Plugin; }
 
-    if (on_map_end_callback && on_map_end_callback->GetFunctionCount())
-    {
-        on_map_end_callback->ScriptContext().Reset();
-        on_map_end_callback->Execute();
-    }
-}
+bool CounterStrikeSharpMMPlugin::IsMetamodLoaded() { return true; }
 
 bool CounterStrikeSharpMMPlugin::Pause(char* error, size_t maxlen) { return true; }
 

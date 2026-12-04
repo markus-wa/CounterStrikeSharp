@@ -64,10 +64,12 @@ public partial class CBaseEntity
     }
 
     /// <exception cref="InvalidOperationException">Entity is not valid</exception>
-    /// <exception cref="EngineFeatureUnavailableException">Engine Feature <c>cssharp.entity/dispatch-spawn</c> is disabled</exception>
+    /// <exception cref="EngineFeatureUnavailableException">Engine Feature <c>cssharp.entity/dispatch-spawn</c>, or with
+    /// <paramref name="keyValues"/> <c>cssharp.entity/key-values</c>, is disabled</exception>
     public void DispatchSpawn(CEntityKeyValues? keyValues)
     {
         EngineFeatures.Current.ThrowIfUnavailable(EngineFeatureNames.EntityDispatchSpawn);
+        if (keyValues != null) EngineFeatures.Current.ThrowIfUnavailable(EngineFeatureNames.EntityKeyValues);
         Guard.IsValidEntity(this);
 
         NativeAPI.DispatchSpawn(Handle, keyValues?.Handle ?? IntPtr.Zero);
@@ -92,12 +94,18 @@ public partial class CBaseEntity
     /// <exception cref="InvalidOperationException">Entity is not valid</exception>
     public QAngle? AbsRotation => CBodyComponent?.SceneNode?.AbsRotation;
 
+    /// <exception cref="EngineFeatureUnavailableException">Engine Feature <c>cssharp.entity/vdata</c> is disabled</exception>
     public T? GetVData<T>() where T : CEntitySubclassVDataBase
     {
+        var offset = VDataOffset(EngineFeatures.Current);
         Guard.IsValidEntity(this);
 
-        return FastNew.CreateInstance<T, IntPtr>(Marshal.ReadIntPtr(SubclassID.Handle + 4));
+        return FastNew.CreateInstance<T, IntPtr>(Marshal.ReadIntPtr(SubclassID.Handle + offset));
     }
+
+    // From the Resolution Report: the schema-derived offset of the VData pointer after m_nSubclassID (Layout Check).
+    internal static int VDataOffset(EngineFeatureSet features) =>
+        features.GetOffset(ManagedEngineFeatures.EntityVData, ManagedEngineFeatures.Layouts.SubclassVData);
 
     /// <summary>
     /// Emit a soundevent to all players.

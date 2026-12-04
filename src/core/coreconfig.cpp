@@ -18,11 +18,30 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <fstream>
+#include <limits>
 
 #include "core/log.h"
 
 namespace counterstrikesharp {
+namespace {
+
+// The key's list of strings; none when it is absent or null, or (with a warning ending in fallback) not such a list.
+std::optional<std::vector<std::string>>
+ReadStringList(const nlohmann::json& config, const char* key, const char* what, const char* fallback)
+{
+    const auto value = config.find(key);
+    if (value == config.end() || value->is_null()) return std::nullopt;
+    if (value->is_array() && std::all_of(value->begin(), value->end(), [](const nlohmann::json& item) {
+        return item.is_string();
+    }))
+        return value->get<std::vector<std::string>>();
+    CSSHARP_CORE_WARN("CoreConfig {} {} is not a list of {}, {}", key, value->dump(), what, fallback);
+    return std::nullopt;
+}
+
+} // namespace
 
 CCoreConfig::CCoreConfig(const std::string& path) { m_sPath = path; }
 
@@ -62,8 +81,11 @@ bool CCoreConfig::Init(char* conf_error, int conf_error_size)
         ServerLanguage = m_json.value("ServerLanguage", ServerLanguage);
         UnlockConCommands = m_json.value("UnlockConCommands", UnlockConCommands);
         UnlockConVars = m_json.value("UnlockConVars", UnlockConVars);
-        AutoUpdateEnabled = m_json.value("AutoUpdateEnabled", AutoUpdateEnabled);
-        AutoUpdateURL = m_json.value("AutoUpdateURL", AutoUpdateURL);
+        GamedataFeedEnabled = m_json.value("GamedataFeedEnabled", GamedataFeedEnabled);
+        GamedataFeedUrl = m_json.value("GamedataFeedUrl", GamedataFeedUrl);
+        LegacyConfigKeys.clear();
+        for (const auto* key : { "AutoUpdateEnabled", "AutoUpdateURL" })
+            if (m_json.contains(key)) LegacyConfigKeys.emplace_back(key);
         ReadOperatorSettings();
     }
     catch (const std::exception& ex)
@@ -85,7 +107,9 @@ void CCoreConfig::ReadOperatorSettings()
         std::string mode = failMode->is_string() ? failMode->get<std::string>() : std::string();
         mode.erase(0, mode.find_first_not_of(" \t\r\n"));
         mode.erase(mode.find_last_not_of(" \t\r\n") + 1);
-        std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return std::tolower(c); });
+        std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) {
+            return std::tolower(c);
+        });
         if (failMode->is_string() && (mode.empty() || mode == "disable" || mode == "crash")) FailMode = mode.empty() ? "disable" : mode;
         else
             CSSHARP_CORE_WARN("CoreConfig FailMode {} is not \"disable\" or \"crash\", using \"disable\"", failMode->dump());
@@ -98,6 +122,20 @@ void CCoreConfig::ReadOperatorSettings()
         else
             CSSHARP_CORE_WARN("CoreConfig HealEnabled {} is not true or false, using true", heal->dump());
     }
+
+    ForceEnableEngineFeatures =
+        ReadStringList(m_json, "ForceEnableEngineFeatures", "Engine Feature names", "forcing none on").value_or(std::vector<std::string>{});
+
+    GamedataFeedPollMinutes = 15;
+    if (const auto poll = m_json.find("GamedataFeedPollMinutes"); poll != m_json.end() && !poll->is_null())
+    {
+        if (poll->is_number_unsigned() && poll->get<std::uint64_t>() <= static_cast<std::uint64_t>((std::numeric_limits<int>::max)()))
+            GamedataFeedPollMinutes = poll->get<int>();
+        else
+            CSSHARP_CORE_WARN("CoreConfig GamedataFeedPollMinutes {} is not a whole number of minutes (0 or more), using 15", poll->dump());
+    }
+
+    GamedataFeedPublicKeys = ReadStringList(m_json, "GamedataFeedPublicKeys", "public keys", "using the built-in keys");
 }
 
 const std::string CCoreConfig::GetPath() const { return m_sPath; }

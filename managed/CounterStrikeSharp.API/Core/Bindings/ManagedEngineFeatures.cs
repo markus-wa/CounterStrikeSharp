@@ -90,6 +90,21 @@ internal static class ManagedEngineFeatures
     public static readonly EngineFeatureDeclaration NavMesh = new("cssharp.nav/nav-mesh",
         [BindingDeclaration.Signature("CCSNavArea_IsValidNavMesh")]);
 
+    // Struct layouts read from the schema (Layout Checks; keys from src/core/layouts.h). Entity lookups by index and handle,
+    // and an entity's handle from its pointer, which also need the schema field CEntityInstance::m_pEntity. Native-owned
+    // (native entity reads need the identity's m_flags and m_designerName too); same name, so the Bindings union.
+    public static readonly EngineFeatureDeclaration EntityLookup = new("cssharp.entity/lookup",
+    [
+        BindingDeclaration.Layout(Layouts.EntityIdentitySize), BindingDeclaration.Layout(Layouts.EntityIdentityHandle),
+        new(Layouts.EntityInstanceIdentity, BindingKind.SchemaField)
+    ]);
+
+    public static readonly EngineFeatureDeclaration PlayerServicesPawn = new("cssharp.player/services-pawn",
+        [BindingDeclaration.Layout(Layouts.PawnComponentPawn)]);
+
+    public static readonly EngineFeatureDeclaration EntityVData = new("cssharp.entity/vdata",
+        [BindingDeclaration.Layout(Layouts.SubclassVData)]);
+
     // Native-owned Engine Features (src/core/engine_features.cpp) whose Binding a core memory function in
     // VirtualFunctions also binds to. Same name as the native row, so the Bindings union by name.
     public static readonly EngineFeatureDeclaration EntityDispatchSpawn = new("cssharp.entity/dispatch-spawn",
@@ -132,5 +147,18 @@ internal static class ManagedEngineFeatures
         EntityDispatchSpawn,
         EntityTakeDamageHooks,
         NetworkCheckTransmit,
+        EntityLookup,
+        PlayerServicesPawn,
+        EntityVData,
     ];
+
+    /// <summary>Layout Binding keys, as native names them (<c>bindings::layouts</c>), and the schema field entity lookups need.</summary>
+    internal static class Layouts
+    {
+        public const string EntityIdentitySize = "sizeof(CEntityIdentity)";
+        public const string EntityIdentityHandle = "CEntityIdentity::m_EHandle";
+        public const string EntityInstanceIdentity = "CEntityInstance::m_pEntity";
+        public const string PawnComponentPawn = "CPlayerPawnComponent::m_pPawn";
+        public const string SubclassVData = "CBaseEntity::m_nSubclassID.m_pVData";
+    }
 }

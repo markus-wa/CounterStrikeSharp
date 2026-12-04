@@ -16,6 +16,8 @@
 
 #include "core/managers/entity_manager.h"
 #include "core/core_bindings.h"
+#include "core/core_self_tests.h"
+#include "core/entity_lookup.h"
 #include "core/function.h"
 #include "core/gameconfig.h"
 #include "core/globals.h"
@@ -109,11 +111,14 @@ void EntityManager::OnShutdown()
     globals::callbackManager.ReleaseCallback(on_player_take_damage_post_callback);
 
     globals::callbackManager.ReleaseCallback(check_transmit);
-    if (globals::entitySystem) globals::entitySystem->RemoveListenerEntity(&entityListener);
+    if (globals::entitySystem && bindings::IsEngineFeatureAvailable(bindings::features::EntityLifecycleEvents))
+        globals::entitySystem->RemoveListenerEntity(&entityListener);
 }
 
 void CEntityListener::OnEntitySpawned(CEntityInstance* pEntity)
 {
+    // Before plugins see it: a failed entity layout disables its Engine Features first.
+    bindings::RunEntitySelfTests(pEntity);
     auto callback = globals::entityManager.on_entity_spawned_callback;
 
     if (callback && callback->GetFunctionCount())
@@ -336,17 +341,22 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
 {
     std::vector vecSearchKeys{ OutputKey_t("*", pThis->m_pDesc->m_pName), OutputKey_t("*", "*") };
 
-    if (pCaller)
+    // Hooks on the caller's class name need its designer name: skipped (warned once) while entity lookups are disabled.
+    static bool warned = false;
+    const auto layout = pCaller ? entities::LayoutForHook(warned, "entity output hooks by class name") : std::nullopt;
+    const char* callerClassname = layout ? entities::DesignerNameOf(*layout, pCaller) : nullptr;
+
+    if (callerClassname)
     {
-        vecSearchKeys.push_back(OutputKey_t(pCaller->GetClassname(), pThis->m_pDesc->m_pName));
-        OutputKey_t(pCaller->GetClassname(), "*");
+        vecSearchKeys.push_back(OutputKey_t(callerClassname, pThis->m_pDesc->m_pName));
+        vecSearchKeys.push_back(OutputKey_t(callerClassname, "*"));
     }
 
     std::vector<CallbackPair*> vecCallbackPairs;
 
     if (pCaller)
     {
-        CSSHARP_CORE_TRACE("[EntityManager][FireOutputHook] - {}, {}", pThis->m_pDesc->m_pName, pCaller->GetClassname());
+        CSSHARP_CORE_TRACE("[EntityManager][FireOutputHook] - {}, {}", pThis->m_pDesc->m_pName, callerClassname ? callerClassname : "?");
 
         auto& hookMap = globals::entityManager.m_pHookMap;
 

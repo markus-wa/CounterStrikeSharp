@@ -59,7 +59,8 @@ template <class F, class C, class... Args> decltype(auto) CallAtIndex(int index,
 template <class R> R NoSlotResult()
 {
     if constexpr (std::is_void_v<R> || std::is_default_constructible_v<R>) return R();
-    else throw std::logic_error("CallSlot without a Slot Binding index for a return type without a default value");
+    else
+        throw std::logic_error("CallSlot without a Slot Binding index for a return type without a default value");
 }
 } // namespace detail
 

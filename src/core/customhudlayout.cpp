@@ -1,5 +1,6 @@
 #include "log.h"
 #include "customhudlayout.h"
+#include "core/entity_lookup.h"
 #include "core/slot_binding_keys.h"
 #include "core/slot_hooks.h"
 #include "scripting/callback_manager.h"
@@ -24,6 +25,17 @@ void CCSCustomHudLayout::OnAllInitialized()
 
 void CCSCustomHudLayout::OnShutdown() { m_hooks.Clear(); }
 
+// The entity a packed handle names (net messages: a 14-bit index and the low 10 serial bits), as
+// CEntityHandle::FromPackedInt(packed).Get().
+static CEntityInstance* ByPackedHandle(const entities::EntityLayout& layout, uint32 packed)
+{
+    if (packed == 0xFFFFFF) return nullptr;
+    auto* entity = entities::ByIndex(layout, static_cast<int>(packed & 0x3FFF));
+    if (entity == nullptr || (entities::HandleOf(layout, entity).GetSerialNumber() & 0x3FF) != static_cast<int>((packed >> 14) & 0x3FF))
+        return nullptr;
+    return entity;
+}
+
 KHook::Return<void>
 CCSCustomHudLayout::Hook_ClientSvcUserMessage(IServerGameClients* hookThis, CPlayerSlot slot, int um_type, uint32 size, const void* buf)
 {
@@ -32,11 +44,15 @@ CCSCustomHudLayout::Hook_ClientSvcUserMessage(IServerGameClients* hookThis, CPla
         CCSUsrMsg_CustomHudClicked message;
         if (message.ParseFromArray(buf, size))
         {
-            CEntityInstance* pCustomLayout = CEntityHandle::FromPackedInt(message.custom_hud_layout()).Get();
+            static bool warned = false;
+            const auto layout = entities::LayoutForHook(warned, "custom HUD clicks");
+            if (!layout) return { KHook::Action::Ignore };
+
+            CEntityInstance* pCustomLayout = ByPackedHandle(*layout, message.custom_hud_layout());
             std::string sButtonID = message.button_id();
 
             on_custom_hud_clicked->ScriptContext().Reset();
-            on_custom_hud_clicked->ScriptContext().Push(globals::entitySystem->GetEntityInstance(CEntityIndex(slot.Get() + 1)));
+            on_custom_hud_clicked->ScriptContext().Push(entities::ByIndex(*layout, slot.Get() + 1));
             on_custom_hud_clicked->ScriptContext().Push(pCustomLayout);
             on_custom_hud_clicked->ScriptContext().Push(sButtonID.c_str());
             on_custom_hud_clicked->Execute();
@@ -66,15 +82,15 @@ const char* CCSCustomHudLayout::FindMissingSchemaField()
     return missing.empty() ? nullptr : missing.c_str();
 }
 
-CCSCustomHudLayoutState& CCSCustomHudLayout::GetLayoutState(CCSPlayerController* pController)
+CCSCustomHudLayoutState& CCSCustomHudLayout::GetLayoutState(int playerSlot)
 {
-    if (!pController) return *m_globalLayoutState;
+    if (playerSlot < 0) return *m_globalLayoutState;
 
-    return *(CCSCustomHudLayoutState*)m_vecPlayerLayoutStates.GetManipulator()(
-        SCHEMA_COLLECTION_MANIPULATOR_ACTION_GET_ELEMENT, m_vecPlayerLayoutStates, pController->GetEntityIndex().Get() - 1, 0);
+    return *(CCSCustomHudLayoutState*)m_vecPlayerLayoutStates.GetManipulator()(SCHEMA_COLLECTION_MANIPULATOR_ACTION_GET_ELEMENT,
+                                                                               m_vecPlayerLayoutStates, playerSlot, 0);
 }
 
-void CCSCustomHudLayout::SetHasClass(std::string sPanelId, std::string sClassName, bool bHasClass, CCSPlayerController* pController)
+void CCSCustomHudLayout::SetHasClass(std::string sPanelId, std::string sClassName, bool bHasClass, int playerSlot)
 {
     auto panelIndex = m_vecPanelIds()->Find(sPanelId.c_str());
     if (panelIndex == -1) panelIndex = m_vecPanelIds()->AddToTail(sPanelId.c_str());
@@ -82,7 +98,7 @@ void CCSCustomHudLayout::SetHasClass(std::string sPanelId, std::string sClassNam
     auto classIndex = m_vecClassNames()->Find(sClassName.c_str());
     if (classIndex == -1) classIndex = m_vecClassNames()->AddToTail(sClassName.c_str());
 
-    auto& layoutState = GetLayoutState(pController);
+    auto& layoutState = GetLayoutState(playerSlot);
 
     HUDPanelHasClass_t hasClass(panelIndex, classIndex, bHasClass);
     auto hasClassIndex = layoutState.m_vecHasClasses()->Find(hasClass);
@@ -90,10 +106,7 @@ void CCSCustomHudLayout::SetHasClass(std::string sPanelId, std::string sClassNam
     else
         layoutState.m_vecHasClasses()->Element(hasClassIndex).m_eClassStatus = hasClass.m_eClassStatus;
 }
-void CCSCustomHudLayout::SetDialogVariableString(std::string sPanelId,
-                                                 std::string sVariableName,
-                                                 std::string sValue,
-                                                 CCSPlayerController* pController)
+void CCSCustomHudLayout::SetDialogVariableString(std::string sPanelId, std::string sVariableName, std::string sValue, int playerSlot)
 {
     auto panelIndex = m_vecPanelIds()->Find(sPanelId.c_str());
     if (panelIndex == -1) panelIndex = m_vecPanelIds()->AddToTail(sPanelId.c_str());
@@ -101,7 +114,7 @@ void CCSCustomHudLayout::SetDialogVariableString(std::string sPanelId,
     auto variableIndex = m_vecDialogVariableNames()->Find(sVariableName.c_str());
     if (variableIndex == -1) variableIndex = m_vecDialogVariableNames()->AddToTail(sVariableName.c_str());
 
-    auto& layoutState = GetLayoutState(pController);
+    auto& layoutState = GetLayoutState(playerSlot);
 
     HUDPanelDialogVariableString_t dialogVariable(panelIndex, variableIndex, sValue.c_str(), true);
     auto dialogVariableIndex = layoutState.m_vecDialogVariableStrings()->Find(dialogVariable);
@@ -113,13 +126,10 @@ void CCSCustomHudLayout::SetDialogVariableString(std::string sPanelId,
         existing.m_bIsSet = true;
     }
 }
-void CCSCustomHudLayout::SetInputCaptureEnabled(bool bEnable, CCSPlayerController* pController)
+void CCSCustomHudLayout::SetInputCaptureEnabled(bool bEnable, int playerSlot)
 {
-    GetLayoutState(pController).m_bInputCaptureEnabled() = bEnable;
+    GetLayoutState(playerSlot).m_bInputCaptureEnabled() = bEnable;
 }
-bool CCSCustomHudLayout::IsInputCaptureEnabled(CCSPlayerController* pController)
-{
-    return GetLayoutState(pController).m_bInputCaptureEnabled();
-}
+bool CCSCustomHudLayout::IsInputCaptureEnabled(int playerSlot) { return GetLayoutState(playerSlot).m_bInputCaptureEnabled(); }
 
 } // namespace counterstrikesharp

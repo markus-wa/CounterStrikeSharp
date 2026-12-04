@@ -3,9 +3,11 @@
 // A native of an Engine Feature checks it first (ADR-0002): while the Engine Feature is disabled, the native throws in
 // the wording of the managed typed exception instead of calling into the engine.
 
+#include <optional>
 #include <string_view>
 
 #include "core/core_bindings.h"
+#include "core/entity_lookup.h"
 #include "scripting/script_engine.h"
 
 namespace counterstrikesharp {
@@ -16,6 +18,14 @@ inline bool RequireEngineFeature(ScriptContext& scriptContext, std::string_view 
     if (bindings::IsEngineFeatureAvailable(feature)) return true;
     scriptContext.ThrowNativeError("%s", bindings::DescribeUnavailable(feature).c_str());
     return false;
+}
+
+// For a native reading entities: the entity layouts; nullopt after throwing while cssharp.entity/lookup is disabled.
+inline std::optional<entities::EntityLayout> RequireEntityLayout(ScriptContext& scriptContext)
+{
+    auto layout = entities::CurrentLayout();
+    if (!layout) scriptContext.ThrowNativeError("%s", bindings::DescribeUnavailable(bindings::features::EntityLookup).c_str());
+    return layout;
 }
 
 } // namespace counterstrikesharp

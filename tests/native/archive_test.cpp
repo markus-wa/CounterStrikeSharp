@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "build_archive.h"
 #include "core/binding_resolver.h"
 #include "core/engine_features.h"
+#include "core/signature.h"
 #include "generator.h"
 
 using namespace counterstrikesharp;
@@ -509,4 +511,92 @@ TEST_CASE("archive: IsMapValid stated one slot too low heals at +1 on 1.42.0.1; 
         CHECK(binding.Resolved() == (binding.key != kIsMapValid));
         if (binding.key == kIsMapValid) CHECK(binding.reason == bindings::FailureReason::FingerprintMismatch);
     }
+}
+
+namespace {
+const std::vector<std::string> kListenerBuilds{ "1.41.8.1", "1.41.8.2", "1.41.9.0", "1.41.9.1a", "1.41.9.1b",
+                                                "1.41.9.2", "1.41.9.6", "1.41.9.7", "1.42.0.1" };
+
+bool AllListenerBuildsArchived()
+{
+    return std::all_of(kListenerBuilds.begin(), kListenerBuilds.end(), [](const auto& b) {
+        return Archived(b.c_str());
+    });
+}
+} // namespace
+
+// The engine's own AddListenerEntity and RemoveListenerEntity, which the core calls instead of writing the listener
+// vector itself: each committed signature matches exactly once on every archived build.
+TEST_CASE("archive: the committed entity-listener signatures match exactly once on every archived build (local)" *
+          doctest::skip(!AllListenerBuildsArchived()))
+{
+    const auto* lifecycle = bindings::FindNativeEngineFeature(bindings::features::EntityLifecycleEvents);
+    REQUIRE(lifecycle != nullptr);
+    const auto gamedata = bindings::ParseGamedata(nlohmann::json::parse(CommittedGamedata().dump()), "linux");
+    for (const auto& build : kListenerBuilds)
+    {
+        CAPTURE(build);
+        const auto server = LoadedModule::FromArchive(DefaultArchiveRoot(), build, "server");
+        const auto report = bindings::BuiltinResolver(bindings::Platform::Linux)
+                                .Resolve(build, gamedata, { { "server", server.Image() } }, lifecycle->bindings);
+        for (const auto& binding : report.Bindings())
+        {
+            CAPTURE(binding.key);
+            CHECK(binding.Resolved());
+            CHECK(binding.matchCount == 1);
+        }
+        CHECK(bindings::EvaluateEngineFeature(report, *lifecycle).available);
+    }
+}
+
+TEST_CASE("archive: every Gamedata signature resolves on the module files' pristine copies to the same address as on the "
+          "loaded images of 1.42.0.1 (local)" *
+          doctest::skip(!Archived("1.42.0.1")))
+{
+    const auto gamedata = bindings::ParseGamedata(nlohmann::json::parse(CommittedGamedata().dump()), "linux");
+    std::vector<bindings::BindingDeclaration> everySignature;
+    for (const auto& [key, entry] : gamedata)
+        if (entry.hasSignatures) everySignature.push_back({ key, bindings::BindingKind::Signature });
+
+    const auto root = DefaultArchiveRoot();
+    ArchivedBuild build(root, "1.42.0.1");
+    bindings::ModuleImages loaded, pristine;
+    std::vector<std::vector<std::uint8_t>> files;
+    for (const std::string library : { "server", "engine", "tier0" })
+    {
+        const auto path = FindArchivedModule(root, "1.42.0.1", library);
+        // A flat image (.img) has stale file offsets: only a real module file has a layout to translate through.
+        if (!path || path->extension() != ".so") continue;
+        std::ifstream stream(*path, std::ios::binary);
+        files.emplace_back(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+
+        const auto& module = build.Module(library);
+        auto image = module.Image();
+        loaded.emplace(library, image);
+        for (auto& segment : image.segments)
+        {
+            const auto* copy = PristineCopyOf(files.back(), segment.address - module.Base(), segment.data, segment.size);
+            REQUIRE(copy != nullptr);
+            segment.data = copy;
+        }
+        pristine.emplace(library, image);
+    }
+    REQUIRE(pristine.contains("server"));
+
+    const bindings::BuiltinResolver resolver(bindings::Platform::Linux);
+    const auto before = resolver.Resolve("1.42.0.1", gamedata, loaded, everySignature);
+    const auto after = resolver.Resolve("1.42.0.1", gamedata, pristine, everySignature);
+    REQUIRE(before.Bindings().size() == after.Bindings().size());
+    std::size_t resolved = 0;
+    for (std::size_t i = 0; i < before.Bindings().size(); ++i)
+    {
+        const auto& was = before.Bindings()[i];
+        const auto& is = after.Bindings()[i];
+        CAPTURE(was.key);
+        CHECK(is.status == was.status);
+        CHECK(is.address == was.address);
+        if (is.Resolved()) ++resolved;
+    }
+    std::cout << "Gamedata signatures resolved on pristine copies of 1.42.0.1: " << resolved << " of " << after.Bindings().size() << "\n";
+    CHECK(resolved > 0);
 }

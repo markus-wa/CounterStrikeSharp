@@ -12,6 +12,8 @@
 #
 # Install (applied to the server copy only, never to this checkout):
 #   --gamedata FILE         Install FILE as gamedata.json instead of the built one.
+#   --gamedata-cache DIR    Install DIR as the Gamedata cache (gamedata/cache), e.g. a previous run's
+#                           gamedata-cache output, to boot as a second start would.
 #   --gamedata-jq FILTER    Apply a jq filter to the installed gamedata.json. Repeatable,
 #                           applied in order. Examples:
 #                             'del(.Host_Say)'                              key missing
@@ -32,12 +34,39 @@
 #                           and install its output as plugins/<project name>. Repeatable.
 #   --remove-installed PATH Delete PATH (relative to addons/counterstrikesharp) after installing, e.g.
 #                           'api/CounterStrikeSharp.API.dll' to make .NET fail to start. Repeatable.
+#   --install FILE:PATH     Install FILE as PATH (relative to addons/counterstrikesharp) after installing, replacing
+#                           what is there, e.g. a stub core. Repeatable.
+#   --upgrade-from DIR      Install DIR/addons (an extracted earlier release, without runtime) first and this package
+#                           over it, as an operator upgrading in place does.
+#   --addons DIR            Copy DIR/addons (e.g. an extracted Metamod plugin release) into csgo/addons after
+#                           installing. Repeatable.
+#   --mm-fixture            Install the fixture Metamod plugin (tests/mm-fixture, built with the package) as
+#                           csgo/addons/css_mm_fixture, with its csgo/addons/metamod/css_mm_fixture.vdf.
+#   --remove-addon PATH     Delete PATH (relative to csgo/addons) after installing, e.g.
+#                           'metamod/bin/linuxsteamrt64/metamod.2.cs2.so' for a broken Metamod core. Repeatable.
+#   --gameinfo MODE         How the server loads CounterStrikeSharp (default: plugin):
+#                             plugin  Plugin Mode: Metamod installed, `Game csgo/addons/metamod` above `Game csgo`
+#                             proxy   Proxy Mode without Metamod: no Metamod installed, only
+#                                     `Game csgo/addons/counterstrikesharp/proxy` above `Game csgo`
+#                             proxy-metamod  Proxy Mode under Metamod: Metamod installed, `Game csgo/addons/metamod`,
+#                                     then `Game csgo/addons/counterstrikesharp/proxy`, above `Game csgo`
+#                             proxy-unreachable  As proxy-metamod, but the CounterStrikeSharp line reaches the Proxy
+#                                     through a symlink one directory too deep
+#                                     (csgo/addons/unreachable/counterstrikesharp/proxy), so the Proxy cannot find the real
+#                                     server and Metamod falls back to Plugin Mode
+#                             proxy-above-metamod  The wrong order: Metamod installed, but
+#                                     `Game csgo/addons/counterstrikesharp/proxy` above `Game csgo/addons/metamod`, so the
+#                                     engine loads the Proxy and Metamod never loads
 #
 # Run:
 #   --map NAME              Map to boot (default: de_dust2; competitive, warmup held).
+#   --port N                Server port (default: a free one from a random offset in 27400-27899). Parallel runs
+#                           (lanes) pass their own, so they never race for the same free port.
 #   --server-arg ARG        Extra server command line argument, before +map. Repeatable.
 #   --exec CMD              Server console command to issue after load, before the
 #                           smoke test. Repeatable.
+#   --wait-log REGEX        Between --exec commands (in command-line order): wait up to --boot-timeout
+#                           for a console line matching REGEX. Repeatable.
 #   --ready-regex REGEX     Also wait for a console line matching REGEX before the smoke test.
 #                           Repeatable. Built in: Native Tests plugin loaded, map activated.
 #   --no-css-ready          Do not wait for the Native Tests plugin (for runs where CounterStrikeSharp
@@ -55,14 +84,18 @@
 #   --require-smoke-pass    Fail when the smoke test reports any failed test.
 #
 # Output:
-#   --out DIR               Output dir (default: $CSS_E2E_HOME/runs/<timestamp>).
+#   --out DIR               Output dir (default: $CSS_E2E_HOME/runs/<timestamp>). Holds the logs and,
+#                           when the server wrote them, the Gamedata cache as gamedata-cache/ and the loader
+#                           status as loader.json (its path under csgo/addons in loader-status-paths.txt).
 #
 # Exit codes: 0 ok, 1 setup/build error, 2 boot failure (exit or timeout before load),
-#             3 server died after load, 4 smoke test timed out, 5 checks failed.
+#             3 server died after load, 4 smoke test timed out, 5 checks failed,
+#             6 server hung at quit (still running 15 s after `quit`, then killed: 137; every check passed).
 #
 # Environment:
 #   CSS_E2E_HOME        Cache root (default ~/.cache/cssharp-e2e): build dirs, downloads, server copy.
-#   CSS_E2E_SERVER_SRC  Pristine server install to copy once (default ~/.cache/cs2-14201). Never written.
+#   CSS_E2E_SERVER_SRC  Pristine server install to copy (default ~/.cache/cs2-14201); copied again when its
+#                       game/csgo/steam.inf changes (another build). Never written.
 #   CSS_E2E_LOCK        Lock file serialising server runs (default ~/.cache/cssharp-e2e.lock).
 #   CSS_E2E_S2SDK_SHA   s2sdk commit used for the native build (default: alliedmodders/s2sdk#128 head).
 #                       Harness-only override; the libraries/hl2sdk-cs2 submodule pointer is not used.
@@ -100,13 +133,17 @@ HOME_DIR=$E2E_HOME/home
 STEAMCLIENT=${CSS_E2E_STEAMCLIENT:-$HOME/.cache/cs2-poc-steamcmd/linux64/steamclient.so}
 
 do_build=1 build_only=0 do_smoke=1 require_pass=0
-map=de_dust2 boot_timeout=180 smoke_timeout=900 settle=10 out=""
+map=de_dust2 boot_timeout=180 smoke_timeout=900 settle=10 out="" port=""
 gamedata_file=""
-gamedata_jq=() core_jq=() server_patches=() plugins=() plugin_projects=() execs=() server_args=() removals=()
+gamedata_cache=""
+gamedata_jq=() core_jq=() server_patches=() plugins=() plugin_projects=() execs=() server_args=() removals=() installs=() addon_dirs=() addon_removals=()
+gameinfo=plugin
+upgrade_from=""
 # Boot is done when every one of these extended regexes matches a console line.
 ready=('Finished loading plugin Native Tests' 'Host activate: Loading \(')
 expect=() expect_not=() checks=()
 
+flags=${*@Q} # for summary.txt, so runs can be filtered by how they were started
 die() { echo "e2e: $*" >&2; exit 1; }
 log() { echo "e2e: $*" >&2; }
 
@@ -115,16 +152,25 @@ while [ $# -gt 0 ]; do
         --no-build) do_build=0 ;;
         --build-only) build_only=1 ;;
         --gamedata) gamedata_file=$(realpath "$2"); shift ;;
+        --gamedata-cache) gamedata_cache=$(realpath "$2"); shift ;;
         --gamedata-jq) gamedata_jq+=("$2"); shift ;;
         --core-jq) core_jq+=("$2"); shift ;;
         --server-patch) server_patches+=("$2"); shift ;;
         --plugin) plugins+=("$(realpath "$2")"); shift ;;
         --plugin-project) plugin_projects+=("$2"); shift ;;
         --remove-installed) removals+=("$2"); shift ;;
+        --install) installs+=("$2"); shift ;;
+        --upgrade-from) upgrade_from=$(realpath "$2"); shift ;;
+        --addons) addon_dirs+=("$(realpath "$2")"); shift ;;
+        --mm-fixture) addon_dirs+=("$PKG/fixtures/mm-fixture") ;;
+        --remove-addon) addon_removals+=("$2"); shift ;;
+        --gameinfo) gameinfo=$2; shift ;;
         --no-css-ready) ready=("${ready[@]:1}"); do_smoke=0 ;;
         --map) map=$2; shift ;;
+        --port) port=$2; shift ;;
         --server-arg) server_args+=("$2"); shift ;;
-        --exec) execs+=("$2"); shift ;;
+        --exec) execs+=("exec:$2"); shift ;;
+        --wait-log) execs+=("wait:$2"); shift ;;
         --ready-regex) ready+=("$2"); shift ;;
         --no-smoke) do_smoke=0 ;;
         --boot-timeout) boot_timeout=$2; shift ;;
@@ -182,7 +228,7 @@ build_native() {
     mkdir -p "$MIRROR/libraries"
     rsync -rlc --delete --exclude=/libraries/hl2sdk-cs2 --exclude=/configs/addons/metamod/ \
         --include='/CMakeLists.txt' --include='/makefiles/***' --include='/src/***' \
-        --include='/libraries/***' --include='/configs/***' --exclude='*' \
+        --include='/libraries/***' --include='/configs/***' --include='/patches/***' --include='/tests/' --include='/tests/mm-fixture/***' --exclude='*' \
         "$REPO/" "$MIRROR/"
     ln -sfn "$sdk" "$MIRROR/libraries/hl2sdk-cs2"
 
@@ -204,10 +250,16 @@ build_native() {
             grep -E 'error:|FAILED:' "$E2E_HOME/build/native-build.log" | head -30
             die "native build failed (see $E2E_HOME/build/native-build.log)"
         }
+    { "${run[@]}" cmake -S "$MIRROR/tests/mm-fixture" -B "$NATIVE_BUILD-mm-fixture" -G Ninja -DCMAKE_BUILD_TYPE=Release &&
+        "${run[@]}" cmake --build "$NATIVE_BUILD-mm-fixture"; } >"$E2E_HOME/build/mm-fixture-build.log" 2>&1 \
+        || { grep -E 'error|FAILED:' "$E2E_HOME/build/mm-fixture-build.log" | head -30; die "fixture Metamod plugin build failed"; }
 }
 
 # The API's compat check rewrites CompatibilitySuppressions.xml in the checkout; the harness skips it.
+# No compiler server or MSBuild node outlives a build: they would inherit the build lock's fd and hold the lock
+# for every other run until they idle out (or forever, while other builds keep the compiler server busy).
 DOTNET_PROPS="-p:ApiCompatValidateAssemblies=false -p:GenerateCompatibilitySuppressionFile=false"
+DOTNET_PROPS+=" -p:UseSharedCompilation=false -nodeReuse:false"
 
 # Build a managed project with bin/obj outside the checkout; prints the output dir.
 build_managed_project() {
@@ -235,13 +287,19 @@ build_all() {
     local tests
     tests=$(build_managed_project "$REPO/managed/CounterStrikeSharp.Tests.Native/NativeTestsPlugin.csproj")
 
-    # Stage the package: configs, native binary, metamod vdf, API, native test plugin.
+    # Stage the package: configs, native binaries (Bootstrap, core and Proxy), metamod vdf, API, native test plugin.
     log "staging package in $PKG"
     rm -rf "$PKG.new"
     mkdir -p "$PKG.new"
     cp -a "$MIRROR/configs/addons" "$PKG.new/"
-    install -D -m 755 "$NATIVE_BUILD/addons/counterstrikesharp/bin/linuxsteamrt64/counterstrikesharp.so" \
-        "$PKG.new/addons/counterstrikesharp/bin/linuxsteamrt64/counterstrikesharp.so"
+    local lib
+    for lib in bin/linuxsteamrt64/counterstrikesharp.so bin/linuxsteamrt64/counterstrikesharp_core.so \
+        proxy/bin/linuxsteamrt64/libserver.so; do
+        install -D -m 755 "$NATIVE_BUILD/addons/counterstrikesharp/$lib" "$PKG.new/addons/counterstrikesharp/$lib"
+    done
+    local fixture=$PKG.new/fixtures/mm-fixture/addons
+    install -D -m 755 "$NATIVE_BUILD-mm-fixture/css_mm_fixture.so" "$fixture/css_mm_fixture/bin/linuxsteamrt64/css_mm_fixture.so"
+    install -D -m 644 "$MIRROR/tests/mm-fixture/css_mm_fixture.vdf" "$fixture/metamod/css_mm_fixture.vdf"
     mkdir -p "$PKG.new/addons/counterstrikesharp/api" "$PKG.new/addons/counterstrikesharp/plugins/NativeTestsPlugin"
     cp -a "$MANAGED_BUILD/publish/CounterStrikeSharp.API/release/." "$PKG.new/addons/counterstrikesharp/api/"
     cp -a "$tests/." "$PKG.new/addons/counterstrikesharp/plugins/NativeTestsPlugin/"
@@ -292,7 +350,12 @@ fi
 
 # The server copy is made once. On copy-on-write filesystems it is a reflink
 # copy (no shared data at all). Otherwise it is a hardlink copy whose small
-# files (the ones a server may rewrite) are replaced by private copies.
+# files (the ones a server may rewrite) are replaced by private copies. It is made again when the pristine server
+# moved to another build (its steam.inf differs from the copy's), e.g. after a steamcmd update.
+if [ -e "$SERVER/.ready" ] && ! cmp -s "$SERVER_SRC/game/csgo/steam.inf" "$SERVER/game/csgo/steam.inf"; then
+    log "pristine server $SERVER_SRC is on another build than the copy"
+    rm -f "$SERVER/.ready"
+fi
 if [ ! -e "$SERVER/.ready" ]; then
     [ -x "$SERVER_SRC/game/bin/linuxsteamrt64/cs2" ] || die "no server at $SERVER_SRC"
     log "creating server copy $SERVER from $SERVER_SRC"
@@ -353,10 +416,42 @@ open(dst, "wb").write(data.replace(old, new))
     log "patched $rel: $old -> $new"
 done
 
-log "installing Metamod ($MM_BUILD), CounterStrikeSharp and plugins"
 rm -rf "$addons"
 mkdir -p "$addons"
-cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
+case $gameinfo in
+    plugin)
+        log "installing Metamod ($MM_BUILD), CounterStrikeSharp and plugins"
+        cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
+        gameinfo_lines=(csgo/addons/metamod)
+        ;;
+    proxy)
+        log "installing CounterStrikeSharp (Proxy Mode, no Metamod) and plugins"
+        gameinfo_lines=(csgo/addons/counterstrikesharp/proxy)
+        ;;
+    proxy-metamod)
+        log "installing Metamod ($MM_BUILD), CounterStrikeSharp (Proxy Mode) and plugins"
+        cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
+        gameinfo_lines=(csgo/addons/metamod csgo/addons/counterstrikesharp/proxy)
+        ;;
+    proxy-unreachable)
+        log "installing Metamod ($MM_BUILD), CounterStrikeSharp (Proxy Mode, real server unreachable) and plugins"
+        cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
+        mkdir "$addons/unreachable"
+        ln -s ../counterstrikesharp "$addons/unreachable/counterstrikesharp"
+        gameinfo_lines=(csgo/addons/metamod csgo/addons/unreachable/counterstrikesharp/proxy)
+        ;;
+    proxy-above-metamod)
+        log "installing Metamod ($MM_BUILD), CounterStrikeSharp (its gameinfo.gi line above Metamod's) and plugins"
+        cp -a "$E2E_HOME/$MM_BUILD/addons/." "$addons/"
+        gameinfo_lines=(csgo/addons/counterstrikesharp/proxy csgo/addons/metamod)
+        ;;
+    *) die "--gameinfo: unknown mode $gameinfo (plugin, proxy, proxy-metamod, proxy-unreachable or proxy-above-metamod)" ;;
+esac
+if [ -n "$upgrade_from" ]; then
+    [ -d "$upgrade_from/addons" ] || die "--upgrade-from: no addons/ in $upgrade_from"
+    cp -a "$upgrade_from/addons/." "$addons/"
+    log "installed $upgrade_from, upgrading it in place"
+fi
 cp -a "$PKG/addons/." "$addons/"
 cp -a --reflink=auto "$E2E_HOME/dotnet-$DOTNET_VERSION" "$addons/counterstrikesharp/dotnet"
 rm -f "$addons/counterstrikesharp/dotnet/.extracted"
@@ -367,22 +462,41 @@ for p in "${plugins[@]}"; do
     rm -rf "$addons/counterstrikesharp/plugins/$name"
     cp -a "$p" "$addons/counterstrikesharp/plugins/$name"
 done
+for d in "${addon_dirs[@]}"; do
+    [ -d "$d/addons" ] || die "--addons: no addons/ in $d"
+    cp -a "$d/addons/." "$addons/"
+    log "installed addons from $d"
+done
+for r in "${addon_removals[@]}"; do
+    case $r in /* | *..* | "") die "--remove-addon: path must be relative to csgo/addons: $r" ;; esac
+    [ -e "$addons/$r" ] || die "--remove-addon: not installed: $r"
+    rm -rf "${addons:?}/$r"
+    log "removed addon file $r"
+done
 for r in "${removals[@]}"; do
     case $r in /* | *..*) die "--remove-installed: path must be relative to addons/counterstrikesharp: $r" ;; esac
     [ -e "$addons/counterstrikesharp/$r" ] || die "--remove-installed: not installed: $r"
     rm -rf "${addons:?}/counterstrikesharp/$r"
     log "removed installed $r"
 done
+for i in "${installs[@]}"; do
+    src=${i%%:*} rel=${i#*:}
+    case $rel in /* | *..* | "") die "--install: path must be relative to addons/counterstrikesharp: $i" ;; esac
+    [ -f "$src" ] || die "--install: no file $src"
+    install -D -m 755 "$src" "$addons/counterstrikesharp/$rel"
+    log "installed $src as $rel"
+done
 
 css_cfg=$addons/counterstrikesharp/configs
-# Auto update would overwrite the gamedata under test.
-jq '.AutoUpdateEnabled = false' "$css_cfg/core.example.json" >"$css_cfg/core.json"
+# Boot on the gamedata under test (cases opt into a local feed with --core-jq).
+jq '.GamedataFeedEnabled = false' "$css_cfg/core.example.json" >"$css_cfg/core.json"
 for f in "${core_jq[@]}"; do
     jq "$f" "$css_cfg/core.json" >"$css_cfg/core.json.tmp" && mv "$css_cfg/core.json.tmp" "$css_cfg/core.json"
 done
 
 gd=$addons/counterstrikesharp/gamedata/gamedata.json
 [ -n "$gamedata_file" ] && cp "$gamedata_file" "$gd"
+[ -n "$gamedata_cache" ] && cp -r "$gamedata_cache" "$(dirname "$gd")/cache"
 for f in "${gamedata_jq[@]}"; do
     jq "$f" "$gd" >"$gd.tmp" || die "gamedata jq filter failed: $f"
     mv "$gd.tmp" "$gd"
@@ -390,19 +504,19 @@ done
 cp "$gd" "$out/gamedata.installed.json"
 cp "$PKG/BUILD" "$out/BUILD"
 
-# gameinfo.gi: load Metamod first. Regenerated from the pristine copy each run.
+# gameinfo.gi: the mode's lines, in order, above `Game csgo`. Regenerated from the pristine copy each run.
 gi_tmp=$(mktemp)
-awk '!done && /^[ \t]*Game[ \t]+csgo[ \t\r]*$/ { print "\t\t\tGame\tcsgo/addons/metamod\r"; done=1 } { print }' \
+awk -v lines="${gameinfo_lines[*]}" '!done && /^[ \t]*Game[ \t]+csgo[ \t\r]*$/ {
+        n = split(lines, l, " "); for (i = 1; i <= n; i++) print "\t\t\tGame\t" l[i] "\r"; done = 1 } { print }' \
     "$SERVER_SRC/game/csgo/gameinfo.gi" >"$gi_tmp"
-grep -q 'csgo/addons/metamod' "$gi_tmp" || die "could not patch gameinfo.gi"
+for line in "${gameinfo_lines[@]}"; do grep -q "Game.$line" "$gi_tmp" || die "could not patch gameinfo.gi"; done
 replace_file "$game/csgo/gameinfo.gi" "$gi_tmp"
 rm -f "$gi_tmp"
 
-# Pick an unused port on 127.0.0.1.
-port=""
+# Pick an unused port on 127.0.0.1, unless given.
 # Start at a random offset: other local servers (not under the lock) tend to sit on 27015/27215.
 base=$((27400 + RANDOM % 400))
-for p in $(seq "$base" $((base + 100))); do
+[ -n "$port" ] || for p in $(seq "$base" $((base + 100))); do
     if ! ss -Hlnu "sport = :$p" | grep -q . && ! ss -Hlnt "sport = :$p" | grep -q .; then port=$p; break; fi
 done
 [ -n "$port" ] || die "no free port"
@@ -454,7 +568,9 @@ stop_server() {
 trap 'stop_server; restore_patched' EXIT
 trap 'exit 130' INT TERM HUP
 
-send() { log "console> $*"; printf '%s\n' "$*" >&8; }
+# In a subshell: writing to the console of a server that already died raises SIGPIPE, which would kill run.sh (141)
+# before it reports the death (the next alive check does: exit 3).
+send() { log "console> $*"; (printf '%s\n' "$*" >&8) 2>/dev/null || true; }
 alive() { kill -0 "$server_pid" 2>/dev/null; }
 
 status=ok rc=0
@@ -487,7 +603,16 @@ else
     # The bot tests raise bot_quota on an empty server: bots must join without a human
     # and spawn alive (held warmup), or every test bot wait times out.
     send "bot_join_after_player 0; mp_warmup_pausetimer 1"
-    for c in "${execs[@]}"; do send "$c"; sleep 1; done
+    for c in "${execs[@]}"; do
+        case $c in
+            exec:*) send "${c#exec:}"; sleep 1 ;;
+            wait:*)
+                deadline=$(( $(date +%s) + boot_timeout ))
+                until grep -qE -- "${c#wait:}" "$console" || ! alive || [ "$(date +%s)" -ge "$deadline" ]; do sleep 1; done
+                grep -qE -- "${c#wait:}" "$console" && log "console matched /${c#wait:}/" || log "console did not match /${c#wait:}/"
+                ;;
+        esac
+    done
     if [ "$do_smoke" = 1 ]; then
         send "css_smoke_test $run_id"
         deadline=$(( $(date +%s) + smoke_timeout ))
@@ -518,9 +643,13 @@ else
 fi
 total_secs=$(( $(date +%s) - start_ts ))
 
+quit_hung=0 quit_secs=""
 if alive; then
     send "quit"
+    quit_ts=$(date +%s)
     for _ in $(seq 1 30); do alive || break; sleep 0.5; done
+    alive && quit_hung=1
+    quit_secs=$(( $(date +%s) - quit_ts ))
 fi
 stop_server
 restore_patched
@@ -531,6 +660,12 @@ shutdown_exit=$server_exit
 cp "$native_log" "$out/counterstrikesharp-native.log" 2>/dev/null || true
 # As the server left it, to compare with gamedata.installed.json (the runtime never writes Gamedata).
 cp "$gd" "$out/gamedata.after-run.json" 2>/dev/null || true
+[ -d "$(dirname "$gd")/cache" ] && cp -r "$(dirname "$gd")/cache" "$out/gamedata-cache"
+# The loader status, wherever CounterStrikeSharp's root is (+css_basepath moves it); loader-status-paths.txt lists every
+# status/loader.json under csgo/addons, so a case can check there is one.
+(cd "$addons" && find . -path '*/status/loader.json' | sed 's|^\./||') >"$out/loader-status-paths.txt"
+loader_status=$(head -n1 "$out/loader-status-paths.txt")
+[ -n "$loader_status" ] && cp "$addons/$loader_status" "$out/loader.json"
 if [ -d "$addons/counterstrikesharp/logs" ]; then
     cp -a "$addons/counterstrikesharp/logs" "$out/css-logs"
 fi
@@ -573,15 +708,20 @@ for c in "${checks[@]}"; do
     else log "CHECK FAILED: $c"; check_failures=$((check_failures + 1)); fi
 done
 if [ "$check_failures" -gt 0 ] && [ "$rc" = 0 ]; then status="$check_failures check(s) failed"; rc=5; fi
+# A quit that hangs in exit(), as tier0's heap teardown did with the .NET runtime on its heap (ticket 20), fails the run
+# (after the checks: exit 6 means they all passed). The core's fast exit at quit (ticket 23) leaves before that teardown.
+if [ "$quit_hung" = 1 ] && [ "$rc" = 0 ]; then status="server hung at quit and was killed (exit code $shutdown_exit)"; rc=6; fi
 
 {
     echo "status: $status"
     echo "exit: $rc"
+    echo "flags: $flags"
     echo "build: $(cat "$PKG/BUILD")"
     echo "map: $map port: $port"
     echo "boot_seconds: $boot_secs"
     echo "run_seconds: $total_secs"
     echo "server_exit_code: $shutdown_exit"
+    echo "quit_seconds: $quit_secs"
     [ -f "$out/server-stayed-up" ] && echo "server stayed up: yes" || echo "server stayed up: no"
     [ -f "$out/smoke-summary.txt" ] && cat "$out/smoke-summary.txt"
 } >"$out/summary.txt"

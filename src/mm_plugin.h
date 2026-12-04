@@ -17,25 +17,17 @@
 #ifndef _INCLUDE_METAMOD_SOURCE_STUB_PLUGIN_H_
 #define _INCLUDE_METAMOD_SOURCE_STUB_PLUGIN_H_
 
-#include "core/hooks.h"
 #include <ISmmPlugin.h>
-#include <functional>
-#include <engine2/inetworkgameserver.h>
-#include <engine2/isource2server.h>
-#include <engine2/inetworkserverservice.h>
-#include <engine2/iengineservicemgr.h>
-#include <igameevents.h>
-#include <vector>
-#include "entitysystem.h"
+
+#include "core/host.h"
 
 namespace counterstrikesharp {
-class ScriptCallback;
 
-class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener
+// The Bootstrap and the Metamod host: Metamod loads this plugin, which loads the core library from its own directory. In
+// Plugin Mode it runs the core on Metamod's API and KHook; in Proxy Mode (the Proxy is Metamod's game DLL and runs the
+// core) it only hands the core Metamod's API and all-plugins-loaded. The only code that includes Metamod headers.
+class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener, public IHost
 {
-  private:
-    HookSet m_hooks;
-
   public:
     bool Load(PluginId id, ISmmAPI* ismm, char* error, size_t maxlen, bool late) override;
     bool Unload(char* error, size_t maxlen) override;
@@ -43,7 +35,6 @@ class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener
     bool Unpause(char* error, size_t maxlen) override;
     void AllPluginsLoaded() override;
 
-  public: // hooks
     void OnLevelInit(char const* pMapName,
                      char const* pMapEntities,
                      char const* pOldLevel,
@@ -51,16 +42,16 @@ class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener
                      bool loadGame,
                      bool background) override;
     void OnLevelShutdown() override;
-    KHook::Return<void> Hook_GameFrame(IServerGameDLL* hookThis, bool simulating, bool bFirstTick, bool bLastTick);
-    KHook::Return<void>
-    Hook_StartupServer(INetworkServerService* hookThis, const GameSessionConfiguration_t& config, ISource2WorldSession*, const char*);
 
-    KHook::Return<void> Hook_RegisterLoopMode(IEngineServiceMgr* hookThis,
-                                              const char* pszLoopModeName,
-                                              ILoopModeFactory* pLoopModeFactory,
-                                              void** ppGlobalPointer);
-    KHook::Return<int> Hook_LoadEventsFromFile(IGameEventManager2* hookThis, const char* filename, bool bSearchAll);
-    KHook::Return<IEngineService*> Hook_FindService(IEngineServiceMgr* hookThis, const char* serviceName);
+  public: // IHost
+    CreateInterfaceFn EngineFactory() override;
+    CreateInterfaceFn ServerFactory() override;
+    KHook::IKHook* KHookInstance() override;
+    void ConsolePrint(const char* message) override;
+    const char* GameDirectory() override;
+    void* MetaFactory(const char* name) override;
+    HostMode Mode() override;
+    bool IsMetamodLoaded() override;
 
   public:
     const char* GetAuthor() override;
@@ -73,12 +64,10 @@ class CounterStrikeSharpMMPlugin : public ISmmPlugin, public IMetamodListener
     const char* GetLogTag() override;
 
   private:
-    bool m_has_level_initialized = false;
+    ICore* m_core = nullptr;
+    bool m_proxyMode = false;
+    PluginId m_startedBy = 0; // the Metamod plugin whose Load started the core (Plugin Mode); 0 below Pl_MinId: none
 };
-
-static ScriptCallback* on_activate_callback;
-static ScriptCallback* on_map_end_callback;
-static ScriptCallback* on_metamod_all_plugins_loaded_callback;
 
 extern CounterStrikeSharpMMPlugin gPlugin;
 

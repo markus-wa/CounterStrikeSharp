@@ -77,14 +77,20 @@ class SlotForwardingCvar final : public ICvar
     ConVarRef FindConVar(const char* name, bool allowDefensive) override { return Forward(kFindConVar, ConVarRef(), name, allowDefensive); }
     ConVarRef FindFirstConVar() override { return NotASlotBinding<ConVarRef>("FindFirstConVar"); }
     ConVarRef FindNextConVar(ConVarRef) override { return NotASlotBinding<ConVarRef>("FindNextConVar"); }
-    void CallChangeCallback(ConVarRef cvar, const CSplitScreenSlot slot, const CVValue_t* newValue, const CVValue_t* oldValue,
+    void CallChangeCallback(ConVarRef cvar,
+                            const CSplitScreenSlot slot,
+                            const CVValue_t* newValue,
+                            const CVValue_t* oldValue,
                             ConVarUserInfoSet_t* userInfo) override
     {
         ForwardVoid(kCallChangeCallback, cvar, slot, newValue, oldValue, userInfo);
     }
     void IterateConVarCallbacks(ConVarRef, FnCvarCallbacksReader_t) override { NotASlotBinding("IterateConVarCallbacks"); }
     // An unusable filter refuses the change: the value is not modified.
-    bool CallFilterCallback(ConVarRef cvar, const CSplitScreenSlot slot, const CVValue_t* newValue, const CVValue_t* oldValue,
+    bool CallFilterCallback(ConVarRef cvar,
+                            const CSplitScreenSlot slot,
+                            const CVValue_t* newValue,
+                            const CVValue_t* oldValue,
                             ConVarUserInfoSet_t* userInfo) override
     {
         return Forward(kCallFilterCallback, false, cvar, slot, newValue, oldValue, userInfo);
@@ -103,8 +109,8 @@ class SlotForwardingCvar final : public ICvar
 
     void InstallGlobalChangeCallback(FnChangeCallbackGlobal_t callback) override { ForwardVoid(kInstallGlobalChangeCallback, callback); }
     void RemoveGlobalChangeCallback(FnChangeCallbackGlobal_t callback) override { ForwardVoid(kRemoveGlobalChangeCallback, callback); }
-    void CallGlobalChangeCallbacks(ConVarRefAbstract* ref, CSplitScreenSlot slot, const char* newValue, const char* oldValue,
-                                   ConVarUserInfoSet_t* userInfo) override
+    void CallGlobalChangeCallbacks(
+        ConVarRefAbstract* ref, CSplitScreenSlot slot, const char* newValue, const char* oldValue, ConVarUserInfoSet_t* userInfo) override
     {
         ForwardVoid(kCallGlobalChangeCallbacks, ref, slot, newValue, oldValue, userInfo);
     }

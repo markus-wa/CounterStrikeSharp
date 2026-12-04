@@ -17,10 +17,10 @@ namespace {
 
 template <class F> CompiledSlot Compiled(std::string_view key, F method) { return { key, KHook::GetVtableIndex(method) }; }
 
-using PostEventToClients = void (IGameEventSystem::*)(CSplitScreenSlot, bool, int, const uint64*, NetMessageInfo_t*, const CNetMessage*,
-                                                      unsigned long, NetChannelBufType_t);
-using PostEventToFilter = void (IGameEventSystem::*)(CSplitScreenSlot, bool, IRecipientFilter*, NetMessageInfo_t*, const CNetMessage*,
-                                                     unsigned long);
+using PostEventToClients = void (IGameEventSystem::*)(
+    CSplitScreenSlot, bool, int, const uint64*, NetMessageInfo_t*, const CNetMessage*, unsigned long, NetChannelBufType_t);
+using PostEventToFilter =
+    void (IGameEventSystem::*)(CSplitScreenSlot, bool, IRecipientFilter*, NetMessageInfo_t*, const CNetMessage*, unsigned long);
 
 } // namespace
 

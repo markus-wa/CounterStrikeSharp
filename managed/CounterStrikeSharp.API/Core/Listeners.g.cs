@@ -188,6 +188,18 @@ namespace CounterStrikeSharp.API.Core
         public delegate void OnHostNameChanged(string hostname);
 
         /// <summary>
+        /// Called on the game thread when the Gamedata Feed has a newer verified snapshot for the running build. It is
+        /// staged in the Gamedata cache and applies on the next boot: CounterStrikeSharp never restarts the server, so an
+        /// admin plugin can schedule the restart (for example between matches). Raised once per staged snapshot.
+        /// </summary>
+        /// <param name="build">The build the snapshot is for (the running one), e.g. <c>1.42.0.1 (SourceRevision 11268945)</c></param>
+        /// <param name="seq">The seq of the signed index that vouches for the snapshot</param>
+        /// <param name="changedEngineFeatures">The Engine Features whose Gamedata the snapshot changes</param>
+        [ListenerName("OnGamedataUpdateAvailable")]
+        public delegate void OnGamedataUpdateAvailable(string build, ulong seq,
+            [CastFrom(typeof(string))] ChangedEngineFeatures changedEngineFeatures);
+
+        /// <summary>
         /// Called before the server enters fatal shutdown.
         /// </summary>
         [ListenerName("OnPreFatalShutdown")]
@@ -243,10 +255,19 @@ namespace CounterStrikeSharp.API.Core
         public delegate void OnPlayerChat(CCSPlayerController player, string message, bool teamChat);
 
         /// <summary>
-        /// Called when all metamod plugins are loaded.
+        /// Called once per CounterStrikeSharp start, when the server and all Metamod plugins are loaded. Fires in every
+        /// mode, also without Metamod (see <see cref="Server.HostMode"/>). Same as <see cref="OnAllPluginsLoaded"/>.
         /// </summary>
         [ListenerName("OnMetamodAllPluginsLoaded")]
         public delegate void OnMetamodAllPluginsLoaded();
+
+        /// <summary>
+        /// Called once per CounterStrikeSharp start, when the server and all Metamod plugins are loaded: at the same moment
+        /// as <see cref="OnMetamodAllPluginsLoaded"/>, under a name that does not depend on Metamod. Not to be confused
+        /// with <see cref="BasePlugin.OnAllPluginsLoaded"/>, which fires when all CounterStrikeSharp plugins are loaded.
+        /// </summary>
+        [ListenerName("OnAllPluginsLoaded")]
+        public delegate void OnAllPluginsLoaded();
 
         /// <summary>
         /// Called when the player clicks on the custom hud.

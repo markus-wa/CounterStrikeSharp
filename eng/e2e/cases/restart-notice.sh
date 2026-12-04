@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end cases for the Gamedata Feed poll while the server runs (GamedataFeedPollMinutes), with
-# RestartNoticeTestPlugin, against a local feed signed with the built-in test key by the data repo's publisher.
+# RestartNoticeTestPlugin, against a local feed signed with the data repo's test key by its publisher (passed as
+# GamedataFeedPublicKeys: the core trusts it only when configured).
 #
 #   eng/e2e/cases/restart-notice.sh [run.sh options...]     e.g. --no-build
 #   CSS_E2E_GAMEDATA_REPO   the cssharp-gamedata checkout (default ~/dev/markus-wa/cssharp-gamedata)
@@ -68,7 +69,8 @@ for server in httpd blackhole; do
 done
 blackhole_port=$(sed -n 's/^Serving HTTP (blackhole) port //p' "$work/blackhole.out")
 
-feed() { echo ".GamedataFeedEnabled = true | .GamedataFeedUrl = \"$1\" | .GamedataFeedPollMinutes = 1"; }
+test_key=$(python3 "$gamedata_repo/publisher/publish.py" pubkey "$gamedata_repo/publisher/test-key.pem" | cut -d' ' -f1) || exit 1
+feed() { echo ".GamedataFeedEnabled = true | .GamedataFeedUrl = \"$1\" | .GamedataFeedPollMinutes = 1 | .GamedataFeedPublicKeys = [\"$test_key\"]"; }
 status=0
 case_run() {
     local name=$1

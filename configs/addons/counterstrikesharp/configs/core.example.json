@@ -9,7 +9,7 @@
     "UnlockConCommands": true,
     "UnlockConVars": true,
     "GamedataFeedEnabled": true,
-    "GamedataFeedUrl": "http://gamedata-feed.invalid",
+    "GamedataFeedUrl": "http://cssharp-gamedata.saiko.tech",
     "GamedataFeedPollMinutes": 15,
     "MaximumFrameTasksExecutedPerTick": 1024,
     "FailMode": "disable",

@@ -118,7 +118,8 @@ GAMEDATA_REPO=<data repo> python3 -m unittest discover -s eng/gamedata   # bundl
 A release bundles each OS's newest snapshot in that OS's package and embeds the last published feed `seq` as the
 floor below which servers reject an index, read only from an index whose signature verifies against the core's
 built-in keys. CI reads the data repo from the `GAMEDATA_REPO` and `GAMEDATA_REF`
-variables (default `markus-wa/cssharp-gamedata` at `main`) and the published feed from `GAMEDATA_FEED_URL`.
+variables (default `markus-wa/cssharp-gamedata` at `main`) and the published feed from `GAMEDATA_FEED_URL` (default
+`http://cssharp-gamedata.saiko.tech`, fetched over HTTPS); an unreachable feed or a missing index fails the build.
 
 [github]: https://github.com/roflmuffin/CounterStrikeSharp
 [discord]: https://discord.gg/eAZU3guKWU

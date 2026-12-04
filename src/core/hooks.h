@@ -71,9 +71,12 @@ class HookSet
 {
   public:
     HookSet() { All().push_back(this); }
+    // Every HookSet is static or leaked, so this runs only at exit, and leaves the hooks in place: Stop (or a failed
+    // Start) has removed them already, and after `meta force_unload` they are on the KHook instance Metamod freed.
     ~HookSet()
     {
-        Clear();
+        for (auto& hook : m_hooks)
+            (void)hook.release();
         auto& all = All();
         all.erase(std::remove(all.begin(), all.end(), this), all.end());
     }

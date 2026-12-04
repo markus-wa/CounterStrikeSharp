@@ -113,7 +113,7 @@ void CollectDeclared(Map& map, Info* Declared::* info, std::vector<Info*>& found
     }
 }
 
-CON_COMMAND(css_dump_schema, "dump schema symbols")
+CSS_CON_COMMAND(css_dump_schema, "dump schema symbols")
 {
     const auto path = utils::GamedataDirectory() + "/schema.json";
     std::ofstream output(path);

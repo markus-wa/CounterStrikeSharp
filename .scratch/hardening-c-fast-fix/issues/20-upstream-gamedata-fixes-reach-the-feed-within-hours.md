@@ -29,3 +29,5 @@ Spec: `.scratch/hardening-c-fast-fix/spec.md` (Hosting and publishing: upstream 
 - [ ] Merge target written in the data repo README
 
 ## Comments
+
+- 2026-12-04 (main): Linked from PGL-ESPORTS/esportal-monorepo#1420 (item 5, Linked work).

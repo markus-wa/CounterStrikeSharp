@@ -105,22 +105,77 @@ public class ListenerEngineFeatureTests
         Assert.Empty(logger.Entries);
     }
 
+    private static EngineFeatureSet SetWithEntityLookup(bool available)
+    {
+        BindingResult[] bindings = available
+            ?
+            [
+                new("sizeof(CEntityIdentity)", BindingKind.Layout, true, BindingFailureReason.None, 0, 0, 0x70, "server"),
+                new("CEntityIdentity::m_EHandle", BindingKind.Layout, true, BindingFailureReason.None, 0, 0, 0x10, "server"),
+                new("CEntityInstance::m_pEntity", BindingKind.SchemaField, true, BindingFailureReason.None, 0, 0, 0x10, "server"),
+            ]
+            : [new("sizeof(CEntityIdentity)", BindingKind.Layout, false, BindingFailureReason.LayoutMismatch, 0, 0, 0, "server")];
+        return new EngineFeatureSet(new ResolutionReport("1.42.0.1/2000950", bindings, []), [ManagedEngineFeatures.EntityLookup]);
+    }
+
+    private static bool ListenerNeedsEntityLookup(Type listener) =>
+        listener.GetMethod("Invoke")!.GetParameters().Any(p => ListenerEngineFeatures.NeedsEntityLookup(p.ParameterType));
+
+    // Entity parameters (and game events with an entity field) need cssharp.entity/lookup to be built; others don't, also
+    // when cast from a primitive (CheckTransmit's info list, OnClientAuthorized's SteamID).
+    [Fact]
+    public void NeedsEntityLookupOnlyForEntityArguments()
+    {
+        Assert.True(ListenerNeedsEntityLookup(typeof(Listeners.OnEntityCreated)));
+        Assert.True(ListenerNeedsEntityLookup(typeof(Listeners.OnPlayerTakeDamagePre)));
+        Assert.True(ListenerNeedsEntityLookup(typeof(Listeners.OnPlayerButtonsChanged)));
+        Assert.False(ListenerNeedsEntityLookup(typeof(Listeners.OnTick)));
+        Assert.False(ListenerNeedsEntityLookup(typeof(Listeners.OnClientConnect)));
+        Assert.False(ListenerNeedsEntityLookup(typeof(Listeners.OnClientAuthorized)));
+        Assert.False(ListenerNeedsEntityLookup(typeof(Listeners.CheckTransmit)));
+
+        Assert.True(ListenerEngineFeatures.NeedsEntityLookup(typeof(EventPlayerDeath)));
+        Assert.False(ListenerEngineFeatures.NeedsEntityLookup(typeof(EventRoundStart)));
+    }
+
+    // While cssharp.entity/lookup is disabled, a listener and a game event handler with entity arguments skip every call
+    // and warn once each (per handler kind and plugin); handlers without entity arguments run, silently.
+    [Fact]
+    public void HandlersWithEntityArgumentsOnDisabledEntityLookupAreSkippedWithOneWarningEach()
+    {
+        var set = SetWithEntityLookup(available: false);
+        var logger = new CapturingLogger();
+
+        for (var call = 0; call < 2; call++)
+        {
+            Assert.False(ListenerEngineFeatures.CanBuildEntityArguments(set, true, "OnEntityCreated listener", logger));
+            Assert.False(ListenerEngineFeatures.CanBuildEntityArguments(set, true, "player_death event handler", logger));
+            Assert.True(ListenerEngineFeatures.CanBuildEntityArguments(set, false, "OnTick listener", logger));
+            Assert.True(ListenerEngineFeatures.CanBuildEntityArguments(set, false, "round_start event handler", logger));
+        }
+
+        Assert.Equal(
+            [
+                "OnEntityCreated listener registered on cssharp.entity/lookup disabled (sizeof(CEntityIdentity): layout mismatch); it will never fire",
+                "player_death event handler registered on cssharp.entity/lookup disabled (sizeof(CEntityIdentity): layout mismatch); it will never fire",
+            ],
+            logger.Entries.Select(e => e.Message));
+        Assert.All(logger.Entries, e => Assert.Equal(LogLevel.Warning, e.Level));
+    }
+
     // A player's command needs its caller looked up: while cssharp.entity/lookup is disabled the handler skips it (warned
-    // once) instead of seeing a null caller, which would look console-issued. Console commands (slot -1) always run.
+    // once) instead of seeing a null caller, which would look console-issued. Console commands always run.
     [Fact]
     public void PlayerCommandOnDisabledEntityLookupIsSkippedWithOneWarning()
     {
-        var report = new ResolutionReport("1.42.0.1/2000950",
-            [new BindingResult("sizeof(CEntityIdentity)", BindingKind.Layout, false, BindingFailureReason.LayoutMismatch, 0, 0, 0, "server")],
-            []);
-        var set = new EngineFeatureSet(report, [ManagedEngineFeatures.EntityLookup]);
+        var set = SetWithEntityLookup(available: false);
         var logger = new CapturingLogger();
 
-        Assert.True(ListenerEngineFeatures.CanResolveCommandCaller(set, -1, "Command listener on player commands", logger));
+        Assert.True(ListenerEngineFeatures.CanBuildEntityArguments(set, false, "Command listener on player commands", logger));
         Assert.Empty(logger.Entries);
 
-        Assert.False(ListenerEngineFeatures.CanResolveCommandCaller(set, 3, "Command listener on player commands", logger));
-        Assert.False(ListenerEngineFeatures.CanResolveCommandCaller(set, 4, "Command listener on player commands", logger));
+        Assert.False(ListenerEngineFeatures.CanBuildEntityArguments(set, true, "Command listener on player commands", logger));
+        Assert.False(ListenerEngineFeatures.CanBuildEntityArguments(set, true, "Command listener on player commands", logger));
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
@@ -129,18 +184,12 @@ public class ListenerEngineFeatureTests
     }
 
     [Fact]
-    public void PlayerCommandOnAvailableEntityLookupRuns()
+    public void HandlersWithEntityArgumentsOnAvailableEntityLookupRun()
     {
-        BindingResult[] bindings =
-        [
-            new("sizeof(CEntityIdentity)", BindingKind.Layout, true, BindingFailureReason.None, 0, 0, 0x70, "server"),
-            new("CEntityIdentity::m_EHandle", BindingKind.Layout, true, BindingFailureReason.None, 0, 0, 0x10, "server"),
-            new("CEntityInstance::m_pEntity", BindingKind.SchemaField, true, BindingFailureReason.None, 0, 0, 0x10, "server"),
-        ];
-        var set = new EngineFeatureSet(new ResolutionReport("1.42.0.1/2000950", bindings, []), [ManagedEngineFeatures.EntityLookup]);
         var logger = new CapturingLogger();
 
-        Assert.True(ListenerEngineFeatures.CanResolveCommandCaller(set, 3, "Command listener on player commands", logger));
+        Assert.True(ListenerEngineFeatures.CanBuildEntityArguments(SetWithEntityLookup(available: true), true,
+            "Command listener on player commands", logger));
         Assert.Empty(logger.Entries);
     }
 }

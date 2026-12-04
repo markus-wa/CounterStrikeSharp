@@ -17,7 +17,8 @@
 #                  load spawns the first entity with VData), then the fatal error, and the server exits with code 1.
 # lookup fails:    CSSHARP_FAIL_SELF_TEST fails the entity identity self-test: only cssharp.entity/lookup is disabled,
 #                  late; the smoke suite runs against it (entity natives throw the typed message, a hook that reads
-#                  entities warns once and skips) and the server stays up.
+#                  entities warns once and skips, so do managed listeners and game event handlers with entity
+#                  arguments, without an error per call) and the server stays up.
 # lookup crash:    the same with FailMode crash: the fatal error after the failed self-test, server exit code 1.
 # dump schema:     css_dump_schema writes every class and enum the server and global scopes bind, names the types they
 #                  only declare (no binding to dump), and the server stays up.
@@ -26,7 +27,7 @@ set -uo pipefail
 
 run=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/run.sh
 
-layouts_passed='jq -e "[.tests[] | select(.name | startswith(\"NativeTestsPlugin.LayoutTests.\"))] | length == 12 and all(.outcome == \"passed\")" "$E2E_RESULTS"'
+layouts_passed='jq -e "[.tests[] | select(.name | startswith(\"NativeTestsPlugin.LayoutTests.\"))] | length == 13 and all(.outcome == \"passed\")" "$E2E_RESULTS"'
 rename_field='game/csgo/bin/linuxsteamrt64/libserver.so:m_pComponentGraphController:m_pComponentGraphControllex'
 pawn_disabled='^ +cssharp\.player/services-pawn disabled \(CPlayerPawnComponent::m_pPawn: layout mismatch\)'
 
@@ -38,6 +39,8 @@ identity='sizeof(CEntityIdentity)'
 identity_failed='Layout self-test failed: sizeof\(CEntityIdentity\), CEntityIdentity::m_EHandle \(forced by CSSHARP_FAIL_SELF_TEST'
 lookup_disabled='cssharp\.entity/lookup disabled \(sizeof\(CEntityIdentity\): layout mismatch\)'
 natives_throw='jq -e "[.tests[] | select(.name == \"NativeTestsPlugin.LayoutTests.EntityNatives_ThrowOnlyWhileEntityLookupIsDisabled\")] | length == 1 and all(.outcome == \"passed\")" "$E2E_RESULTS"'
+handlers_skip='jq -e "[.tests[] | select(.name == \"NativeTestsPlugin.LayoutTests.HandlersWithEntityArguments_SkipOnlyWhileEntityLookupIsDisabled\")] | length == 1 and all(.outcome == \"passed\")" "$E2E_RESULTS"'
+skipped_once() { echo "[ \"\$(grep -cE \"$1 registered on $lookup_disabled; it will never fire\" server-console.log)\" = 1 ]"; }
 
 status=0
 
@@ -88,9 +91,13 @@ CSSHARP_FAIL_SELF_TEST=$identity "$run" "$@" --no-build \
     --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
     --expect-log "$identity_failed" \
     --expect-log "$lookup_disabled" \
-    --check '[ "$(grep -cE "cssharp\.[a-z0-9./-]+ disabled \(" server-console.log)" = 1 ]' \
+    --check '[ "$(grep -E "cssharp\.[a-z0-9./-]+ disabled \(" server-console.log | grep -vc " registered on ")" = 1 ]' \
     --check '[ "$(grep -cE "Engine Feature cssharp\.entity/lookup is disabled \(sizeof\(CEntityIdentity\): layout mismatch\), skipping player button events" server-console.log)" = 1 ]' \
-    --check "$natives_throw" ||
+    --check "$natives_throw" \
+    --check "$handlers_skip" \
+    --check "$(skipped_once 'OnEntityCreated listener')" \
+    --check "$(skipped_once 'player_footstep event handler')" \
+    --expect-no-log 'Error invoking callback' ||
     status=1
 
 echo "== layouts: FailMode crash with the entity identity self-test failed"

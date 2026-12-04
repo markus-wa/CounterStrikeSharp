@@ -130,6 +130,64 @@ public class LayoutTests
         Console.WriteLine($"[LayoutTests] GetEntityFromIndex threw {exception.GetType().Name}: {exception.Message}");
     }
 
+    // Passes either way: listeners and game event handlers whose arguments need an entity lookup run while
+    // cssharp.entity/lookup is available and are skipped while it is disabled (e2e layouts.sh checks the one warning per
+    // handler kind and that no call logs an error); handlers without entity arguments always run.
+    [Fact]
+    public void HandlersWithEntityArguments_SkipOnlyWhileEntityLookupIsDisabled()
+    {
+        var plugin = NativeTestsPlugin.Instance;
+        int created = 0, footsteps = 0, messages = 0;
+        Listeners.OnEntityCreated onCreated = _ => created++;
+        BasePlugin.GameEventHandler<EventPlayerFootstep> onFootstep = (_, _) =>
+        {
+            footsteps++;
+            return HookResult.Continue;
+        };
+        BasePlugin.GameEventHandler<EventGameMessage> onMessage = (_, _) =>
+        {
+            messages++;
+            return HookResult.Continue;
+        };
+
+        plugin.RegisterListener(onCreated);
+        plugin.RegisterEventHandler(onFootstep);
+        plugin.RegisterEventHandler(onMessage);
+        try
+        {
+            for (var call = 0; call < 2; call++)
+            {
+                // Raw pointers: building an entity wrapper needs the lookup too.
+                var entity = VirtualFunctions.UTIL_CreateEntityByName("info_target", -1);
+                NativeAPI.AcceptInput(entity, "Kill", IntPtr.Zero, IntPtr.Zero, "", 0);
+                new EventPlayerFootstep(true).FireEvent(true);
+                new EventGameMessage(true).FireEvent(true);
+            }
+        }
+        finally
+        {
+            plugin.RemoveListener(onCreated);
+            plugin.DeregisterEventHandler(onFootstep);
+            plugin.DeregisterEventHandler(onMessage);
+        }
+
+        var available = EngineFeatures.IsAvailable(EngineFeature.EntityLookup);
+        Console.WriteLine($"[LayoutTests] entity lookup available: {available}; OnEntityCreated calls: {created}, " +
+                          $"player_footstep: {footsteps}, game_message: {messages}");
+        if (available)
+        {
+            Assert.True(created >= 2);
+            Assert.Equal(2, footsteps);
+        }
+        else
+        {
+            Assert.Equal(0, created);
+            Assert.Equal(0, footsteps);
+        }
+
+        Assert.Equal(2, messages);
+    }
+
     // The pawn's services point back at the pawn (CPlayerPawnComponent::m_pPawn).
     [Fact]
     public async Task ServicesPawn_RoundTripsToThePawn()

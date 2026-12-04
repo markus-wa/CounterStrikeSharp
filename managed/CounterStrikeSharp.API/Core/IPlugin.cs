@@ -63,6 +63,8 @@ namespace CounterStrikeSharp.API.Core
         /// Will be called by CounterStrikeSharp after all plugins have been loaded.
         /// This will also be called for convenience after a reload or a late l oad, so that you don't have to handle
         /// re-wiring everything.
+        /// Not to be confused with the <see cref="Listeners.OnAllPluginsLoaded"/> listener, which fires once per
+        /// CounterStrikeSharp start, when the server and all Metamod plugins are loaded.
         /// </summary>
         /// <param name="hotReload"></param>
         void OnAllPluginsLoaded(bool hotReload);

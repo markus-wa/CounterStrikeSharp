@@ -42,6 +42,7 @@ set(CSSHARP_TESTED_SOURCES
     ${CSSHARP_ROOT}/src/core/angle_math.cpp
     ${CSSHARP_ROOT}/src/core/tier0_shim.cpp
     ${CSSHARP_ROOT}/src/core/tier0_own.cpp
+    ${CSSHARP_ROOT}/src/core/host.cpp
 )
 
 set(CSSHARP_TEST_SOURCES
@@ -69,6 +70,11 @@ set(CSSHARP_TEST_SOURCES
     layouts_test.cpp
     entity_layout_test.cpp
     self_tests_test.cpp
+    host_test.cpp
+    slot_patch_test.cpp
+    strip_components_test.cpp
+    argument_matcher_test.cpp
+    loader_status_test.cpp
 )
 
 # Vendored x86-64 decoder (plain files, no submodule); the plugin tree may have added it already.

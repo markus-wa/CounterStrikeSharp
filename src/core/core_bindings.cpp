@@ -62,10 +62,7 @@ const IBindingResolver& Resolver()
 ModuleImage ImageOf(modules::CModule* module)
 {
     ModuleImage image;
-    for (const auto& segment : module->GetSegments())
-    {
-        image.segments.push_back({ segment.address, segment.bytes.data(), segment.bytes.size() });
-    }
+    image.segments = module->GetSegments();
     image.findSymbol = [module](std::string_view name) {
         return reinterpret_cast<std::uintptr_t>(module->FindSymbol(std::string(name)));
     };

@@ -1,1 +1,3 @@
 META_FACTORY: interfaceName:string -> pointer
+GET_HOST_MODE: -> int
+IS_METAMOD_LOADED: -> bool

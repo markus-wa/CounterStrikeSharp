@@ -30,7 +30,7 @@ const paths = {
   apiBuild: ROOT.join("managed/CounterStrikeSharp.API/bin/Release/net10.0"),
   testProject: ROOT.join("managed/CounterStrikeSharp.Tests.Native/NativeTestsPlugin.csproj"),
   testBuild: ROOT.join("managed/CounterStrikeSharp.Tests.Native/bin/Debug/net10.0"),
-  nativeSo: ROOT.join("build/addons/counterstrikesharp/bin/linuxsteamrt64/counterstrikesharp.so"),
+  nativeDir: ROOT.join("build/addons/counterstrikesharp/bin/linuxsteamrt64"),
   results: ROOT.join("TestResults/Benchmarks"),
 };
 
@@ -66,9 +66,11 @@ await $`dotnet build ${paths.testProject} -c Debug`;
 $.logStep("Uploading API...");
 await $`lftp -u ${config.SFTP_USER},${config.SFTP_PASS} ${config.SFTP_HOST} -e ${`set xfer:clobber on; mkdir -p ${config.GS_API_DIR}; mirror -R --delete ${paths.apiBuild} ${config.GS_API_DIR}; bye`}`.quiet();
 
-if (await Deno.stat(paths.nativeSo.toString()).then(() => true).catch(() => false)) {
-  $.logStep("Uploading native .so...");
-  await $`lftp -u ${config.SFTP_USER},${config.SFTP_PASS} ${config.SFTP_HOST} -e ${`set xfer:clobber on; mkdir -p ${config.GS_NATIVE_DIR}; put ${paths.nativeSo} -o ${config.GS_NATIVE_DIR}/counterstrikesharp.so; bye`}`.quiet();
+const nativeLibs = ["counterstrikesharp.so", "counterstrikesharp_core.so"]; // the Bootstrap and the core
+if (await Deno.stat(paths.nativeDir.join(nativeLibs[0]).toString()).then(() => true).catch(() => false)) {
+  $.logStep("Uploading native libraries...");
+  const puts = nativeLibs.map((lib) => `put ${paths.nativeDir.join(lib)} -o ${config.GS_NATIVE_DIR}/${lib}`).join("; ");
+  await $`lftp -u ${config.SFTP_USER},${config.SFTP_PASS} ${config.SFTP_HOST} -e ${`set xfer:clobber on; mkdir -p ${config.GS_NATIVE_DIR}; ${puts}; bye`}`.quiet();
 }
 
 $.logStep("Uploading NativeTestsPlugin...");

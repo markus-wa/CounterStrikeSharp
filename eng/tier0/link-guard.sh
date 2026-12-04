@@ -13,7 +13,7 @@ export LC_ALL=C
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 build=${1:-$root/build}
-core="$build/addons/counterstrikesharp/bin/linuxsteamrt64/counterstrikesharp.so"
+core="$build/addons/counterstrikesharp/bin/linuxsteamrt64/counterstrikesharp_core.so"
 [ -f "$core" ] || { echo "No core at $core: build it first." >&2; exit 2; }
 
 system=$(for lib in libc.so.6 libstdc++.so.6 libm.so.6 libgcc_s.so.1 libpthread.so.0 libdl.so.2; do
@@ -40,7 +40,7 @@ for sym in $imported; do
             echo "::error::New tier0 import $(named "$sym"). Define it in-tree: a row of src/core/tier0_shim.h or own code in src/core/tier0_linux.cpp." ;;
     esac
     # What `ld -y` would say: the core's objects that reference it.
-    find "$build/CMakeFiles/counterstrikesharp.dir" -name '*.o' -print0 |
+    find "$build/CMakeFiles/counterstrikesharp_core.dir" -name '*.o' -print0 |
         xargs -0 nm -A --undefined-only |
         awk -v s="$sym" '$NF == s { sub(/:[^:]*$/, "", $1); print "  referenced by " $1 }' | sed "s| $root/| |" || true
     status=1

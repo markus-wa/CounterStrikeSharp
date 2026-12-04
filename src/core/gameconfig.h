@@ -9,7 +9,6 @@
 #include <string_view>
 #include <unordered_map>
 
-#undef snprintf
 #include <nlohmann/json.hpp>
 
 namespace counterstrikesharp {
@@ -36,7 +35,6 @@ class CGameConfig
     const bindings::Gamedata& GetGamedata() const { return m_gamedata; }
 
     static std::string GetDirectoryName(const std::string& directoryPathInput);
-    static std::vector<int16_t> HexToByte(std::string_view src);
 
   private:
     std::string m_sPath;

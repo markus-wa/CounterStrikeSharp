@@ -23,3 +23,4 @@ set(
     dyncall_s
     dyncallback_s
 )
+set(COUNTER_STRIKE_SHARP_BOOTSTRAP_LINK_LIBRARIES ${SOURCESDK_LIB}/linux64/libtier0.so ${SOURCESDK_LIB}/linux64/interfaces.a dl)

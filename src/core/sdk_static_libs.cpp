@@ -18,11 +18,9 @@
 // linked: their objects imported tier0 (Plat_ExitProcess, GetCPUInformation) and exported every SDK global they
 // define. Only what our code and the compiled SDK code reference is defined here, with the SDK's declarations.
 
-#include <cstring>
 
 #include "interfaces/interfaces.h"
 #include "mathlib/mathlib.h"
-#include "tier0/interface.h"
 
 #include "core/angle_math.h"
 
@@ -33,27 +31,8 @@ IGameResourceService* g_pGameResourceServiceServer = nullptr;
 INetworkServerService* g_pNetworkServerService = nullptr;
 ISource2GameEntities* g_pSource2GameEntities = nullptr;
 
-static InterfaceReg* s_pInterfaceRegs = nullptr;
-
-InterfaceReg::InterfaceReg(InstantiateInterfaceFn fn, const char* pName) : m_CreateFn(fn), m_pName(pName), m_pNext(s_pInterfaceRegs)
-{
-    s_pInterfaceRegs = this;
-}
-
-// Exported: Metamod finds the plugin through it (PLUGIN_EXPOSE registers it with InterfaceReg).
-void* CreateInterface(const char* pName, int* pReturnCode)
-{
-    for (InterfaceReg* pCur = s_pInterfaceRegs; pCur; pCur = pCur->m_pNext)
-    {
-        if (strcmp(pCur->m_pName, pName) == 0)
-        {
-            if (pReturnCode) *pReturnCode = IFACE_OK;
-            return pCur->m_CreateFn();
-        }
-    }
-    if (pReturnCode) *pReturnCode = IFACE_FAILED;
-    return nullptr;
-}
+// No InterfaceReg or CreateInterface: the core exposes no interface (Metamod finds the Bootstrap, which links
+// interfaces.a, through its own), and exporting CreateInterface would put a second one in the process.
 
 // mathlib.a
 

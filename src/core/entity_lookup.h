@@ -6,7 +6,8 @@
 // the layout first, nullopt while cssharp.entity/lookup is disabled: natives then throw (RequireEntityLayout in
 // scripting/engine_feature_natives.h), hooks skip (LayoutForHook). Game thread.
 // shortcut: the identity chunk array (CEntitySystem::m_EntityList) is still read at its compiled offset, as managed
-// EntitySystem does; give it a Layout Binding if Valve moves it.
+// EntitySystem does. The entity identity self-test reads through it, so a move disables cssharp.entity/lookup instead of
+// misreading; give it a Layout Binding if Valve moves it.
 
 #include <optional>
 #include <string_view>

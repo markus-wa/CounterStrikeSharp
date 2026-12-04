@@ -57,7 +57,8 @@ public enum BindingFailureReason
 
     /// <summary>
     /// A Layout Check failed: an engine struct layout could not be derived from the schema (its class or field is
-    /// missing, or the derived value does not fit between the fields around it).
+    /// missing, or the derived value does not fit between the fields around it), or its boot self-test found the
+    /// engine's data does not match it. Schema field Bindings fail with it too when the schema system's self-test fails.
     /// </summary>
     LayoutMismatch = 13,
 }

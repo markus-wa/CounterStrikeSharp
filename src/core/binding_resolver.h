@@ -173,7 +173,9 @@ enum class FailureReason : std::uint8_t
     AmbiguousHeal, // Slot Binding: the window does not match at its index and matches more than once nearby; see matchCount
     CompiledSlotMoved, // Slot Binding of a compiled call: verified (or healed) at another index than the compiled one
     DisabledByGamedata, // a Kill Switch: blank in Gamedata for this OS (empty signature, null offset or slot index)
-    LayoutMismatch, // Layout Check: the layout could not be derived (its schema class or field is missing, or implausible)
+    // Layout Check: the layout could not be derived (its schema class or field is missing, or implausible) or its self-test
+    // failed; also every schema-read Binding once the schema system self-test failed (core/self_tests.h)
+    LayoutMismatch,
 };
 
 // A Slot Binding's Vtable Check, as evidence for the report.

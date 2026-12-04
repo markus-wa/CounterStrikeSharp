@@ -176,7 +176,9 @@ public class LayoutTests
                           $"player_footstep: {footsteps}, game_message: {messages}");
         if (available)
         {
-            Assert.True(created >= 2);
+            // OnEntityCreated also needs cssharp.entity/lifecycle-events (e2e entity-lifecycle.sh kills it).
+            if (EngineFeatures.IsAvailable(EngineFeature.EntityLifecycleEvents))
+                Assert.True(created >= 2);
             Assert.Equal(2, footsteps);
         }
         else

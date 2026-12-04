@@ -8,11 +8,15 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md`. Found in 11's review (out of
 
 **Blocked by:** None
 
-**Status:** needs-triage
+**Status:** resolved (PR #74, merged into `hardening/spec-e` as 11543a4e)
 
-**Tier:** later (proposed)
+**Tier:** found during the work (from 11's review)
 
 **Size / risk:** S · low. One line; the risk is plugins that registered such a hook and relied on it never firing.
 
-- [ ] Live test: a hook on (classname, "*") fires once per output of that class, alongside ("*", output) and (classname, output) hooks
-- [ ] Changelog or docs note the behaviour change
+- [x] Live test: a hook on (classname, "*") fires once per output of that class, alongside ("*", output) and (classname, output) hooks
+- [x] Changelog or docs note the behaviour change
+
+## Comments
+
+- 2026-12-04 (agent): Fixed on `spec-e/15-fire-output-wildcard` (4ee81464), draft PR #74 into `hardening/spec-e`. One line: `vecSearchKeys.push_back(OutputKey_t(callerClassname, "*"))`. The other three documented combinations (`(cls, out)`, `("*", out)`, `("*", "*")`) were already searched; checked live. Also fixes `HookSingleEntityOutput(entity, "*", …)`, which registers `(DesignerName, "*")`. Test: native theory `EntityIOTests.HookEntityOutput_Wildcards_FireOnceForMatchingOutput` over all four combinations, checked by `eng/e2e/cases/entity-io.sh` in both scenarios (valid: fire once; Binding broken: zero). Red before the fix: only `(prop_dynamic, "*")` failed; green after: both entity-io scenarios exit 0. Changelog: the commit subject is the git-cliff changelog line, body names the behaviour change; the managed XML docs already document `*` for both arguments, so no doc change.

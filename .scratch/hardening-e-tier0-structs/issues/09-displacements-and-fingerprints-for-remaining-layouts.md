@@ -15,3 +15,7 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks, Out of Scope)
 - Backtest: without this ticket Jul 2025 and Oct 2025 stay down; both halves leave ≈ 252 h instead of 156.7 h (spec Backtest).
 
 - [ ] Triage: decide per layout between displacement, fingerprint, or Kill Switch only
+
+## Comments
+
+- 2026-12-04 (agent): From the spec E review (16): an optional `m_EntityList` Layout Binding is a candidate for this ticket (S, low).

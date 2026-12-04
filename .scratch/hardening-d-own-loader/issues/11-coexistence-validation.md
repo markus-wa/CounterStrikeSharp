@@ -11,13 +11,13 @@ Turn the matrix into a per-release checklist under `.scratch/hardening-d-own-loa
 
 **Blocked by:** 06, 07
 
-**Status:** resolved (PR #72, merged into `hardening/spec-d` as fe747fee; the first-party rows pass, the third-party rows (CS2Fixes + MultiAddonManager) wait on Markus's own run)
+**Status:** resolved (PR #72, merged into `hardening/spec-d` as fe747fee; the first-party rows pass; the third-party rows (CS2Fixes + MultiAddonManager), run by Markus 2026-12-04, are inconclusive: the Plugin Mode reference crashes too)
 
 **Tier:** 3 dependent add-on · must
 
 **Size / risk:** M · med-high. Live servers with third-party plugins; teardown order across two KHook instances is only inferred.
 
-- [ ] All matrix rows pass, results recorded with build id and plugin versions (every row an agent may run passes: Plugin Mode, Proxy Mode without Metamod, under Metamod with a first-party Metamod plugin, Metamod core removed, line lost, wrong order, core failure; the CS2Fixes + MultiAddonManager rows wait on Markus's run, see Comments)
+- [ ] All matrix rows pass, results recorded with build id and plugin versions (every row an agent may run passes: Plugin Mode, Proxy Mode without Metamod, under Metamod with a first-party Metamod plugin, Metamod core removed, line lost, wrong order, core failure; the CS2Fixes + MultiAddonManager rows, run by Markus, are inconclusive on 1.42.0.1 with CS2Fixes v2.2.1 / MultiAddonManager v1.7.5, see Comments; rerun once newer releases exist, the per-build third-party job (14) reruns them automatically)
 - [x] Release checklist committed (`.scratch/hardening-d-own-loader/release-checklist.md`)
 - [x] Hook-order note in the plugin docs (08's page), stated from evidence
 
@@ -46,3 +46,7 @@ Turn the matrix into a per-release checklist under `.scratch/hardening-d-own-loa
   - The release checklist is `.scratch/hardening-d-own-loader/release-checklist.md` (its step 5 is the human run below).
   - Open for Markus (first box): the third-party rows. Preferred from the current head:
     `eng/e2e/run.sh --build-only`, then `CSS_E2E_MM_ADDONS="$HOME/.cache/cssharp-e2e/mmplugins/cs2fixes $HOME/.cache/cssharp-e2e/mmplugins/mam" eng/e2e/cases/coexistence.sh --no-build`. Expected `third-party plugin PASS` and `third-party proxy PASS`, then the build and game lines, the Metamod version and `meta list` with CS2Fixes and MultiAddonManager. Logs: `~/.cache/cssharp-e2e/runs/coexistence-<ts>/`. A run from `.claude/worktrees/d11` (d8d4ed24) is still valid but lacks the CS2Fixes-unload assertion (check `Plugin N unloaded.` in `third-party-proxy/server-console.log` by hand), the tightened 137 rule, D12 and D18.
+- 2026-12-04 (agent, main session): Markus ran the third-party coexistence rows himself at d11-review e5a945e5 (run `~/.cache/cssharp-e2e/runs/coexistence-20261204-130440`, game 1.42.0.1 / 11268945, CS2Fixes v2.2.1 + MultiAddonManager v1.7.5, the newest releases of both). Result: inconclusive under 14's rule.
+  - `third-party plugin` (the Plugin Mode reference, today's setup): boot failure, exit 139 7s in, right after `[CS2Fixes] Plugin successfully started!`; MultiAddonManager never listed (`MetaFactoryTest (load): MultiAddonManager003 null`).
+  - `third-party proxy`: exit 139 5s in, at the same point, before the CSS loader status line.
+  - Both rows die at the same point with or without Proxy Mode, so the crash is not a Proxy Mode regression. 11 stays resolved. Rerun once CS2Fixes / MultiAddonManager ship releases newer than v2.2.1 / v1.7.5; the per-build job's third-party row (14) does that automatically for each new build. Release checklist step 5 says so.

@@ -73,6 +73,7 @@ struct FakeCore final : ICore
 {
     bool Start(counterstrikesharp::IHost&, char*, size_t) override { return true; }
     bool StartOnOwnHost(const counterstrikesharp::ProxyServices&, char*, size_t) override { return true; }
+    bool CanStop(char*, size_t) override { return true; }
     void Stop() override {}
     void AttachMetamod(counterstrikesharp::IHost*) override {}
     void OnLevelStart(const char*) override {}

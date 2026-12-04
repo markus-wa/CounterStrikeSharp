@@ -260,8 +260,10 @@ void ConCommandManager::OnShutdown()
 {
     m_hooks.Clear();
 
+    // Nulled: m_global_cmd's destructor releases them again at exit (after a failed Start, or a quit without the fast exit).
     globals::callbackManager.ReleaseCallback(m_global_cmd.callback_pre);
     globals::callbackManager.ReleaseCallback(m_global_cmd.callback_post);
+    m_global_cmd.callback_pre = m_global_cmd.callback_post = nullptr;
 }
 
 void CommandCallback(const CCommandContext& context, const CCommand& command)

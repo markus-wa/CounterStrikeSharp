@@ -4,7 +4,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md`. Follows from the quit A/B (2026
 
 **What to find:** Under production-like load (CSharspy + thread-pool/GC churn + 10 bots, Plugin Mode, Metamod 2.0.0.1494, CS2 1.42.0.1), upstream v1.0.381 exits 139 on every quit (12/12). The crash is in `exit()`'s handlers: a static `ConCommand::~ConCommand` → `ConCommand::Destroy` in counterstrikesharp.so faults in libtier0+0x15b183 (core `up-1.coreinfo`). v1.0.381-hardening.2 never does (0/11). Instead it reaches `_dl_fini` and hangs in tier0's heap teardown (D20, 9/11). Both builds still contain the ConCommand destructor. Find the fork change that removes the crash, and say whether it was intended. Then decide whether D23's fast exit (which skips these destructors) makes the answer moot, or whether the change hides a real defect that matters with D23 unarmed (crash, early exit, force_unload).
 
-**Blocked by:** None. Live runs wait for D23's 8-lane validation to end (`tmp/d23-validate/heavy-8lanes/summary.md` ends with `VALIDATE DONE`).
+**Blocked by:** None. (Live runs were to wait for D23's 8-lane validation; none were needed.)
 
 **Status:** resolved (analysis only; the fix is ticket 25)
 

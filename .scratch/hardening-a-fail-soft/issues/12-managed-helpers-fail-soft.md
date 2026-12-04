@@ -10,11 +10,11 @@ Spec: `.scratch/hardening-a-fail-soft/spec.md` (Engine Feature catalog). Migrati
 
 **Tier:** 2 add-on · must
 
-- [ ] Every listed Engine Feature is declared with its Bindings (as in the spec's catalog) and appears in the startup report
-- [ ] Each fails independently: breaking one Binding disables only its Engine Features; calls throw the typed exception
-- [ ] Offsets missing for the current OS disable their Engine Feature instead of calling slot 0
-- [ ] Managed unit tests cover at least one signature-backed and one offset-backed helper in each group
-- [ ] End-to-end harness gains a case breaking `CBasePlayerPawn_CommitSuicide`: server up, respawn and teleport still work
+- [x] Every listed Engine Feature is declared with its Bindings (as in the spec's catalog) and appears in the startup report
+- [x] Each fails independently: breaking one Binding disables only its Engine Features; calls throw the typed exception
+- [x] Offsets missing for the current OS disable their Engine Feature instead of calling slot 0
+- [x] Managed unit tests cover at least one signature-backed and one offset-backed helper in each group
+- [x] End-to-end harness gains a case breaking `CBasePlayerPawn_CommitSuicide`: server up, respawn and teleport still work
 
 ## Comments
 

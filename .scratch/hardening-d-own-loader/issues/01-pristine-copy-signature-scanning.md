@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Pristine-copy signature scannin
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved (PR #44, supersedes #41, merged into `hardening/spec-d`; spec PR #52 spec-d→spec-c. Linux verified live; Windows builds in CI, live Windows verification moved to 22)
+**Status:** resolved (PR #44, supersedes #41, merged into `hardening/spec-d` as 876d0f9f; spec PR #52 spec-d→spec-c, still open. Linux verified live; Windows builds in CI, live Windows verification moved to 22)
 
 **Tier:** 0 standalone · must
 

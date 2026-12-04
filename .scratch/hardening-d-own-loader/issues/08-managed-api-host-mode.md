@@ -9,7 +9,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Managed API).
 
 **Blocked by:** 05
 
-**Status:** resolved (PR #65, merged into `hardening/spec-d` as 72ba15b5; the public names get their final confirmation at the spec-level review)
+**Status:** resolved (PR #65, merged into `hardening/spec-d` as 72ba15b5; Markus's final confirmation of the public names is still open; spec PR #52 is not merged)
 
 **Tier:** 2 add-on · must
 

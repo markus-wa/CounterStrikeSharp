@@ -2,7 +2,7 @@
 
 Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks: the schema system). Found in 03 and its review.
 
-**Problem:** Running `css_dump_schema` crashes the server (`Segmentation fault`). It reproduces on the `hardening/spec-e` base before 03 (88dd5b4f) and at 1aa7aa4f (e2e `--exec css_dump_schema`), so no spec E ticket caused it. Not checked yet: whether it reproduces on upstream `main` and on 1.42.0.1 only, or whether 08's `SchemaClassInfoData_t` self-test passes while the dump still crashes (which would point at a schema struct the self-test doesn't cover).
+**Problem:** Running `css_dump_schema` crashes the server (`Segmentation fault`). It reproduces on the `hardening/spec-e` base before 03 (88dd5b4f) and at 1aa7aa4f (e2e `--exec css_dump_schema`), so no spec E ticket caused it. Not checked when filed (answered below): whether it reproduces on upstream `main` and on 1.42.0.1 only, or whether 08's `SchemaClassInfoData_t` self-test passes while the dump still crashes (which would point at a schema struct the self-test doesn't cover).
 
 **Blocked by:** None
 

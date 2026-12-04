@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Hooks and calls through Slot B
 
 **Blocked by:** 03, 04
 
-**Status:** resolved
+**Status:** resolved (landed on `hardening/spec-b` as bd6163f7..e10ecc85, merged in 377740b6; no PR; shipped in hardening.1)
 
 **Tier:** 2 add-on · later
 
@@ -14,11 +14,11 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Hooks and calls through Slot B
 - [x] Real-build test (local): zero wrong resolutions over the archived pairs
 - [x] Each Engine Feature fails independently; listeners on a disabled one register, log once and never fire
 - [x] End-to-end: connection hooks one index off → heal; corrupted ClientCommand window → client-commands disabled, connections still work
-- [x] Windows behaves as today
+- [x] Windows behaves as today (builds in the release CI, e.g. hardening.1's Windows package; not run on Windows)
 
 ## Comments
 
-- Resolved on `spec-b/06-iservergameclients-hooks`. Native doctest 98 cases / 1516 assertions pass locally with the archive (3 skipped: oracle and `CSSHARP_SERVER_BINARY` tests); CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 87 pass, 14 skipped. Managed unit tests 194 pass. E2E `eng/e2e/cases/server-game-clients.sh`: all four scenarios green.
+- Resolved on `spec-b/06-iservergameclients-hooks` (local ticket branch, not pushed). Native doctest 98 cases / 1516 assertions pass locally with the archive (3 skipped: oracle and `CSSHARP_SERVER_BINARY` tests); CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 87 pass, 14 skipped. Managed unit tests 194 pass. E2E `eng/e2e/cases/server-game-clients.sh`: all four scenarios green.
 - **What landed:**
   - Catalog (`src/core/engine_features.{h,cpp}`, one block after game-frame): `cssharp.player/connection-events` (ClientConnect, ClientPutInServer, ClientDisconnect), `cssharp.player/client-commands` (ClientCommand), `cssharp.player/voice-events` (ClientVoice), `cssharp.ui/custom-hud-layout` (ClientSvcUserMessage). Keys `IServerGameClients::<Method>`, class `CSource2GameClients`, library `server`. Managed enum regenerated (41 Engine Features at this point).
   - Gamedata: six entries bootstrapped on 1.42.0.1 with the generator CLI at the SDK header indices 12, 13, 16, 17, 27, 38 (the same in the pinned and the e2e SDK). No warnings, size 46.

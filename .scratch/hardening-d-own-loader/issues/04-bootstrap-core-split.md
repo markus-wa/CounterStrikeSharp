@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Bootstrap and core split, KHook
 
 **Blocked by:** 02, 03
 
-**Status:** resolved (PR #54, merged into `hardening/spec-d`; spec PR #52 spec-d→spec-c. Linux verified live; live Windows verification moved to 22)
+**Status:** resolved (PR #54, merged into `hardening/spec-d` as 1d42f541; spec PR #52 spec-d→spec-c, still open. Linux verified live; live Windows verification moved to 22)
 
 **Tier:** 1 base · must
 
@@ -15,7 +15,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Bootstrap and core split, KHook
 - [x] The core target compiles without Metamod include dirs; only the Bootstrap includes `ISmmPlugin.h`
 - [x] The existing `.vdf` and install layout are unchanged; an untouched server upgraded in place loads as before
 - [x] Live: native test suite passes in Plugin Mode; `meta unload`/`meta load` of CounterStrikeSharp behaves as today
-- [ ] Windows builds, loads and passes the smoke test in Plugin Mode (builds in CI, not run live)
+- [ ] Windows builds, loads and passes the smoke test in Plugin Mode (builds in CI, not run live) → moved to 22
 
 ## Comments
 

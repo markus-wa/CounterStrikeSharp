@@ -1,6 +1,6 @@
 # 08: Boot self-tests that disable the Engine Feature
 
-Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks). E01 ticket 7. Base branch: `hardening/spec-c`.
+Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks). E01 ticket 7. Base branch: `hardening/spec-e` (off `hardening/spec-c`).
 
 **What to build:** Self-tests for the layouts the core still compiles in, each a layout Binding (07) whose failure disables its Engine Features through spec A's fail-soft path.
 
@@ -12,7 +12,7 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks). E01 ticket 7
 
 **Blocked by:** 07 (the layout Binding and `LayoutMismatch`)
 
-**Status:** resolved
+**Status:** resolved (PR #58, merged into `hardening/spec-e` as 4f5b6187)
 
 **Tier:** 2 add-on · must
 

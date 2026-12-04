@@ -11,23 +11,23 @@ Spec: `.scratch/hardening-a-fail-soft/spec.md` (Plugin-facing API, Schema fields
 
 **Blocked by:** 05, 07, 13, 14 (all resolved); spec B 03 for the heal switch (resolved on `hardening/impl`)
 
-**Status:** resolved
+**Status:** resolved (on `hardening/fail-mode`, PR #37 into `hardening/spec-b` still open; shipped in hardening.1 via `hardening/release-ab`, #40, and in hardening.2–.4 via `hardening/release-abcde`)
 
 **Tier:** 2 add-on · must
 
-- [ ] `FailMode` defaults to `disable`; existing configs without the key behave exactly as today
-- [ ] With `FailMode: crash` and one broken core Binding, the startup report is logged, then the server stops with a fatal error naming the Engine Feature and Binding (end-to-end, broken `Host_Say`)
-- [ ] With `FailMode: crash` and only healed Bindings, the server keeps running (end-to-end, ISource2Server one slot off)
-- [ ] With `HealEnabled: false` and ISource2Server one slot off, the affected Engine Features fail as fingerprint mismatch; the startup report says that healing is off
-- [ ] With `SchemaMissMode: warn`, accessing a missing field logs one warning per field, reads return the default value, writes are dropped, and offset 0 is never touched; with `throw`, ticket 13's tests pass unchanged
-- [ ] An ambiguous plugin signature and a missing one both appear in the plugin-signatures block with plugin name and match count; unique ones do not; the block reappears after a hot reload
-- [ ] Plugins can list plugin-signature entries through the query API
-- [ ] Managed unit tests for config parsing and defaults, the warn-mode accessors, and plugin-signature report formatting
-- [ ] Windows behaves the same, except that `HealEnabled` has no effect there (no Heal on Windows)
+- [x] `FailMode` defaults to `disable`; existing configs without the key behave exactly as today
+- [x] With `FailMode: crash` and one broken core Binding, the startup report is logged, then the server stops with a fatal error naming the Engine Feature and Binding (end-to-end, broken `Host_Say`)
+- [x] With `FailMode: crash` and only healed Bindings, the server keeps running (end-to-end, ISource2Server one slot off)
+- [x] With `HealEnabled: false` and ISource2Server one slot off, the affected Engine Features fail as fingerprint mismatch; the startup report says that healing is off
+- [x] With `SchemaMissMode: warn`, accessing a missing field logs one warning per field, reads return the default value, writes are dropped, and offset 0 is never touched; with `throw`, ticket 13's tests pass unchanged
+- [x] An ambiguous plugin signature and a missing one both appear in the plugin-signatures block with plugin name and match count; unique ones do not; the block reappears after a hot reload
+- [x] Plugins can list plugin-signature entries through the query API
+- [x] Managed unit tests for config parsing and defaults, the warn-mode accessors, and plugin-signature report formatting
+- [ ] Windows behaves the same, except that `HealEnabled` has no effect there (no Heal on Windows). Not verified: Windows builds green in fork CI (#40), but was never run live
 
 ## What was built
 
-Branch `spec-a/16-operator-fail-mode-warn-first-schema-plugin-sigs` (base `hardening/impl` 2526fe5f). Moved onto `hardening/spec-a` as `hardening/fail-mode-a`; item 2 split out to `hardening/heal-switch` on `hardening/spec-b` (see Split below).
+Branch `spec-a/16-operator-fail-mode-warn-first-schema-plugin-sigs` (base `hardening/impl` 2526fe5f). A split onto `hardening/spec-a` (`hardening/fail-mode-a`, #38) and `hardening/heal-switch` (#39) was tried (see Split below); both PRs were closed unmerged on 2026-11-27, superseded by `hardening/fail-mode` (#37), which carries all four items plus the review fixes.
 
 1. **FailMode.** core.json `FailMode: disable | crash` (default `disable`). It is read by native (`CCoreConfig`) and by managed (`CoreConfig.FailMode`), and both use the same rules: case-insensitive, surrounding whitespace ignored, and an unknown value or wrong type falls back to `disable` for that key only, with a warning. After the startup report, `EngineFeatures.ApplyFailMode` logs a critical "FailMode is crash and N of M core Engine Features is/are disabled on build X, stopping the server:" followed by the disabled features in the startup report's wording. It then calls the new native `FAIL_MODE_STOP_SERVER`, which logs, flushes and `_Exit(1)`s before plugins load. The native refuses unless FailMode is crash and a core Binding failed, so a plugin cannot use it on a healthy server. Healed Bindings count as available (once spec B is there: FailMode reads Engine Feature availability).
 2. **HealEnabled.** Split out: it needs spec B's Heal, so it lives on `hardening/heal-switch` (base `hardening/spec-b`). core.json `HealEnabled` (default `true`), read by native into `ResolverOptions{ heal }` of `BuiltinResolver`. With it off, a Slot Binding gets only the Vtable Check at its Gamedata index, and a moved slot fails as `FingerprintMismatch` (never `AmbiguousHeal`). `ResolutionReport::HealEnabled()` goes to managed as JSON `healEnabled`. The native summary line ends with "; healing off" (or ", healing off"), and the startup report adds "Healing is off (HealEnabled: false): ...". On Windows the report always says Heal is on, because there is no Vtable Check and so no Heal to turn off.
@@ -42,12 +42,18 @@ Branch `spec-a/16-operator-fail-mode-warn-first-schema-plugin-sigs` (base `harde
 
 **Tests:** native doctest, CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`): 130 pass, 31 skipped (+5 heal-off cases). With the archive and `CSSHARP_SERVER_BINARY`, `contract: every committed Slot Binding verifies...` aborts (SIGABRT) on clean `hardening/impl` too. That failure is pre-existing and not investigated. Managed: 316 pass (+42: config parsing and defaults, FailMode decision, heal-off report, warn and throw accessors, the plugin signature report). E2E: all 19 cases pass in one run, including the new `eng/e2e/cases/fail-mode.sh`. It covers crash with Host_Say ambiguous (exit 1, startup report before the fatal error, `" Crash "` with whitespace), crash with 10 healed Slot Bindings (keeps running), HealEnabled false (fingerprint mismatch, "healing off"), the smoke suite's schema tests in warn and in throw mode, and a fixture plugin (`managed/CounterStrikeSharp.Tests.PluginSignatures`) whose block shows up again after `css_plugins reload`. Windows was not compiled.
 
-**Left over:** flip `SchemaMissMode` to `throw` after at least one release (later ticket). The archive contract-test abort.
+**Left over:** flip `SchemaMissMode` to `throw` after at least one release (no ticket yet). The archive contract-test abort (spec B 12, resolved by spec E 06).
 
 
 ## Split onto spec A
+
+Not merged: #38 and #39 were closed on 2026-11-27, superseded by #37. `hardening/spec-a` carries none of ticket 16.
 
 FailMode, SchemaMissMode and Plugin Signatures need only spec A, so they moved onto `hardening/spec-a` (`hardening/fail-mode-a`). HealEnabled needs spec B's Heal and moved to `hardening/heal-switch` on `hardening/spec-b` (resolver option, report flag, "healing off" lines, its 5 native and 2 managed tests, and an e2e scenario in `isource2server.sh`).
 
 - Here: `FailModeTests` uses `cssharp.chat/client-print` instead of a healed game-frame; `fail-mode.sh` drops "crash with 10 healed Slot Bindings" and "HealEnabled false" and adds "crash with valid Gamedata" (keeps running). "Crash with healed Slot Bindings keeps running" is left for when both stacks meet.
 - **Tests (spec A base):** managed 200 pass. E2E `fail-mode.sh`, all 5 cases pass (crash with Host_Say ambiguous exits 1 after the startup report; crash with valid Gamedata runs; schema tests pass in warn and in throw; plugin signature block again after reload). No native test changes here; the native code is compiled by the e2e build. Windows not compiled.
+
+## Comments
+
+- 2026-12-04 (audit): Status names where the code lives. The work is on `hardening/fail-mode` (#37, open into `hardening/spec-b`), not on `hardening/spec-a`: the split PRs #38 and #39 were closed unmerged. It shipped in `v1.0.381-hardening.1` (`hardening/release-ab`, #40) and is in `hardening/release-abcde`; the original branch is also merged into `hardening/impl` (4329d9dd). Boxes 1–8 ticked from the `fail-mode.sh` cases and managed tests on `hardening/fail-mode`; the Windows box stays open.

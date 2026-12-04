@@ -10,10 +10,10 @@ Spec: `.scratch/hardening-a-fail-soft/spec.md`. Contract step of the migration.
 
 **Tier:** 3 cleanup · later
 
-- [ ] No core Gamedata lookup remains outside the resolver (plugin-supplied signatures excepted)
-- [ ] Every Engine Feature in the spec's catalog is declared and reported
-- [ ] The full end-to-end harness passes: every broken-key case leaves the server up with exactly the expected Engine Features disabled, and the native test suite passes for everything else
-- [ ] With valid Gamedata, the native test suite passes and the startup report shows everything available
+- [x] No core Gamedata lookup remains outside the resolver (plugin-supplied signatures excepted)
+- [x] Every Engine Feature in the spec's catalog is declared and reported
+- [x] The full end-to-end harness passes: every broken-key case leaves the server up with exactly the expected Engine Features disabled, and the native test suite passes for everything else
+- [x] With valid Gamedata, the native test suite passes and the startup report shows everything available
 
 ## Comments
 

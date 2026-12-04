@@ -6,18 +6,18 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md`. Contract step.
 
 **Blocked by:** 05, 06, 07, 08, 09, 10
 
-**Status:** resolved
+**Status:** resolved (landed on `hardening/spec-b` as 848c9ee7..174345eb, review fixes 938fc6aa..cfdc5911; no PR; shipped in hardening.1)
 
 **Tier:** 3 cleanup · later
 
 - [x] No compiled slot position remains for migrated interfaces or game-class virtuals
 - [x] Real-build replay over all archived pairs: zero wrong resolutions; every known move healed or failed
 - [x] Full end-to-end run with valid Gamedata: no Heals, no failures, native test suite passes
-- [x] Windows behaves as today
+- [x] Windows behaves as today (builds in the release CI, e.g. hardening.1's Windows package; not run on Windows)
 
 ## Comments
 
-- Resolved on `spec-b/11-contract-no-compiled-positions` (base `hardening/impl` 551b90a5, tickets 01–10). Native doctest: 148 cases / 6484 assertions pass locally with the archive (3 skipped); with `CSSHARP_FINGERPRINT_ORACLE` and `CSSHARP_SERVER_BINARY` set, 151 / 151; CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 120 pass, 31 skipped. Managed unit tests 259 pass. E2E: every case in `eng/e2e/cases/` run (18, incl. the new `contract.sh`); all green, after the fixes below and one rerun of `say-hooks.sh` (its valid scenario asserts `CommandTests.CanTriggerCommandsWithSilentChatTrigger`, which failed once: known flaky). Server exit 139 on quit as before.
+- Resolved on `spec-b/11-contract-no-compiled-positions` (local ticket branch, not pushed) (base `hardening/impl` 551b90a5, tickets 01–10). Native doctest: 148 cases / 6484 assertions pass locally with the archive (3 skipped); with `CSSHARP_FINGERPRINT_ORACLE` and `CSSHARP_SERVER_BINARY` set, 151 / 151; CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 120 pass, 31 skipped. Managed unit tests 259 pass. E2E: every case in `eng/e2e/cases/` run (18, incl. the new `contract.sh`); all green, after the fixes below and one rerun of `say-hooks.sh` (its valid scenario asserts `CommandTests.CanTriggerCommandsWithSilentChatTrigger`, which failed once: known flaky). Server exit 139 on quit as before.
 - **Audit (Linux, migrated interfaces and game-class virtuals):** every hook is registered by a Slot Binding's index (`HookSlot`/`HookSlotVTable`; CheckTransmit by its Gamedata index); every direct call goes through `CallSlot` (ISource2Server, IVEngineServer2), the forwarding `ICvar` (ICvar, incl. the SDK's `convar.cpp`), or the report's index (game-class virtuals, native and managed). Remaining compiled positions are only where the spec keeps them: never-moved interfaces (verified, `CompiledSlotMoved`), network messages/schema system (unverified), and the Windows fallbacks in `HookSlot`/`CallSlot`.
 - **What landed:**
   - Removed `HookSet::Add(F function, …)` and `HookSet::AddGlobal(F function, …)` (hook at a member function's compiled position; unused). Only index-based registration remains.
@@ -32,7 +32,7 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md`. Contract step.
 
 ## Review fixes
 
-Branch `spec-b/review-fixes` (base `hardening/impl` 84eb878a). One line per review finding.
+Branch `spec-b/review-fixes` (base `hardening/impl` 84eb878a; local, not pushed; landed on `hardening/spec-b` as 938fc6aa..cfdc5911). One line per review finding.
 
 1. **Fixed.** The generator has no window search of its own any more. Its bootstrap warning uses `vtable::WindowMatchesNear`. Carry-forward uses the new `vtable::WindowMatchesAnywhere`, which runs the same match rule through the same core loop, over the whole vtable and including the recorded index. It is not `LocateSlot`, because the generator's carry-forward rule is stricter: a changed neighbour holds the slot instead of carrying it on its own fingerprint (existing test, spec rule). Replays stay byte-identical: carrying 1.41.9.7 forward still reproduces the committed 1.42.0.1 Gamedata, and the same build still gives no diff.
 2. **Fixed.** A neighbour recorded outside the vtable now matches anything only at the stated index, so a vtable grown past an unmoved slot still verifies. A Heal, and the generator away from the recorded index, need the whole window (`WholeWindowMatchesAt`): a recorded edge-null matches only an edge at the candidate. Synthetic tests cover both directions: the last slot still last heals; the last slot moved while the vtable grew fails; the first slot never heals; the generator carries or holds to match. One summary test had relied on the first slot healing; it now uses the last slot. Archive replay is unchanged: 288 resolved, 15 healed (15 of 16 known moves), 4 failed, 0 wrong. With SetStateChanged (item 11) it is 296 / 15 / 4 / 0.
@@ -58,4 +58,4 @@ Branch `spec-b/review-fixes` (base `hardening/impl` 84eb878a). One line per revi
 
 **Also seen, not changed:** `cs2_sdk/interfaces/navphysicsinterface.cpp` still calls `FindVirtualTable("CNavPhysicsInterface")` outside the resolver. That is upstream nav-mesh code, outside this spec's scope.
 
-**Tests:** native doctest: CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 125 pass, 31 skipped; with the archive, `CSSHARP_SERVER_BINARY` and the oracle, 156 / 156 pass (6899 assertions). Managed 274 pass. Archive replay: 0 wrong (296 resolved, 15 healed, 4 failed). E2E: all 18 cases in `eng/e2e/cases/` exit 0 in one run, including the new SetStateChanged heal scenario. Server exit 139 on quit as before. Windows was not compiled.
+**Tests:** native doctest: CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 125 pass, 31 skipped; with the archive, `CSSHARP_SERVER_BINARY` and the oracle, 156 / 156 pass (6899 assertions). Managed 274 pass. Archive replay: 0 wrong (296 resolved, 15 healed, 4 failed). E2E: all 18 cases in `eng/e2e/cases/` exit 0 in one run, including the new SetStateChanged heal scenario. Server exit 139 on quit as before. Windows was not compiled here (it builds in the release CI since hardening.1).

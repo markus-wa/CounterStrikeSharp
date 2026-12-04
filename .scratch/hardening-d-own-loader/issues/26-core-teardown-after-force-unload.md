@@ -2,7 +2,7 @@
 
 Spec: `.scratch/hardening-d-own-loader/spec.md`. Found by ticket 25 (report `tmp/d25-report.md`). Follows ticket 18 (force_unload is the unsupported path) and ticket 20's 139 note.
 
-**What to build:** After `meta force_unload` of CounterStrikeSharp, `Stop` is skipped (since D18), so `m_hooks` still holds hooks when `static Core core` (function-local static in `CounterStrikeSharpCore`, core.cpp:73) is destroyed in `exit()`. Its `VirtualHook<ISource2Server,…>` destructor calls `KHook::Virtual<…>::~Virtual` on the KHook instance Metamod already freed, so the server exits 139 at quit, every time (5/5, base and with D25). Make that teardown never touch freed hook state at exit. Candidate: never destroy Core (`static Core& core = *new Core;`), the same way ticket 25 handles the ConCommands. Or skip the hook teardown when the plugin was dropped. D23's fast exit does not cover this path (it is never armed without Stop).
+**What to build:** After `meta force_unload` of CounterStrikeSharp, `Stop` is skipped (since D18), so `m_hooks` still holds hooks when `static Core core` (function-local static in `CounterStrikeSharpCore`, core.cpp:74) is destroyed in `exit()`. Its `VirtualHook<ISource2Server,…>` destructor calls `KHook::Virtual<…>::~Virtual` on the KHook instance Metamod already freed, so the server exits 139 at quit, every time (5/5, base and with D25). Make that teardown never touch freed hook state at exit. Candidate: never destroy Core (`static Core& core = *new Core;`), the same way ticket 25 handles the ConCommands. Or skip the hook teardown when the plugin was dropped. D23's fast exit does not cover this path (it is never armed without Stop).
 
 **Blocked by:** None
 

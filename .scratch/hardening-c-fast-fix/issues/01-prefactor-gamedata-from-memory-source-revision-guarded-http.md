@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-c-fast-fix/spec.md`. ADR-0006.
 
 1. The core's Gamedata config can be built from in-memory JSON bytes, not only from a file path. Boot behaviour stays the same: the bundled file is still read from disk.
 2. The build identity CounterStrikeSharp reads from `steam.inf` includes `SourceRevision` next to `PatchVersion`, and the startup report shows it.
-3. Every cpp-httplib client construction and call in the legacy updater is guarded. An `https://` or malformed `AutoUpdateURL` logs an error and boot continues; today it aborts the server (upstream #931).
+3. Every cpp-httplib client construction and call in the legacy updater is guarded. An `https://` or malformed `AutoUpdateURL` logs an error and boot continues; today it aborts the server (roflmuffin/CounterStrikeSharp#931).
 
 **Blocked by:** None (can start immediately; spec A and B are on `hardening/impl`)
 
@@ -21,4 +21,4 @@ Spec: `.scratch/hardening-c-fast-fix/spec.md`. ADR-0006.
 
 ## Comments
 
-- 2026-11-27: Resolved on `spec-c/01-prefactor`, merged into `hardening/spec-c`. `bindings::ParseGamedataBytes` + `CGameConfig::InitFromBytes`; `BuildIdentity{patchVersion, sourceRevision}` (report build id is now `1.42.0.1 (SourceRevision 11268945)`, ServerVersion dropped); guarded `http::MakeClient` (https without OpenSSL left a null client, the real #931 cause). Doctests + e2e. Windows not compiled.
+- 2026-11-27: Resolved on `spec-c/01-prefactor`, merged into `hardening/spec-c`. `bindings::ParseGamedataBytes` + `CGameConfig::InitFromBytes`; `BuildIdentity{patchVersion, sourceRevision}` (report build id is now `1.42.0.1 (SourceRevision 11268945)`, ServerVersion dropped); guarded `http::MakeClient` (https without OpenSSL left a null client, the real roflmuffin/CounterStrikeSharp#931 cause). Doctests + e2e. Windows not compiled.

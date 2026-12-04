@@ -1,6 +1,6 @@
 # 05: Own CUtlString, CBufferString, CUtlBuffer and CSplitString members
 
-Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Static libraries and own types). E01 ticket 4. Base branch: `hardening/spec-c`.
+Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Static libraries and own types). E01 ticket 4. Base branch: `hardening/spec-e` (off `hardening/spec-c`).
 
 **What to build:** Own minimal definitions of the mangled members the core uses, so these 15 symbols no longer come from tier0 and lose their "refuse to start" row in 03's table.
 
@@ -9,7 +9,7 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Static libraries and own typ
 
 **Blocked by:** 03
 
-**Status:** resolved
+**Status:** resolved (PR #62, merged into `hardening/spec-e` as 78790310)
 
 **Tier:** 2 add-on · must
 

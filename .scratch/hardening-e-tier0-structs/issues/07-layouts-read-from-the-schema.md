@@ -1,6 +1,6 @@
 # 07: Layouts read from the schema
 
-Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks). E01 ticket 6. Base branch: `hardening/spec-c`.
+Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks). E01 ticket 6. Base branch: `hardening/spec-e` (off `hardening/spec-c`).
 
 **What to build:** The layouts the schema already describes are derived at boot instead of compiled in, and every layout becomes a Binding in the Resolution Report, so a layout that can't be derived disables only its Engine Features.
 
@@ -14,7 +14,7 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks). E01 ticket 6
 
 **Blocked by:** None (can start immediately). In code it is independent of 02–04: different files, and E01 found the two halves independent. It comes after them by priority only, because a link failure stops the core before any layout check can run.
 
-**Status:** resolved
+**Status:** resolved (PR #55, merged into `hardening/spec-e` as 1aa7aa4f)
 
 **Tier:** 0 standalone · must
 

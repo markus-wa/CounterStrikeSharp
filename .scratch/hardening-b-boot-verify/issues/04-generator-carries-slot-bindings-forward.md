@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Generator). ADR-0004.
 
 **Blocked by:** 02
 
-**Status:** resolved
+**Status:** resolved (landed on `hardening/spec-b` as 7c51665b, merged in fe0c5060; no PR; shipped in hardening.1)
 
 **Tier:** 1 base · must
 
@@ -19,7 +19,7 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Generator). ADR-0004.
 
 ## Comments
 
-- Resolved on `spec-b/04-generator-carries-slot-bindings-forward`. Offline tooling only (no runtime code touched, so no e2e run). Native doctest: 84 cases / 1069 assertions pass locally with the archive (3 skipped: the oracle and `CSSHARP_SERVER_BINARY` tests, which need env vars; with both set, 87 / 87 pass); CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 77 pass, 10 skipped. New: 7 synthetic cases in `generator_test.cpp`, 4 real-build cases in `archive_test.cpp`.
+- Resolved on `spec-b/04-generator-carries-slot-bindings-forward` (local ticket branch, not pushed). Offline tooling only (no runtime code touched, so no e2e run). Native doctest: 84 cases / 1069 assertions pass locally with the archive (3 skipped: the oracle and `CSSHARP_SERVER_BINARY` tests, which need env vars; with both set, 87 / 87 pass); CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 77 pass, 10 skipped. New: 7 synthetic cases in `generator_test.cpp`, 4 real-build cases in `archive_test.cpp`.
 - **What landed:**
   - `generator::CarryForward(previousGamedata, previousBuild, nextBuild)` in `tooling/gamedata-generator/generator.{h,cpp}`. Builds are `VtableFingerprints` callbacks (library, class → fingerprints), so tests use fake vtables and the CLI uses the archive. Returns the new Gamedata plus `carried` (key, from, to), `held` (key, reason) and bootstrap-style `warnings`. Entries are read through `bindings::ParseGamedata`, the same reader the resolver uses. A carried entry is re-recorded through `BootstrapSlotBinding` on the next build, so its shape and warnings are the bootstrap's.
   - Carry rule (never guesses), per Slot Binding (a key with `vtable`):
@@ -41,6 +41,6 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Generator). ADR-0004.
   - Own-fingerprint rule (decision 2) is **not** used to move or refresh a Slot Binding on the next build. If only a neighbour changed, the slot is held, although the boot check would still resolve it there. The ticket says "window matches exactly once" and "never guesses". A maintainer can re-bootstrap such an entry at its index. Rule 2 above does use the own-fingerprint rule to accept the previous build. This matches what the boot check accepted on that build, so it is not a guess about the new build.
   - Window search is over the whole vtable, both for ambiguity on the previous build and for the match on the next. Ticket 03's boot-time Heal searches ±16.
 - **For the later review (unify with ticket 03):**
-  - Search helpers: `WindowMatches(window, vtable[, first, last])` in `generator.cpp` (anonymous namespace) is the generator's window search, also used by the bootstrap's "also matches nearby" warning. It is kept out of `vtable_fingerprint.{h,cpp}` on purpose so it does not collide with 03's heal search. If 03 adds a core function returning all window-match indices in a range, replace `WindowMatches` with it. Keep the generator's rule "exactly once in the whole vtable, and once in the previous one".
+  - Search helpers: `WindowMatches(window, vtable[, first, last])` in `generator.cpp` (anonymous namespace) is the generator's window search, also used by the bootstrap's "also matches nearby" warning (at the time; 11's review fix 1 replaced it with `vtable::WindowMatchesNear` and `vtable::WindowMatchesAnywhere`). It is kept out of `vtable_fingerprint.{h,cpp}` on purpose so it does not collide with 03's heal search. If 03 adds a core function returning all window-match indices in a range, replace `WindowMatches` with it. Keep the generator's rule "exactly once in the whole vtable, and once in the previous one".
   - CheckSlot results: `AlignSlot` treats `CheckSlot(...) == SlotMatch::None` as "does not verify on the previous build". If 03 makes `CheckSlot` return a heal result (a new `SlotMatch` value or an index), the generator must accept only Window/OwnFingerprint at the stated index there. A Gamedata entry that only heals on the previous build is not for that build and should stay held. Check this comparison when merging 03.
 - Formatting: hand-formatted in the existing style. The local clang-format differs from the files' existing formatting (ticket 02's code isn't clang-format-clean either), so I did not reformat.

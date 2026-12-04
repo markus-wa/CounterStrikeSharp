@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Hooks and calls through Slot B
 
 **Blocked by:** 03, 04
 
-**Status:** resolved
+**Status:** resolved (landed on `hardening/spec-b` as 519971c3..291d9e4b, merged in 377740b6; no PR; shipped in hardening.1)
 
 **Tier:** 2 add-on · must
 
@@ -15,11 +15,11 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Hooks and calls through Slot B
 - [x] Real-build test (local): zero wrong resolutions on the archived tier0 pair
 - [x] A failed cvar Slot Binding disables only the Engine Features using it
 - [x] End-to-end: console dispatch one off → heals, commands still dispatch; one corrupted cvar call → only its Engine Feature disabled
-- [x] Windows behaves as today
+- [x] Windows behaves as today (builds in the release CI, e.g. hardening.1's Windows package; not run on Windows)
 
 ## Comments
 
-- Resolved on `spec-b/08-icvar-hook-and-calls`. Native doctest 108 cases / 2546 assertions pass locally with the archive (3 skipped: oracle and `CSSHARP_SERVER_BINARY`); CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 94 pass, 17 skipped. Managed unit tests 211 pass. E2E `eng/e2e/cases/icvar.sh`, three scenarios: valid ("all 77 resolved", all available, no Heal, all 10 `ICvarTests` pass; smoke 226/2 failed: known flaky `ConVarTests.BoolConVar`, `RealConVarTests.CreatedConVarIsAccessibleFromServerConsole`), healed (`ICvar::DispatchConCommand` stated at 19: "all 77 resolved, 1 healed", "Healed ICvar::DispatchConCommand: CCvar (tier0) slot 19 -> 20, window [...] matched once within 16 slots", all available, `ICvarTests` incl. the dispatch test pass, installed Gamedata byte-identical after the run; smoke 227/1 failed: `NativeObjectsTests.EnsureNativeHandle_IsFreed_Vector3`), corrupted (InstallGlobalChangeCallback own fingerprint zeroed: "1 of 77 failed: ICvar::InstallGlobalChangeCallback (fingerprint mismatch)", only `cssharp.convars/change-events` disabled, core commands still registered, only `ICvarTests.EngineFeature_IsAvailable(ConvarsChangeEvents)` fails among ICvarTests; the OnConVarChanged smoke tests fail as expected, server stays up). Server exits 139 on quit (known).
+- Resolved on `spec-b/08-icvar-hook-and-calls` (local ticket branch, not pushed). Native doctest 108 cases / 2546 assertions pass locally with the archive (3 skipped: oracle and `CSSHARP_SERVER_BINARY`); CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 94 pass, 17 skipped. Managed unit tests 211 pass. E2E `eng/e2e/cases/icvar.sh`, three scenarios: valid ("all 77 resolved", all available, no Heal, all 10 `ICvarTests` pass; smoke 226/2 failed: known flaky `ConVarTests.BoolConVar`, `RealConVarTests.CreatedConVarIsAccessibleFromServerConsole`), healed (`ICvar::DispatchConCommand` stated at 19: "all 77 resolved, 1 healed", "Healed ICvar::DispatchConCommand: CCvar (tier0) slot 19 -> 20, window [...] matched once within 16 slots", all available, `ICvarTests` incl. the dispatch test pass, installed Gamedata byte-identical after the run; smoke 227/1 failed: `NativeObjectsTests.EnsureNativeHandle_IsFreed_Vector3`), corrupted (InstallGlobalChangeCallback own fingerprint zeroed: "1 of 77 failed: ICvar::InstallGlobalChangeCallback (fingerprint mismatch)", only `cssharp.convars/change-events` disabled, core commands still registered, only `ICvarTests.EngineFeature_IsAvailable(ConvarsChangeEvents)` fails among ICvarTests; the OnConVarChanged smoke tests fail as expected, server stays up). Server exits 139 on quit (known).
 - **Engine Features (permanent names; spec catalog table updated):**
   | Engine Feature | ICvar Slot Bindings | Plugin-visible API |
   |---|---|---|

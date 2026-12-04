@@ -4,7 +4,7 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks). Proposed by 
 
 **What to build:** The core's entity reads stop using the SDK's compiled `CEntityIdentity` layout.
 - Three own helpers (instance by index, instance by handle, handle of an instance) read `sizeof(CEntityIdentity)`, `CEntityIdentity::m_EHandle` and `CEntityInstance::m_pEntity` from the Resolution Report.
-- Every core caller goes through them: `GetEntityInstance`, `GetEntityIndex`, `GetRefEHandle`, `CHandle::Get`. Today that is 21 call sites in 8 files (`natives_entities.cpp` 5, `natives_voice.cpp` 6, `chat_manager.cpp` 2, `customhudlayout.cpp` 2, `player_manager.cpp` 2 incl. `m_hPlayerPawn().Get()`, `voice_manager.cpp` 2, `natives_raytrace.cpp` 1, `natives_events.cpp` 1), plus the compiled SDK sources `entity2/entitysystem.cpp` / `entityidentity.cpp`.
+- Every core caller goes through them: `GetEntityInstance`, `GetEntityIndex`, `GetRefEHandle`, `CHandle::Get`. At 07's review that was 21 call sites in 8 files (`natives_entities.cpp` 5, `natives_voice.cpp` 6, `chat_manager.cpp` 2, `customhudlayout.cpp` 2, `player_manager.cpp` 2 incl. `m_hPlayerPawn().Get()`, `voice_manager.cpp` 2, `natives_raytrace.cpp` 1, `natives_events.cpp` 1), plus the compiled SDK sources `entity2/entitysystem.cpp` / `entityidentity.cpp`.
 - `cssharp.entity/lookup` becomes native-owned (same id), so a `LayoutMismatch` disables native callers too: entity natives throw the typed exception; hook paths (voice, chat, player connect, custom HUD) skip with one warning per hook.
 - Pawn and VData layouts have no native reader; nothing to do for them.
 

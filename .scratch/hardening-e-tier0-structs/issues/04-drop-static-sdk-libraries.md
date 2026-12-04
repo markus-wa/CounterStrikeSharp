@@ -1,6 +1,6 @@
 # 04: Drop interfaces.a and mathlib.a
 
-Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Static libraries and own types). E01 ticket 3. Base branch: `hardening/spec-c`.
+Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Static libraries and own types). E01 ticket 3. Base branch: `hardening/spec-e` (off `hardening/spec-c`).
 
 **What to build:** The core no longer links the static SDK libraries, so their tier0 imports go with them.
 
@@ -11,7 +11,7 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Static libraries and own typ
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
+**Status:** resolved (PR #51, merged into `hardening/spec-e` as 88dd5b4f)
 
 **Tier:** 0 standalone · must
 

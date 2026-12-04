@@ -12,7 +12,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Proxy, Host seam, KHook).
 
 **Blocked by:** 01, 04
 
-**Status:** resolved
+**Status:** resolved (PR #57, merged into `hardening/spec-d` as f5098f9b; spec PR #52 spec-d→spec-c, still open)
 
 **Tier:** 1 base · must
 

@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Hooks and calls through Slot B
 
 **Blocked by:** 03, 04
 
-**Status:** resolved
+**Status:** resolved (landed on `hardening/spec-b` as 3e540ebf..f141bd10 plus merges up to 6fcd8b13; no PR; shipped in hardening.1)
 
 **Tier:** 2 add-on · later
 
@@ -14,11 +14,11 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Hooks and calls through Slot B
 - [x] A compiled direct call whose verified index differs disables its Engine Features instead of calling the wrong slot
 - [x] Startup report lists network messages and schema system as unverified
 - [x] End-to-end: corrupted fire-event window → game-events disabled, server up
-- [x] Windows behaves as today
+- [x] Windows behaves as today (builds in the release CI, e.g. hardening.1's Windows package; not run on Windows)
 
 ## Comments
 
-- Resolved on `spec-b/10-never-moved-interfaces-verified` (merged with `hardening/impl` incl. ticket 05). Native doctest: 114 cases pass locally with the archive (3 skipped: oracle, `CSSHARP_SERVER_BINARY`); with `CSSHARP_SERVER_BINARY` the real-binary catalog test reports "all 65 resolved, 4 unverified" (pre-merge); CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 101 pass, 16 skipped. Managed unit tests 197 pass. E2E `eng/e2e/cases/never-moved.sh`: all four scenarios green before and after the merge; after the merge `game-frame.sh` (3) and `isource2server.sh` (3) also green with `--no-build`. Smoke failures outside the asserted tests were the known flaky ones (`CommandTests.*ChatTrigger`, `CommandTests.IssueServerCommand`/`AddCommandHandler`, `ConVarTests.BoolConVar`, `RealConVarTests.CreatedConVarIsAccessibleFromServerConsole`, `Listener_ConVarChanged`, `NativeObjectsTests.EnsureNativeHandle_IsFreed_Vector3`).
+- Resolved on `spec-b/10-never-moved-interfaces-verified` (local ticket branch, not pushed) (merged with `hardening/impl` incl. ticket 05). Native doctest: 114 cases pass locally with the archive (3 skipped: oracle, `CSSHARP_SERVER_BINARY`); with `CSSHARP_SERVER_BINARY` the real-binary catalog test reports "all 65 resolved, 4 unverified" (pre-merge); CI mode (`CSSHARP_BUILD_ARCHIVE=/nonexistent`) 101 pass, 16 skipped. Managed unit tests 197 pass. E2E `eng/e2e/cases/never-moved.sh`: all four scenarios green before and after the merge; after the merge `game-frame.sh` (3) and `isource2server.sh` (3) also green with `--no-build`. Smoke failures outside the asserted tests were the known flaky ones (`CommandTests.*ChatTrigger`, `CommandTests.IssueServerCommand`/`AddCommandHandler`, `ConVarTests.BoolConVar`, `RealConVarTests.CreatedConVarIsAccessibleFromServerConsole`, `Listener_ConVarChanged`, `NativeObjectsTests.EnsureNativeHandle_IsFreed_Vector3`).
 - Second merge of `hardening/impl` (tickets 06, 08): native 131 cases pass locally (3 skipped), CI mode 111 pass / 23 skipped; managed 238 pass. E2E after it: `never-moved.sh` 4/4 and `icvar.sh` 3/3 green. `server-game-clients.sh` was run twice: 3/4 and then 2/4 scenarios green, a different scenario failing each time. Every failure was the same step of `ServerGameClientsTests.ClientCommand_ReachesCommandListeners_*`, "the server command did not run" (`sent False`): the server command was not seen within two frames. Ticket 06 lists this as known `CommandTests` flakiness. The ticket's other checks passed in those runs. `icvar.sh` and `server-game-clients.sh` now accept the ", N unverified" suffix.
 - Third merge of `hardening/impl` (tickets 07, 09, at `b7f3d071`):
   - `BindingDeclaration` has both 09's `headerIndex` and `compiledIndex`. `compiledIndex` is last, because 09's `ClassSlot` initialises `headerIndex` by position.

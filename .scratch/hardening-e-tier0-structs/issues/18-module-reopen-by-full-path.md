@@ -1,6 +1,6 @@
 # 18: Don't crash on a loaded module the core can't reopen by name
 
-Spec: `.scratch/hardening-e-tier0-structs/spec.md`. Found by the D15 spike (`tmp/d15-report.md`, runs 2/2b). Base branch: `hardening/spec-e`.
+Spec: `.scratch/hardening-e-tier0-structs/spec.md`. Found by the D15 spike (local `tmp/d15-report.md`, not kept; runs 2/2b). Base branch: `hardening/spec-e`.
 
 **Problem:** `CModule::CModule(path, dl_phdr_info*)` (`src/core/memory_module.cpp`) reopened every GAMEBIN/ROOTBIN module by its basename (`dlmount(m_pszModule)`). A loaded module without a SONAME (e.g. a leftover `libserver_valve.so` in `csgo/bin`, which the engine tries before `libserver.so` and never unloads) is not found that way: `dlopen` returns NULL and `GetModuleInformation`'s `dlinfo(NULL)` SIGSEGVs during `Core::Start → globals::Initialize → dl_iterate_phdr`. Plugin Mode boot crashes.
 

@@ -1,6 +1,6 @@
 # 01: Investigate tier0 imports and hard-coded struct layouts
 
-Effort: possible spec E (tier0 resolved at runtime + struct layouts checked at boot). Not specced; this ticket decides whether to spec it. Origin: upstream-note alignment, Q2 (2026-11-25). In the note it is step D, badged "consider", with both parts (tier0, struct layouts) marked "investigate".
+Effort: possible spec E (tier0 resolved at runtime + struct layouts checked at boot). Not specced when filed; this ticket decided to spec it (specced 2026-12-03, `spec.md`). Origin: upstream-note alignment, Q2 (2026-11-25). In the note it is step D, badged "consider", with both parts (tier0, struct layouts) marked "investigate".
 
 Type: research
 
@@ -21,7 +21,7 @@ After A–C, 364 outage hours remain over 8 incidents (329 h over 7 before AG2's
 | both | ~147 h (measured, corrected: 156.7 h; Metamod's own outage is the floor while loaded through Metamod) |
 | both + D (Proxy Mode) | near 0 |
 
-This is the biggest lever left, and the only thing that makes D move hours. It is unmodelled and unsized.
+This is the biggest lever left, and the only thing that makes D move hours. It was unmodelled and unsized when filed (measured in the Answer below).
 
 ## Questions to answer (Linux first)
 
@@ -51,7 +51,7 @@ This is the biggest lever left, and the only thing that makes D move hours. It i
    - which plugin-visible APIs or core features depend on it;
    - whether it can be checked at boot: a size via RTTI or allocator, a field via schema or a known accessor's disassembly, or a fingerprint of a function that reads it.
 5. **Re-run the estimate.** Add "tier0 at runtime", "struct checks" and "both" scenarios (with and without D) to the backtest (`specsplit/split.py` or `G1/model.py`), replacing the hand estimate above. Keep the assumption about M/G kill-switch softening explicit.
-6. **Windows.** Note what the same imports look like on Windows (`server.dll` imports, Metamod #279: a static tier0 import fails `LoadLibrary` for the whole DLL). Linux-only analysis is fine; say what is unknown.
+6. **Windows.** Note what the same imports look like on Windows (`server.dll` imports, Metamod issue alliedmodders/metamod-source#279: a static tier0 import fails `LoadLibrary` for the whole DLL). Linux-only analysis is fine; say what is unknown.
 
 ## Deliverable
 
@@ -115,7 +115,7 @@ This is the biggest lever left, and the only thing that makes D move hours. It i
 |---|---|---|---|
 | CEntityIdentity size 0x70, handle at +0x10 (EntitySystem.cs) | 1 (Oct 2025, 0x78→0x70) | every entity lookup (core) | read from the schema: class size 112; first schema field at 0x14 |
 | CEntityInstance `m_pEntity` +0x10 (CEntityInstance.cs) | 0 | entity handles (core) | read from the schema |
-| SubclassID VData pointer +4 (CBaseEntity.cs:99) | 1 (Feb 2024, +8→+4) | `GetVData` | RTTI probe of the pointer |
+| SubclassID VData pointer +4 (CBaseEntity.cs:99 at the time) | 1 (Feb 2024, +8→+4) | `GetVData` | RTTI probe of the pointer |
 | CPlayerPawnComponent pawn +0x38 | 1 (Jan 2026, +0x30→+0x38) | `*Services.Pawn` | schema: sits after `m_pComponentGraphController`@0x30, size 72; plus pawn↔services round trip |
 | CEntitySystem listener vector and pooled strings (compiled entity2) | 2 (Dec 2024, Jan 2026) | entity listeners, inputs, targetnames | RTTI-check the vector's elements, or call the engine's own functions through bindings |
 | ConVarData / ConVar (compiled convar.cpp + inline) | 2 (May 2025, Jul 2025 rewrite) | ConVar, FakeConVar, commands, CCommand | round trip on known cvars, plus allocator size |
@@ -144,13 +144,13 @@ Tally: about 4 layouts can be read from the schema, 5 can be self-tested at boot
 | struct checks | 300.2 h | 254.7 h |
 | both | **156.7 h** | **0 h** |
 
-- **Model correction (applied):** G1 had no link item on AG2 (#32), but v1.0.365 fails to link (`ThreadAtomicNotifyOne`). AG2's link item was added to the G1 model on 2026-12-03 from E01; the table above is the corrected run. Before it: A–C 329.0, tier0 288.3 (255.3 with D), structs 265.2 (219.7), both 146.7 (0) h.
+- **Model correction (applied):** G1 had no link item on AG2 (backtest incident 32), but v1.0.365 fails to link (`ThreadAtomicNotifyOne`). AG2's link item was added to the G1 model on 2026-12-03 from E01; the table above is the corrected run. Before it: A–C 329.0, tier0 288.3 (255.3 with D), structs 265.2 (219.7), both 146.7 (0) h.
 - **Pessimistic case** (the NetworkStateChanged and schema-system checks miss in Jul 2025 and Jan 2026), on the corrected model: both ≈ 251 h, both+D ≈ 181 h.
 - Degraded hours are not modelled.
 
 **6. Windows.**
 - v1.0.381 `counterstrikesharp.dll` imports 60 names from tier0.dll, the same families, 13 MSVC-mangled. These re-mangle on the same `const` and enum changes.
-- A missing import fails `LoadLibrary` for the whole DLL (Metamod #279).
+- A missing import fails `LoadLibrary` for the whole DLL (Metamod issue alliedmodders/metamod-source#279).
 - Fix shape: `/DELAYLOAD:tier0.dll` with `__pfnDliFailureHook2` supplying fallbacks, or the same `GetProcAddress` shim.
 - Unknown: Windows tier0 export history (no Windows tier0 snapshots or builds archived), and whether Windows breaks coincide with Linux ones.
 

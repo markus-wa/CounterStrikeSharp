@@ -17,8 +17,8 @@ This ticket gets a new build from Steam to a per-build run: the archiver (PoC M0
 
 **Size / risk:** M · med. Cross-repo (PoC archiver, data repo job); needs a Steam login (human step) and live validation on a real Valve update; builds missed while the laptop sleeps are lost unless back-filled.
 
-- [ ] A new CS2 build is archived (Linux and Windows binaries, `steam.inf`, manifest ids) without a human step, with `archived.json` written last
-- [x] The per-build job picks it up and opens its data-repo PR (once, for 11288028: cssharp-gamedata#12; the archive step was by hand)
+- [ ] A new CS2 build is archived (Linux and Windows binaries, `steam.inf`, manifest ids) without a human step, with `archived.json` written last (contract: data repo README, New-build event; PoC M01 does not cite it yet, moved here from ticket 11)
+- [x] The per-build job picks it up and opens its data-repo PR (once, for 11288028: markus-wa/cssharp-gamedata#12; the archive step was by hand)
 - [x] 11288028 archived (as `1.42.0.1b`) and run through the job, so the feed gets its snapshot (spec Later note): feed seq 2
 - [ ] Existing archived builds get `archived.json` markers, or the job is told to skip them on purpose
 
@@ -26,8 +26,9 @@ This ticket gets a new build from Steam to a per-build run: the archiver (PoC M0
 
 - 2026-12-04 (main): Progress; 11288028 is through the job, automatic detection and archiving is still open.
   - Root cause of the steamcmd 0x6 (`App '730' state is 0x6`): an anonymous login gets `Access Denied` on depot 2347770. Fixed by markus-wa/cs2-0downtime-mod-stack-poc#1 (merged 58f6b278 into `resolver-poc`): the harness logs in with a keyring account (`secret-tool lookup service cssharp-ci-steam-user` / `cssharp-ci-steam-pass`, Steam Guard off). Credentials go on steamcmd's stdin and are redacted from all output; failures read "steam login failed" / "steam auth denied". Anonymous login was dropped.
-  - markus-wa/cssharp-gamedata#11 (merged 42c16f53): the job's `per_build` records "steam auth denied" instead of "boot failure". #10 closed.
+  - markus-wa/cssharp-gamedata#11 (merged 42c16f53): the job's `per_build` records "steam auth denied" instead of "boot failure". markus-wa/cssharp-gamedata#10 closed.
   - Build 11288028 (Nov 30, PatchVersion 1.42.0.1, buildid 27045800): the CI server was updated, then archived by hand as `~/dev/cs2-builds/1.42.0.1b` (Markus wrote `archived.json`). All 4 binaries are byte-identical to 1.42.0.1; only `steam.inf` and content depot 2347770 changed.
-  - Per-build run 2026-12-04 14:15-14:28: markus-wa/cssharp-gamedata#12 (merged 6867698c), published as feed seq 2 (run 47282448608; verified live: 11288028 listed, signed by key 46e04bbbeb56f109). Snapshots are byte-identical to 11268945's. The release (hardening.1), `main` and proxy boots all ok; proxy-metamod pass; third-party inconclusive (CS2Fixes / MultiAddonManager exit 139 in Plugin Mode too, as in spec D 11). The stale run 47279533202 from the #11 merge was cancelled by Markus.
+  - Per-build run 2026-12-04 14:15-14:28: markus-wa/cssharp-gamedata#12 (merged 6867698c), published as feed seq 2 (run 47282448608; verified live: 11288028 listed, signed by key 46e04bbbeb56f109). Snapshots are byte-identical to 11268945's. The release (hardening.1), `main` and proxy boots all ok; proxy-metamod pass; third-party inconclusive (CS2Fixes / MultiAddonManager exit 139 in Plugin Mode too, as in spec D 11). The stale run 47279533202 from the markus-wa/cssharp-gamedata#11 merge was cancelled by Markus.
   - Still open: automatic detection and archiving (PoC `build-archive/issues/01`). This time the archiving was done by hand.
   - The first feed publish after this exposed ticket 19: the fork's CI broke until the bundle stamp was bumped.
+- 2026-12-04 (main): Batch 12, status check. No new build since 11288028: Steam UpToDateCheck says 1.42.0.1 is current (22:05 +08; this check misses SourceRevision-only builds like 11288028). `cssharp-ci-per-build.timer` fires every 15 min and finds nothing new. PoC M01 is still ready-for-agent, so detection is still manual. Only `1.42.0.1b` has `archived.json`.

@@ -12,11 +12,11 @@ Spec: `.scratch/hardening-a-fail-soft/spec.md` (Prefactor).
 
 **Tier:** 0 standalone · must
 
-- [ ] With the game-system signature removed from Gamedata, the server boots (no segfault) and logs the miss
-- [ ] With dispatch-spawn unresolved, calling it from a plugin gives a clear error, no crash
-- [ ] With the legacy game-event listener unresolved, firing an event to a client gives a clear error, no crash
-- [ ] Behaviour with valid Gamedata is unchanged
+- [x] With the game-system signature removed from Gamedata, the server boots (no segfault) and logs the miss
+- [x] With dispatch-spawn unresolved, calling it from a plugin gives a clear error, no crash
+- [x] With the legacy game-event listener unresolved, firing an event to a client gives a clear error, no crash
+- [x] Behaviour with valid Gamedata is unchanged
 
 ## Comments
 
-- Resolved on `hardening/spec-a` (merge of `spec-a/02-crash-guards`). Native build passes. Boot/E2E criteria pending the harness. Also guarded `AddResource` (null `m_exportResourceManifest`); a game-system miss now continues loading.
+- Resolved on `hardening/spec-a` (merge of `spec-a/02-crash-guards`). Native build passes. Boot/E2E criteria were covered later: the game-system case by 10's `eng/e2e/cases/game-system-events.sh`; dispatch-spawn and the legacy listener by managed tests in 08 and 09. Also guarded `AddResource` (null `m_exportResourceManifest`); a game-system miss now continues loading.

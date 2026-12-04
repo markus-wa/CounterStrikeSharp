@@ -2,7 +2,7 @@
 
 Split out of `01-bundle-cut-followups.md` candidate 1 (F) on 2026-12-04, once the first release was cut. Tracks each fork pre-release tag, what it carries, its known limits and the PGL runtime pin that consumes it.
 
-**Status:** in-progress (hardening.4 released as a pre-release 2026-12-04; #1462 is being bumped to it, merging is Markus's)
+**Status:** in-progress (hardening.4 released as a pre-release 2026-12-04; PGL-ESPORTS/esportal-monorepo#1462 pinned to it and ready to merge; merge, `cs2-plugin/rel-*` tag and bundle selection are Markus's)
 
 ## Releases
 
@@ -62,7 +62,7 @@ Known limits of hardening.3 (all in the release notes; the two 139s and the Game
 Quit hang, reframed (spec D 20, 23, 24):
 - Cause: at exit, `_dl_fini` runs tier0's static destructor, which spins on mimalloc's thread-free list. That list is corrupted because .NET threads allocate on the engine heap.
 - Upstream v1.0.381 masks it: it segfaults (139) earlier in exit, in a static ConCommand destructor (spec D 24; fixed for the fork by D25).
-- Quit A/B under production-like load (CSharspy + QuitLoad + 10 bots, Plugin Mode, Metamod 1494): upstream 12/12 exit 139, hardening.2 hangs on 82% of quits (9/11, Fisher p = 6.7e-5). So D23 was required before the PGL pin (#1462 held for hardening.3, Markus).
+- Quit A/B under production-like load (CSharspy + QuitLoad + 10 bots, Plugin Mode, Metamod 1494): upstream 12/12 exit 139, hardening.2 hangs on 82% of quits (9/11, Fisher p = 6.7e-5). So D23 was required before the PGL pin (PGL-ESPORTS/esportal-monorepo#1462 held for hardening.3, Markus).
 - D23 measured on 8 lanes under heavy load (spec D 23 has the details):
 
 | Mode | Before (hangs) | After (hangs) | p | Exit time |
@@ -118,16 +118,16 @@ Verification:
 ## Consumer: PGL runtime pin
 
 - PGL-ESPORTS/esportal-monorepo#1463 (the runtime repo/version settings, no-op until set): merged.
-- PGL-ESPORTS/esportal-monorepo#1462 (pins the fork release, `cs2/css-hardening-preview`): draft, held for hardening.3 (Markus, 2026-12-04: the quit A/B made D23 a requirement). Staging smoke on bundle `crispy2.pr1462.2026-12-04.bd359d21` (hardening.1) passed: game servers boot, bots play. When the next tag exists, move the pin and rerun the staging bundle. It is being bumped to hardening.4 now (agent in progress); merging is Markus's. Staging still selects the hardening.1 bundle `crispy2.pr1462.2026-12-04.bd359d21`. Before any prod merge, treat the fork tag as immutable (never re-tag) or add a sha256 pin.
-- Open decisions for Markus: the Gamedata Feed on or off for prod (on by default, see hardening.3's known limits); the staging bundle upload and its selection.
+- PGL-ESPORTS/esportal-monorepo#1462 (pins the fork release, `cs2/css-hardening-preview`): was draft, held for hardening.3 (Markus, 2026-12-04: the quit A/B made D23 a requirement). Staging smoke on bundle `crispy2.pr1462.2026-12-04.bd359d21` (hardening.1) passed: game servers boot, bots play. When the next tag exists, move the pin and rerun the staging bundle. Bumped to hardening.4 (5edd8bd4, 10:37Z), out of draft, CI green, mergeable, no reviews yet; staging upload rerun 10:50Z. Prod keeps the Gamedata Feed on (Markus, 12:00Z). Left for Markus (PGL-ESPORTS/esportal-monorepo#1420 item 5): merge, cut a `cs2-plugin/rel-*` tag, select the bundle. Which bundle staging selects now is not checked here. Before any prod merge, treat the fork tag as immutable (never re-tag) or add a sha256 pin.
+- Decided (Markus, 2026-12-04 12:00Z, comment on PGL-ESPORTS/esportal-monorepo#1462): prod keeps the Gamedata Feed on (the default, see hardening.3's known limits). The staging upload was rerun at 10:50Z; bundle selection is Markus's (above).
 - PGL-ESPORTS/esportal-monorepo#1464 (docs fix): merged. Only CSharspy compiles against the runtime's API dll in `release_linux/`; PublicServerPulse and the harnesses compile against NuGet 1.0.381.
-- In-game integration scenarios on hardening.1: 13 of 14 pass; `pgl_tac_freeze_edge` is flaky (fork 3 of 7, stock 2 of 2, machine load about 20 throughout; no code reason found). Its reruns moved to tonight's idle-machine timing reruns.
+- In-game integration scenarios on hardening.1: 13 of 14 pass; `pgl_tac_freeze_edge` is flaky (fork 3 of 7, stock 2 of 2, machine load about 20 throughout; no code reason found). Its reruns moved to the idle-machine timing reruns (night of 2026-12-04).
 
 ## Process (Markus, 2026-12-04)
 
 - Deterministic e2e runs use `eng/e2e/suite.sh` (fork #87, merged into spec-c acd50526, forward to spec-d 893bfb1f and spec-e e0ace3e8; queue #89, ports #91): one build, parallel lanes (`--lanes N`) each with its own ports, longest case first, one summary table (`summary.md`), each failure rerun once alone. Not agents.
 - `eng/e2e/run.sh` (#91): rc 6 when the server is still alive 15 s after `quit`; a console write to a server that already died no longer kills run.sh with SIGPIPE.
-- The tracker is written once per milestone, not per ticket (batch 9: hardening.2, batch 10: hardening.3, batch 11: hardening.4). Batch 9 was written by a Sonnet agent as a trial of claude-config#57.
+- The tracker is written once per milestone, not per ticket (batch 9: hardening.2, batch 10: hardening.3, batch 11: hardening.4). Batch 9 was written by a Sonnet agent as a trial of markus-wa/claude-config#57.
 - Release tags are optimistic (from hardening.4): tag right after the merge, then run the full suite on the tag; a failure goes into the next pre-release, never a re-tag.
 - From 2026-12-04, agents' live e2e runs use their own home, lock and random ports, with no global lock. Only timing-sensitive runs take the global lock.
 - A cheaper model for mechanical agents: markus-wa/claude-config#57.
@@ -141,9 +141,10 @@ Verification:
 - [x] hardening.4 cut and published (pre-release, 2026-12-04): D26, D27; tagged optimistically, suite on the tag 30 of 30
 - [x] Per-build checkouts moved: `~/.cache/cssharp-ci/fork` to `v1.0.381-hardening.2`, `~/.cache/cssharp-ci/main` to `hardening/release-abcde` 11fbcc28 (the first branch with D and E), each with a submodule update and a generator rebuild as in the cssharp-gamedata README (done 2026-12-04)
 - [x] Per-build checkouts moved to hardening.3: `~/.cache/cssharp-ci/fork` to `v1.0.381-hardening.3`, `~/.cache/cssharp-ci/main` to `hardening/release-abcde` 8b486430 (Process: after a milestone tag). Then moved on to hardening.4 (the `v1.0.381-hardening.4` tag and 8984c427), generator rebuilt (done 2026-12-04)
-- [ ] Idle-machine timing reruns (tonight): `pgl_tac_freeze_edge` about 10 runs each on fork and stock, and spec D 01's boot-time re-measure in the same window (hardening.2's e2e ran at load about 13; results come in a later batch)
-- [ ] #1462 bumped to hardening.4 (agent in progress), staging bundle upload and selection (Markus; staging still selects hardening.1's bundle), then Markus decides stage-only vs merge
-- [ ] Gamedata Feed on or off for prod (Markus)
+- [ ] Idle-machine timing reruns (night of 2026-12-04): `pgl_tac_freeze_edge` about 10 runs each on fork and stock, and spec D 01's boot-time re-measure in the same window (hardening.2's e2e ran at load about 13; results come in a later batch)
+- [x] PGL-ESPORTS/esportal-monorepo#1462 bumped to hardening.4 (5edd8bd4), staging upload rerun (10:50Z); Gamedata Feed stays on in prod (Markus)
+- [ ] Markus merges PGL-ESPORTS/esportal-monorepo#1462, cuts a `cs2-plugin/rel-*` tag and selects the bundle
+- [x] Gamedata Feed on or off for prod (Markus): on, decided 2026-12-04 12:00Z (comment on PGL-ESPORTS/esportal-monorepo#1462)
 - [x] Spec D 26 (force_unload then quit exits 139): #96 merged, in hardening.4
 - [x] Spec D 27 (quit after a failed .NET start exits 139): #97 merged, in hardening.4
 - [ ] D11 checklist step 5 (third-party rerun on the hardening.2 candidate): Markus only. The per-build run for 11288028 already ran the third-party job on hardening.1: inconclusive (CS2Fixes / MultiAddonManager exit 139 in Plugin Mode too)
@@ -151,6 +152,7 @@ Verification:
 ## Comments
 
 - 2026-12-04 (main): Created from the tracker audit (batch 8). hardening.1 facts from the release session; hardening.2 and the timing reruns are running and get their results here.
-- 2026-12-04 (main): Batch 9, hardening.2 milestone. Released (https://github.com/markus-wa/CounterStrikeSharp/releases/tag/v1.0.381-hardening.2, tip f60e5655, pre-release, 4 zips). The published Linux zip booted with feed defaults: exact build 11268945 from the feed, key 46e04bbbeb56f109, smoke 281/0. e2e 29 of 32; the 3 failures are test-side, fixes go to hardening.3 with spec C 19. Open for Markus: the D11 step 5 rerun, and #1462 on hardening.2 or .3. C18 progress is in spec C 18.
-- 2026-12-04 (main): Batch 10, hardening.3 milestone. Released (https://github.com/markus-wa/CounterStrikeSharp/releases/tag/v1.0.381-hardening.3, tip 8b486430, pre-release, never "Latest"). CI green (run 47306788426); e2e on 1.42.0.1, 8 lanes: 30 of 30 on the first run. New: D23 fast exit (quit hangs 22/24 → 0/23 Plugin, 21/24 → 0/23 Proxy) and D25. The quit A/B reframed D20: upstream's 139 at quit (D24) hid the hang that hardening.2 shows on 82% of quits under load. D26 (force_unload 139) is not in hardening.3. Open: #1462 on hardening.3 (agent in progress, merging is Markus's), the D11 step 5 rerun (Markus), the quiet-machine timing reruns.
-- 2026-12-04 (main): Batch 11, hardening.4 milestone. Released (https://github.com/markus-wa/CounterStrikeSharp/releases/tag/v1.0.381-hardening.4, tip 8984c427, pre-release; "Latest" stays v1.0.342). Tagged optimistically right after the merge (Markus's new process); tag build run 47317548498 passed, then the full e2e on the tag, 8 lanes: 30 of 30 on the first run. New: D26 (quit after force_unload 139 → 0) and D27 (quit after a failed .NET start 139 → 0; a double release from upstream, not a D23 regression). hardening.3's release notes were edited after publish: both 139s and the Gamedata Feed default are now known limits. Per-build checkouts at hardening.4. Open: #1462 bump to hardening.4 (agent in progress); for Markus: Gamedata Feed on or off for prod, the staging bundle upload and selection, the D11 step 5 rerun; tonight's idle-machine timing reruns.
+- 2026-12-04 (main): Batch 9, hardening.2 milestone. Released (https://github.com/markus-wa/CounterStrikeSharp/releases/tag/v1.0.381-hardening.2, tip f60e5655, pre-release, 4 zips). The published Linux zip booted with feed defaults: exact build 11268945 from the feed, key 46e04bbbeb56f109, smoke 281/0. e2e 29 of 32; the 3 failures are test-side, fixes go to hardening.3 with spec C 19. Open for Markus: the D11 step 5 rerun, and PGL-ESPORTS/esportal-monorepo#1462 on hardening.2 or .3. C18 progress is in spec C 18.
+- 2026-12-04 (main): Batch 10, hardening.3 milestone. Released (https://github.com/markus-wa/CounterStrikeSharp/releases/tag/v1.0.381-hardening.3, tip 8b486430, pre-release, never "Latest"). CI green (run 47306788426); e2e on 1.42.0.1, 8 lanes: 30 of 30 on the first run. New: D23 fast exit (quit hangs 22/24 → 0/23 Plugin, 21/24 → 0/23 Proxy) and D25. The quit A/B reframed D20: upstream's 139 at quit (D24) hid the hang that hardening.2 shows on 82% of quits under load. D26 (force_unload 139) is not in hardening.3. Open: PGL-ESPORTS/esportal-monorepo#1462 on hardening.3 (agent in progress, merging is Markus's), the D11 step 5 rerun (Markus), the quiet-machine timing reruns.
+- 2026-12-04 (main): Batch 11, hardening.4 milestone. Released (https://github.com/markus-wa/CounterStrikeSharp/releases/tag/v1.0.381-hardening.4, tip 8984c427, pre-release; "Latest" stays v1.0.342). Tagged optimistically right after the merge (Markus's new process); tag build run 47317548498 passed, then the full e2e on the tag, 8 lanes: 30 of 30 on the first run. New: D26 (quit after force_unload 139 → 0) and D27 (quit after a failed .NET start 139 → 0; a double release from upstream, not a D23 regression). hardening.3's release notes were edited after publish: both 139s and the Gamedata Feed default are now known limits. Per-build checkouts at hardening.4. Open: PGL-ESPORTS/esportal-monorepo#1462 bump to hardening.4 (agent in progress); for Markus: Gamedata Feed on or off for prod, the staging bundle upload and selection, the D11 step 5 rerun; tonight's idle-machine timing reruns.
+- 2026-12-04 (main): Batch 12, status check. PGL-ESPORTS/esportal-monorepo#1462 is on hardening.4 (5edd8bd4), out of draft, CI green, mergeable, unreviewed; staging upload rerun 10:50Z. Decision: prod keeps the Gamedata Feed on. Open for Markus: merge PGL-ESPORTS/esportal-monorepo#1462, `cs2-plugin/rel-*` tag, bundle selection; the D11 step 5 rerun.

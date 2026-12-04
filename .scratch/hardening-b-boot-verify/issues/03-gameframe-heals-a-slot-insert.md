@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Vtable Check and Heal, Resolve
 
 **Blocked by:** 02; spec A 05 (report reaches plugins)
 
-**Status:** resolved
+**Status:** resolved (landed on `hardening/spec-b` as 06a9d270..06b3c0b8; no PR; shipped in hardening.1)
 
 **Tier:** 1 base · must
 
@@ -15,11 +15,11 @@ Spec: `.scratch/hardening-b-boot-verify/spec.md` (Vtable Check and Heal, Resolve
 - [x] Managed unit tests: a hand-built report with a healed Binding shows the feature available, the Heal in its status, and the Heal in the startup report
 - [x] End-to-end: Gamedata with GameFrame one index off → server heals it, timers fire, startup report shows the Heal
 - [x] Healed indices are never written back to Gamedata at runtime
-- [x] Windows behaves as today
+- [x] Windows behaves as today (builds in the release CI, e.g. hardening.1's Windows package; not run on Windows)
 
 ## Comments
 
-- Resolved on `spec-b/03-gameframe-heals-a-slot-insert`. Native doctest 80 cases pass in CI mode (3 skipped: local fixtures); locally with the archive, `CSSHARP_SERVER_BINARY` and `CSSHARP_FINGERPRINT_ORACLE`, 83 / 83 (916 assertions). Managed unit tests 172 pass. E2E `eng/e2e/cases/game-frame.sh`, all three scenarios green: valid (no Heal, no unverified, no size warning), healed (below), corrupted (unchanged). Smoke 203 passed / 3 failed / 4 skipped in both the valid and the healed run; the failures are known flaky ones (`RealConVarTests.CreatedConVarIsAccessibleFromServerConsole`, `GameEventTests.CanRegisterAndDeregisterEventHandlers`, `Listener_ConVarChanged`, `NativeObjectsTests.EnsureNativeHandle_IsFreed_Vector3`, once `ConVarTests.BoolConVar`), none related to game-frame.
+- Resolved on `spec-b/03-gameframe-heals-a-slot-insert` (local ticket branch, not pushed). Native doctest 80 cases pass in CI mode (3 skipped: local fixtures); locally with the archive, `CSSHARP_SERVER_BINARY` and `CSSHARP_FINGERPRINT_ORACLE`, 83 / 83 (916 assertions). Managed unit tests 172 pass. E2E `eng/e2e/cases/game-frame.sh`, all three scenarios green: valid (no Heal, no unverified, no size warning), healed (below), corrupted (unchanged). Smoke 203 passed / 3 failed / 4 skipped in both the valid and the healed run; the failures are known flaky ones (`RealConVarTests.CreatedConVarIsAccessibleFromServerConsole`, `GameEventTests.CanRegisterAndDeregisterEventHandlers`, `Listener_ConVarChanged`, `NativeObjectsTests.EnsureNativeHandle_IsFreed_Vector3`, once `ConVarTests.BoolConVar`), none related to game-frame.
 - **What landed:**
   - Fingerprint core (`src/core/vtable_fingerprint.{h,cpp}`): `SlotMatch::Heal`, `WindowMatchesNear(window, live, index)` (whole-window matches within ±16, index excluded) and `LocateSlot(recorded, live)` → `SlotLocation { match, index, windowMatches }`. `CheckSlot` is unchanged (still the at-index check) so ticket 04 can keep using it; `LocateSlot` runs it first, then the heal search. A recorded window whose own fingerprint equals a recorded neighbour's (identical bodies) never heals.
   - Resolver: `BindingStatus::Healed` (counts as resolved; `offset` is the new index, `slot->statedIndex` the old one), `FailureReason::AmbiguousHeal` ("ambiguous heal (N matches)", `matchCount` = window positions), `SlotEvidence::window` (the recorded window; JSON `slot.window`, null entries outside the vtable). Identical bodies and zero matches fail as `FingerprintMismatch` (the spec's closed set: mismatch or ambiguous heal). `FormatBindingSummary` adds ", N healed"; new `FormatHeals` lines ("Healed KEY: CLASS (LIB) slot OLD -> NEW, window [fp, fp, fp] matched once within 16 slots"), logged as warnings at boot next to the size warnings.

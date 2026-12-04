@@ -1,6 +1,6 @@
 # 16: Spec-level review fixes (spec E)
 
-Spec: `.scratch/hardening-e-tier0-structs/spec.md`. From the spec-level review of PR #53 (full review `tmp/spec-e-review.md`).
+Spec: `.scratch/hardening-e-tier0-structs/spec.md`. From the spec-level review of PR #53 (full review in a local `tmp/spec-e-review.md`, not kept).
 
 **What to build:** Fix the review's findings that are drift across tickets, in one PR, and bring #53's title and body up to date.
 

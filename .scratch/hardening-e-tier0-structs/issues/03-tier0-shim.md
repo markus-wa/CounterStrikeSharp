@@ -1,6 +1,6 @@
 # 03: tier0 shim: no NEEDED entry on libtier0, symbols resolved at load
 
-Spec: `.scratch/hardening-e-tier0-structs/spec.md` (tier0 shim). E01 ticket 2. Base branch: `hardening/spec-c`.
+Spec: `.scratch/hardening-e-tier0-structs/spec.md` (tier0 shim). E01 ticket 2. Base branch: `hardening/spec-e` (off `hardening/spec-c`).
 
 **What to build:** The core links without `libtier0.so` and defines every tier0 symbol it uses in-tree, so a removed or re-mangled export no longer stops it loading.
 
@@ -16,7 +16,7 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (tier0 shim). E01 ticket 2. B
 
 **Blocked by:** 02 (the guard proves the shim complete)
 
-**Status:** resolved
+**Status:** resolved (PR #56, merged into `hardening/spec-e` as 252f25c7)
 
 **Tier:** 1 base · must
 

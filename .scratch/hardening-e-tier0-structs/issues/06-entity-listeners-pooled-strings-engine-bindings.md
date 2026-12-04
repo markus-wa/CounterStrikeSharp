@@ -1,6 +1,6 @@
 # 06: Entity listeners and pooled strings through engine bindings
 
-Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Entity listeners and pooled strings through engine bindings). E01 ticket 5. Base branch: `hardening/spec-c`.
+Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Entity listeners and pooled strings through engine bindings). E01 ticket 5. Base branch: `hardening/spec-e` (off `hardening/spec-c`).
 
 **What to build:** The core stops compiling the SDK's `CEntitySystem` listener and pooled-string code (`entity2/entitysystem.cpp`) and calls the engine's own functions instead, bound as Gamedata signatures.
 

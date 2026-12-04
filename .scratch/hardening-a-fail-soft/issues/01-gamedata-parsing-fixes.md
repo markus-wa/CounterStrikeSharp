@@ -13,12 +13,12 @@ Spec: `.scratch/hardening-a-fail-soft/spec.md` (Prefactor).
 
 **Tier:** 0 standalone · must
 
-- [ ] A signature with an invalid hex token fails to parse, with a log naming the Gamedata key
-- [ ] A pattern placed at the last possible position of a segment is found by every scanner
-- [ ] Requesting an offset whose per-OS entry is absent raises a clear "missing for this OS" error, never 0
-- [ ] Existing Gamedata still resolves exactly as before (no behaviour change for valid entries)
-- [ ] Managed unit tests cover the missing per-OS offset case
+- [x] A signature with an invalid hex token fails to parse, with a log naming the Gamedata key
+- [x] A pattern placed at the last possible position of a segment is found by every scanner
+- [x] Requesting an offset whose per-OS entry is absent raises a clear "missing for this OS" error, never 0
+- [x] Existing Gamedata still resolves exactly as before (no behaviour change for valid entries)
+- [x] Managed unit tests cover the missing per-OS offset case
 
 ## Comments
 
-- Resolved on `hardening/spec-a` (merge of `spec-a/01-gamedata-parsing-fixes`). Managed tests 32/32. Native fixes verified by build + uncommitted ASan check; port to doctest once hex parsing/scan helpers sit in a pure TU (ticket 04). KHook scanner (submodule) still tried first and mis-parses code-style `\x..` patterns: core resolver should not rely on it.
+- Resolved on `hardening/spec-a` (merge of `spec-a/01-gamedata-parsing-fixes`). Managed tests 32/32. Native fixes verified by build + uncommitted ASan check; port to doctest once hex parsing/scan helpers sit in a pure TU (ticket 04; done in 88fca7f2). KHook scanner (submodule) still tried first and mis-parses code-style `\x..` patterns: core resolver should not rely on it (gone from `memory_module.cpp` since spec D 01, #44).

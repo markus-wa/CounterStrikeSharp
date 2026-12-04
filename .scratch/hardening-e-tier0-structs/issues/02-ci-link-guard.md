@@ -1,6 +1,6 @@
 # 02: CI link guard for tier0 imports
 
-Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Link guard). E01 ticket 1. Base branch: `hardening/spec-c`.
+Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Link guard). E01 ticket 1. Base branch: `hardening/spec-e` (off `hardening/spec-c`).
 
 **What to build:** A check that fails the build when the core imports a tier0 symbol that is not in a checked-in shim list, so SDK header code can't add a link dependency unnoticed (that is how `g_bUpdateStringTokenDatabase` arrived in Jul 2026).
 
@@ -11,7 +11,7 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Link guard). E01 ticket 1. B
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
+**Status:** resolved (PR #49, merged into `hardening/spec-e` as b172c347)
 
 **Tier:** 0 standalone · must
 

@@ -14,7 +14,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md`. Found by ticket 24 (report `tmp
 
 - [x] Both static ConCommands become never-destroyed heap objects; the commands still work (`css_dump_schema`, `css_dump_leaks`) (`css_dump_leaks` works; `css_dump_schema` dispatches but its callback segfaults in the schema walk, identically on base: pre-existing)
 - [x] Sweep: no other static destructor reaches g_pCVar or the slot lookup
-- [ ] Live: force_unload then quit, and a plain quit with the fast exit unarmed, show no freed-memory read (ASan or a gdb check) and no 139 (plain unarmed quit: done, 0 hits, exit 0. force_unload: no ConCommand/GetBindingSlot hit, but 139 in 4/4 (base 1/1) from a different static destructor: `Core::~Core` → HookSet → KHook through the instance Metamod freed) → moved to 26
+- [ ] Live: force_unload then quit, and a plain quit with the fast exit unarmed, show no freed-memory read (ASan or a gdb check) and no 139 (plain unarmed quit: done, 0 hits, exit 0. force_unload: no ConCommand/GetBindingSlot hit, but 139 in 4/4 (base 1/1) from a different static destructor: `Core::~Core` → HookSet → KHook through the instance Metamod freed) → moved to 26, resolved there by #96
 
 ## Comments
 

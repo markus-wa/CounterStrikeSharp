@@ -11,7 +11,7 @@ If the standalone build can't supply an instance for the pointer, build and vali
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
+**Status:** resolved (PR #45, supersedes #43, merged into `hardening/spec-d` as 0cfe4f40)
 
 **Tier:** 0 standalone · must
 

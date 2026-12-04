@@ -10,11 +10,11 @@ Spec: `.scratch/hardening-a-fail-soft/spec.md` (Engine Feature catalog). Migrati
 
 **Tier:** 2 add-on · later
 
-- [ ] Each listed Engine Feature is declared with its Bindings and appears in the startup report
-- [ ] Breaking any one of their Bindings disables only that Engine Feature; the others keep working
-- [ ] Calling a disabled one throws the typed exception; hooks on a disabled one never fire and log once
-- [ ] End-to-end harness gains a case breaking the output-hook Binding: server up, entity output hooks disabled, accept-input still works
+- [x] Each listed Engine Feature is declared with its Bindings and appears in the startup report
+- [x] Breaking any one of their Bindings disables only that Engine Feature; the others keep working
+- [x] Calling a disabled one throws the typed exception; hooks on a disabled one never fire and log once
+- [x] End-to-end harness gains a case breaking the output-hook Binding: server up, entity output hooks disabled, accept-input still works
 
 ## Comments
 
-- Resolved on `hardening/spec-a` (merge of `spec-a/08-entity-io-sound-spawn-fail-soft`). 5 native rows; EntityManager init no longer returns early for these keys; managed calls guard with `ThrowIfUnavailable`; `HookEntityOutput` uses `CheckRegistration`. doctest 258/258, managed 74/74. E2E `eng/e2e/cases/entity-io.sh`: valid + FireOutputInternal not found (server up, only output-hooks disabled, accept-input works). Only output-hooks broken in E2E; others unit-tested. Follow-up for review: `HookEntityOutput` passes plugin `Logger`, null if called from a ctor.
+- Resolved on `hardening/spec-a` (merge of `spec-a/08-entity-io-sound-spawn-fail-soft`). 5 native rows; EntityManager init no longer returns early for these keys; managed calls guard with `ThrowIfUnavailable`; `HookEntityOutput` uses `CheckRegistration`. doctest 258/258, managed 74/74. E2E `eng/e2e/cases/entity-io.sh`: valid + FireOutputInternal not found (server up, only output-hooks disabled, accept-input works). Only output-hooks broken in E2E; others unit-tested. Follow-up for review: `HookEntityOutput` passes plugin `Logger`, null if called from a ctor (fixed in d90aa41e: falls back to the core logger).

@@ -10,11 +10,11 @@ Spec: `.scratch/hardening-a-fail-soft/spec.md` (Testing Decisions, seam 1 produc
 
 **Tier:** 1 base · must
 
-- [ ] The test target builds alongside the plugin without changing the plugin build output
-- [ ] CI runs the native tests on Linux and fails the build on a failing test
-- [ ] One sanity test exercising existing pure code (e.g. hex parsing) passes
-- [ ] Windows build still succeeds (running tests on Windows is optional)
+- [x] The test target builds alongside the plugin without changing the plugin build output
+- [x] CI runs the native tests on Linux and fails the build on a failing test
+- [x] One sanity test exercising existing pure code (e.g. hex parsing) passes
+- [x] Windows build still succeeds (running tests on Windows is optional)
 
 ## Comments
 
-- Resolved on `hardening/spec-a` (merge of `spec-a/03-cpp-test-target`). doctest 2.5.3 in `libraries/doctest`, target `tests/native` (standalone or `-DCOUNTERSTRIKESHARP_BUILD_TESTS=ON`), CI step in `build_linux`. Windows/MSVC build not verified locally (option OFF by default).
+- Resolved on `hardening/spec-a` (merge of `spec-a/03-cpp-test-target`). doctest 2.5.3 in `libraries/doctest`, target `tests/native` (standalone or `-DCOUNTERSTRIKESHARP_BUILD_TESTS=ON`), CI step in `build_linux`. Windows/MSVC build not verified locally (option OFF by default); fork CI `build_windows` is green on #1 and #40.

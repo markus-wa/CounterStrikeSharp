@@ -1,6 +1,6 @@
 # 09: Displacements and fingerprints for the remaining layouts
 
-Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks, Out of Scope). E01 ticket 8. Base branch: `hardening/spec-c`.
+Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Layout checks, Out of Scope). E01 ticket 8. Base branch: `hardening/spec-e` (off `hardening/spec-c`).
 
 **What to build:** Checks for the layouts with no schema entry and no cheap self-test: CheckTransmit info (`CCheckTransmitInfoHack`, managed `CCheckTransmitInfo`), hit group in `CTakeDamageInfo`, `EmitSound_t`/`SndOpEventGuid_t`, `CNetworkStateChangedInfo`, EntityIO connections (13 raw offsets); later trace, nav and HUD structs. Each as a layout Binding (07): a displacement read from an anchored accessor's code, or a fingerprint of a function that reads the struct.
 

@@ -12,7 +12,7 @@ Afterwards no core file outside the Metamod host touches `ismm` or `META_*`.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved (PR #46, supersedes #42, merged into `hardening/spec-d`; spec PR #52 spec-d→spec-c. Linux verified live; live Windows verification moved to 22)
+**Status:** resolved (PR #46, supersedes #42, merged into `hardening/spec-d` as 938a534d; spec PR #52 spec-d→spec-c, still open. Linux verified live; live Windows verification moved to 22)
 
 **Tier:** 1 base · must
 

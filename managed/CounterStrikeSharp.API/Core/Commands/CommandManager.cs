@@ -64,7 +64,8 @@ public class CommandManager : ICommandManager
 
     private void HandleCommandInternal(int playerSlot, IntPtr commandInfo)
     {
-        if (!ListenerEngineFeatures.CanResolveCommandCaller(EngineFeatures.Current, playerSlot, "Commands run by players", _logger, this))
+        // A player's command (slot not -1) names its caller, an entity lookup.
+        if (!ListenerEngineFeatures.CanBuildEntityArguments(EngineFeatures.Current, playerSlot != -1, "Commands run by players", _logger, this))
             return;
 
         var caller = (playerSlot != -1) ? Utilities.GetPlayerFromSlot(playerSlot) : null;

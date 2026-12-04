@@ -4,12 +4,16 @@
 #   eng/e2e/suite.sh [--lanes N] [--no-build] [--out DIR] [CASE...]
 #
 #   CASE        Case names (tier0) or paths (eng/e2e/cases/tier0.sh). Default: every eng/e2e/cases/*.sh.
-#   --lanes N   Run N cases at a time (default 1). Lane 1 uses CSS_E2E_HOME (default ~/.cache/cssharp-e2e) and
-#               CSS_E2E_LOCK as set; lane K uses CSS_E2E_HOME-laneK and its own lock, seeded from lane 1's build,
-#               package and downloads by reflink copy (run.sh creates each lane's server copy itself).
+#   --lanes N   Run N cases at a time (default 1): up to 8 on an idle machine, 2-4 while other sessions run cs2. Lane 1
+#               uses CSS_E2E_HOME (default ~/.cache/cssharp-e2e) and CSS_E2E_LOCK as set; lane K uses CSS_E2E_HOME-laneK
+#               and its own lock, seeded from lane 1's build, package and downloads by reflink copy (run.sh creates each
+#               lane's server copy itself).
 #   --no-build  Reuse this worktree's staged package; otherwise build it once (run.sh --build-only) first.
 #   --out DIR   Logs and summary (default $CSS_E2E_HOME/suites/<timestamp>): <case>.log per run, summary.md.
 #
+# Every lane takes the next case from one shared queue, longest first by the seconds in the newest summary.md under
+# CSS_E2E_HOME/suites (cases it lacks first, then alphabetical). A cs2 process this suite did not start is named with
+# its working dir as a warning in the log and summary (another session may be measuring; timings are slower then).
 # A failed case is rerun once on its own after all lanes finish (a loaded machine times boots out); the summary lists
 # both results. Exits 1 if any case still fails.
 set -euo pipefail
@@ -22,7 +26,7 @@ while [ $# -gt 0 ]; do
         --lanes) lanes=$2; shift ;;
         --no-build) build=0 ;;
         --out) out=$2; shift ;;
-        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
         -*) echo "suite.sh: unknown option $1" >&2; exit 1 ;;
         *) cases+=("$1") ;;
     esac
@@ -37,8 +41,56 @@ for i in "${!cases[@]}"; do
     cases[$i]=$c
 done
 out=${out:-$HOME1/suites/$(date +%Y%m%d-%H%M%S)}
+previous=$(ls -t "$HOME1"/suites/*/summary.md 2>/dev/null | head -1) || true
 mkdir -p "$out"
 log() { echo "[suite $(date +%T)] $*" >&2; }
+
+# The queue: longest first by the previous summary's seconds, cases it lacks first, ties alphabetical.
+declare -A secs_before=()
+if [ -n "$previous" ]; then
+    while read -r name secs; do secs_before[$name]=$secs; done < <(
+        awk -F'|' '/^\|/ && NR > 2 { gsub(/ /, ""); print $2, $5 }' "$previous"
+    )
+    log "queue ordered by $previous"
+fi
+queue=()
+while read -r _ _ c; do queue+=("$c"); done < <(
+    for c in "${cases[@]}"; do
+        name=$(basename "$c" .sh)
+        echo "${secs_before[$name]:-999999} $name $c"
+    done | sort -k1,1nr -k2,2
+)
+echo 0 >"$out/queue.next"
+touch "$out/warnings.txt"
+
+# Names each running cs2 this suite did not start (not its descendant) once in warnings.txt. Caller holds the queue lock
+# while lanes run.
+warn_foreign_cs2() {
+    local pid p cwd
+    for pid in $(pgrep -x cs2); do
+        p=$pid
+        while [ -n "$p" ] && [ "$p" -gt 1 ] && [ "$p" != $$ ]; do
+            p=$(sed -E 's/.*\) . //; s/ .*//' "/proc/$p/stat" 2>/dev/null) || p=""
+        done
+        [ -n "$p" ] && [ "$p" != $$ ] || continue # ours, or gone
+        ! grep -q "^cs2 pid $pid " "$out/warnings.txt" || continue
+        cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null) || cwd=unknown
+        echo "cs2 pid $pid not started by this suite, cwd $cwd: another session may be measuring" |
+            tee -a "$out/warnings.txt" | sed 's/^/[suite] warning: /' >&2
+    done
+}
+
+# take: prints the next queue index (past the end once the queue is empty) and checks for foreign cs2.
+take() {
+    local fd i
+    exec {fd}>>"$out/queue.lock"
+    flock "$fd"
+    i=$(<"$out/queue.next")
+    echo $((i + 1)) >"$out/queue.next"
+    warn_foreign_cs2
+    exec {fd}>&-
+    echo "$i"
+}
 
 if [ "$build" = 1 ]; then
     log "building once"
@@ -69,13 +121,13 @@ run_case() {
     echo "$rc $((SECONDS - start))"
 }
 
-# Each lane takes every lanes-th case, one after another; results go to $out/<case>.result as "lane rc seconds".
+# Each lane takes cases from the queue until it is empty; results go to $out/<case>.result as "lane rc seconds".
 for ((k = 1; k <= lanes; k++)); do
     (
-        for ((i = k - 1; i < ${#cases[@]}; i += lanes)); do
-            name=$(basename "${cases[$i]}" .sh)
+        while i=$(take) && [ "$i" -lt ${#queue[@]} ]; do
+            name=$(basename "${queue[$i]}" .sh)
             log "lane $k: $name"
-            echo "$k $(run_case "$k" "${cases[$i]}" "$out/$name.log")" >"$out/$name.result"
+            echo "$k $(run_case "$k" "${queue[$i]}" "$out/$name.log")" >"$out/$name.result"
         done
     ) &
 done
@@ -90,6 +142,7 @@ done
 for c in "${failed[@]}"; do
     name=$(basename "$c" .sh)
     log "rerun alone: $name"
+    warn_foreign_cs2
     run_case 1 "$c" "$out/$name.rerun.log" >"$out/$name.rerun"
 done
 
@@ -105,6 +158,7 @@ status=0
         [ "${rerc:-$rc}" = 0 ] || status=1
         echo "| $name | $lane | $rc | $secs | $rerc | $resecs |"
     done
+    [ ! -s "$out/warnings.txt" ] || { echo; sed 's/^/Warning: /' "$out/warnings.txt"; }
 } >"$out/summary.md"
 cat "$out/summary.md"
 log "summary: $out/summary.md"

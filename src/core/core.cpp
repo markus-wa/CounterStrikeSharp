@@ -20,6 +20,7 @@
 #include "core/slot_binding_keys.h"
 #include "core/slot_hooks.h"
 #include "core/verified_cvar.h"
+#include "core/managers/con_command_manager.h"
 #include "core/managers/entity_manager.h"
 #include "core/tick_scheduler.h"
 #include "core/timer_system.h"
@@ -124,7 +125,12 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
 {
     if (m_running)
     {
-        snprintf(error, maxlen, "CounterStrikeSharp is already running in this process (Proxy Mode and Plugin Mode at once?)");
+        snprintf(error, maxlen, "CounterStrikeSharp is already running in this process (Proxy and Plugin Mode at once, or loaded again?)");
+        return false;
+    }
+    if (m_stopped)
+    {
+        snprintf(error, maxlen, "CounterStrikeSharp was stopped and cannot start again in this process; restart the server instead");
         return false;
     }
     KHook::__exported__khook = host.KHookInstance();
@@ -297,9 +303,24 @@ Core::Hook_StartupServer(INetworkServerService* hookThis, const GameSessionConfi
     on_activate_callback->Execute();
     return { KHook::Action::Ignore };
 }
+
+bool Core::CanStop(char* error, size_t maxlen)
+{
+    // While the server runs, either signal holds: the game system is registered from Start until the engine shuts it down
+    // with the server (CGameSystem::Shutdown), and `meta unload` is a console command inside our DispatchConCommand hook,
+    // whose removal in Stop would wait for that very call to return.
+    // shortcut: with cssharp.server/game-system-events and cssharp.commands/console-dispatch both disabled neither holds, so
+    // `meta unload` stops the core while the server runs (Start refuses it again); refuse on another signal once one exists.
+    if (!CGameSystem::sm_Factory && !globals::conCommandManager.IsDispatching()) return true;
+    snprintf(error, maxlen, "CounterStrikeSharp cannot be unloaded while the server runs; restart the server instead");
+    return false;
+}
+
 void Core::Stop()
 {
+    CSSHARP_CORE_INFO("Stopping CounterStrikeSharp");
     m_running = false;
+    m_stopped = true;
     StopGamedataPoll();
     HookSet::ClearAll();
     globals::ShutdownHooks();

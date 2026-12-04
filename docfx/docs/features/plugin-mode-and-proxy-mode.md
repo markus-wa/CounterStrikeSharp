@@ -65,8 +65,11 @@ This matters only when a CounterStrikeSharp plugin and a Metamod plugin (such as
 - **Plugin Mode:** unchanged. CounterStrikeSharp hooks through Metamod like any Metamod plugin, so the order follows Metamod's plugin load order.
 - **Proxy Mode:** CounterStrikeSharp hooks through its own hooking instance, and Metamod plugins place their hooks before CounterStrikeSharp starts. CounterStrikeSharp's hooks are therefore the outer ones: your pre-hooks run before the Metamod plugins' hooks on that function, and your post-hooks after them. A pre-hook that blocks the call (`HookResult.Handled` or `HookResult.Stop`) also keeps the Metamod plugins' hooks on that function from running.
 
-## No unload in Proxy Mode
+## No unload of CounterStrikeSharp
 
-In Proxy Mode the Proxy runs CounterStrikeSharp for the life of the server process. `meta unload` of CounterStrikeSharp only withdraws Metamod's API: CounterStrikeSharp and its plugins keep running, `Server.IsMetamodLoaded` becomes `false` and `MetaFactory` returns `null` until `meta load` hands the API over again (without firing all-plugins-loaded again). To restart CounterStrikeSharp itself in Proxy Mode, restart the server.
+CounterStrikeSharp runs for the life of the server process in both modes: the engine keeps calling it until the server shuts down, and .NET cannot start a second time in the same process. To restart CounterStrikeSharp itself, restart the server.
 
-Loading, unloading and hot-reloading CounterStrikeSharp plugins (`css_plugins`) works as usual in both modes. In Plugin Mode, `meta unload` of CounterStrikeSharp behaves as before.
+- **Plugin Mode:** `meta unload` of CounterStrikeSharp is refused (`Unload failed: CounterStrikeSharp cannot be unloaded while the server runs; restart the server instead`), and everything keeps running. Do not use `meta force_unload` on it: Metamod then removes all of CounterStrikeSharp's hooks, so ticks, timers, commands and events stop until the server restarts, and a later `meta load` of it fails because it already runs.
+- **Proxy Mode:** the Proxy runs CounterStrikeSharp. `meta unload` of CounterStrikeSharp only withdraws Metamod's API: CounterStrikeSharp and its plugins keep running, `Server.IsMetamodLoaded` becomes `false` and `MetaFactory` returns `null` until `meta load` hands the API over again (without firing all-plugins-loaded again).
+
+Loading, unloading and hot-reloading CounterStrikeSharp plugins (`css_plugins`) works as usual in both modes.

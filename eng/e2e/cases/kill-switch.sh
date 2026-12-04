@@ -38,7 +38,7 @@ echo "== kill-switch: game-system-events in disabledEngineFeatures"
     --expect-log 'Engine Features for build [^:]+: [0-9]+ of [0-9]+ available, 1 disabled:' \
     --expect-log '^ +cssharp\.server/game-system-events disabled \(disabled by gamedata: e2e kill\)' \
     --expect-log '^ +Kill Switches in Gamedata: 1' \
-    --expect-log '^ +cssharp\.server/game-system-events: e2e kill$' \
+    --expect-log '^ +cssharp\.server/game-system-events: e2e kill(, carried forward from [^,]+)?$' \
     --expect-log '\[EngineFeatures\] cssharp\.server/game-system-events disabled' \
     --expect-no-log 'Initialized GameSystem' \
     --expect-no-log 'names no Engine Feature' ||
@@ -64,7 +64,7 @@ echo "== kill-switch: FailMode crash, game-system-events killed and forced on"
     --gamedata-jq "$kill_game_system" \
     --expect-log 'Engine Feature cssharp\.server/game-system-events is forced on by operator \(ForceEnableEngineFeatures\) although Gamedata disables it: e2e kill' \
     --expect-log 'Engine Features for build [^:]+: all [0-9]+ available' \
-    --expect-log '^ +cssharp\.server/game-system-events: e2e kill, forced on by operator \(ForceEnableEngineFeatures\)' \
+    --expect-log '^ +cssharp\.server/game-system-events: e2e kill(, carried forward from [^,]+)?, forced on by operator \(ForceEnableEngineFeatures\)' \
     --expect-log 'Initialized GameSystem' \
     --expect-no-log 'FailMode is crash' ||
     status=1

@@ -60,6 +60,8 @@
 #
 # Run:
 #   --map NAME              Map to boot (default: de_dust2; competitive, warmup held).
+#   --port N                Server port (default: a free one from a random offset in 27400-27899). Parallel runs
+#                           (lanes) pass their own, so they never race for the same free port.
 #   --server-arg ARG        Extra server command line argument, before +map. Repeatable.
 #   --exec CMD              Server console command to issue after load, before the
 #                           smoke test. Repeatable.
@@ -87,7 +89,8 @@
 #                           status as loader.json (its path under csgo/addons in loader-status-paths.txt).
 #
 # Exit codes: 0 ok, 1 setup/build error, 2 boot failure (exit or timeout before load),
-#             3 server died after load, 4 smoke test timed out, 5 checks failed.
+#             3 server died after load, 4 smoke test timed out, 5 checks failed,
+#             6 server hung at quit (still running 15 s after `quit`, then killed: 137; every check passed).
 #
 # Environment:
 #   CSS_E2E_HOME        Cache root (default ~/.cache/cssharp-e2e): build dirs, downloads, server copy.
@@ -130,7 +133,7 @@ HOME_DIR=$E2E_HOME/home
 STEAMCLIENT=${CSS_E2E_STEAMCLIENT:-$HOME/.cache/cs2-poc-steamcmd/linux64/steamclient.so}
 
 do_build=1 build_only=0 do_smoke=1 require_pass=0
-map=de_dust2 boot_timeout=180 smoke_timeout=900 settle=10 out=""
+map=de_dust2 boot_timeout=180 smoke_timeout=900 settle=10 out="" port=""
 gamedata_file=""
 gamedata_cache=""
 gamedata_jq=() core_jq=() server_patches=() plugins=() plugin_projects=() execs=() server_args=() removals=() installs=() addon_dirs=() addon_removals=()
@@ -164,6 +167,7 @@ while [ $# -gt 0 ]; do
         --gameinfo) gameinfo=$2; shift ;;
         --no-css-ready) ready=("${ready[@]:1}"); do_smoke=0 ;;
         --map) map=$2; shift ;;
+        --port) port=$2; shift ;;
         --server-arg) server_args+=("$2"); shift ;;
         --exec) execs+=("exec:$2"); shift ;;
         --wait-log) execs+=("wait:$2"); shift ;;
@@ -509,11 +513,10 @@ for line in "${gameinfo_lines[@]}"; do grep -q "Game.$line" "$gi_tmp" || die "co
 replace_file "$game/csgo/gameinfo.gi" "$gi_tmp"
 rm -f "$gi_tmp"
 
-# Pick an unused port on 127.0.0.1.
-port=""
+# Pick an unused port on 127.0.0.1, unless given.
 # Start at a random offset: other local servers (not under the lock) tend to sit on 27015/27215.
 base=$((27400 + RANDOM % 400))
-for p in $(seq "$base" $((base + 100))); do
+[ -n "$port" ] || for p in $(seq "$base" $((base + 100))); do
     if ! ss -Hlnu "sport = :$p" | grep -q . && ! ss -Hlnt "sport = :$p" | grep -q .; then port=$p; break; fi
 done
 [ -n "$port" ] || die "no free port"
@@ -565,7 +568,9 @@ stop_server() {
 trap 'stop_server; restore_patched' EXIT
 trap 'exit 130' INT TERM HUP
 
-send() { log "console> $*"; printf '%s\n' "$*" >&8; }
+# In a subshell: writing to the console of a server that already died raises SIGPIPE, which would kill run.sh (141)
+# before it reports the death (the next alive check does: exit 3).
+send() { log "console> $*"; (printf '%s\n' "$*" >&8) 2>/dev/null || true; }
 alive() { kill -0 "$server_pid" 2>/dev/null; }
 
 status=ok rc=0
@@ -638,9 +643,13 @@ else
 fi
 total_secs=$(( $(date +%s) - start_ts ))
 
+quit_hung=0 quit_secs=""
 if alive; then
     send "quit"
+    quit_ts=$(date +%s)
     for _ in $(seq 1 30); do alive || break; sleep 0.5; done
+    alive && quit_hung=1
+    quit_secs=$(( $(date +%s) - quit_ts ))
 fi
 stop_server
 restore_patched
@@ -699,6 +708,9 @@ for c in "${checks[@]}"; do
     else log "CHECK FAILED: $c"; check_failures=$((check_failures + 1)); fi
 done
 if [ "$check_failures" -gt 0 ] && [ "$rc" = 0 ]; then status="$check_failures check(s) failed"; rc=5; fi
+# A quit that hangs in exit(), as tier0's heap teardown did with the .NET runtime on its heap (ticket 20), fails the run
+# (after the checks: exit 6 means they all passed). The core's fast exit at quit (ticket 23) leaves before that teardown.
+if [ "$quit_hung" = 1 ] && [ "$rc" = 0 ]; then status="server hung at quit and was killed (exit code $shutdown_exit)"; rc=6; fi
 
 {
     echo "status: $status"
@@ -709,6 +721,7 @@ if [ "$check_failures" -gt 0 ] && [ "$rc" = 0 ]; then status="$check_failures ch
     echo "boot_seconds: $boot_secs"
     echo "run_seconds: $total_secs"
     echo "server_exit_code: $shutdown_exit"
+    echo "quit_seconds: $quit_secs"
     [ -f "$out/server-stayed-up" ] && echo "server stayed up: yes" || echo "server stayed up: no"
     [ -f "$out/smoke-summary.txt" ] && cat "$out/smoke-summary.txt"
 } >"$out/summary.txt"

@@ -156,7 +156,7 @@ inline const char* LoaderWarning(GameinfoLine line)
                : nullptr;
 }
 
-// The log line, e.g. `Loader status: mode=proxy metamod=no gameinfo=no_metamod_line proxy_abi=2 core_abi=2: <reason>`.
+// The log line, e.g. `Loader status: mode=proxy metamod=no gameinfo=no_metamod_line proxy_abi=4 core_abi=4: <reason>`.
 inline void FormatLoaderStatus(const LoaderStatus& status, char* buffer, size_t maxlen)
 {
     const char* gameinfo = GameinfoLineName(status.gameinfoLine);

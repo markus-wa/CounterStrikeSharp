@@ -12,9 +12,9 @@
 //   ISource2Server::Shutdown      (IAppSystem slot 4)  stop the core, then the real Shutdown
 // (hl2sdk-cs2 public/appframework/iappsystem.h; thunks are free functions taking `this` first, the member call ABI).
 //
-// Fails open: when the core is missing, cannot load, has another ABI version or fails to start, one log line says why
-// and the server runs on without CounterStrikeSharp. With -css_fail_closed on the server's command line it stops the
-// server instead, before the real Init (Fail).
+// Fails open: when the core is missing, cannot load, has another ABI version or fails to start, the boot checker's line
+// (mode none, also in the status file) and one more line say why, and the server runs on without CounterStrikeSharp.
+// With -css_fail_closed on the server's command line it stops the server instead, before the real Init (Fail).
 #include <dlfcn.h>
 #include <errno.h>
 #include <limits.h>
@@ -296,7 +296,7 @@ PROXY_EXPORT void* CreateInterface(const char* name, int* returnCode)
 
 // The double-load guard's marker: its presence on a loaded Proxy (dlopen RTLD_NOLOAD + dlsym) means Proxy Mode, since a
 // Proxy stays loaded only once it serves the real server (LoadServer), and the Bootstrap (mm_plugin.cpp) then hands the
-// core Metamod's API instead of starting it. Its value is the core the Proxy
-// runs, or null while it runs none: also while Metamod loads its plugins, since Metamod's loader thunk is outer and runs
-// them before this Init thunk, so a Bootstrap tests presence, not the value.
+// core Metamod's API instead of starting it. Its value is the core the Proxy runs, or null while it runs none: also while
+// Metamod loads its plugins, since Metamod's loader thunk is outer and runs them before this Init thunk, so a Bootstrap
+// tests presence, not the value.
 PROXY_EXPORT ICore* CounterStrikeSharpProxyCore() { return g_core; }

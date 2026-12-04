@@ -169,6 +169,7 @@ if(LINUX)
     # core must never export it (Metamod's KHook could bind to it). Its two worker threads idle in both modes.
     include("makefiles/own_khook.cmake")
     target_sources(counterstrikesharp_core PRIVATE src/core/own_host.cpp src/core/own_host.h src/core/own_khook.h)
+    target_sources(counterstrikesharp_core PRIVATE src/core/fast_exit.cpp src/core/fast_exit.h)
     target_link_libraries(counterstrikesharp_core css_own_khook)
     target_link_options(counterstrikesharp_core PRIVATE -Wl,--exclude-libs,css_own_khook.a)
     # Nor the SDK's CreateInterface and interfaces/mathlib globals: its exports are its entries (CounterStrikeSharpCore,

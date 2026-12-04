@@ -15,9 +15,10 @@
 # force unload: `meta force_unload` drops it anyway (Metamod removes all of its hooks, so no smoke test); the console
 #               keeps working, `meta load` of it again is refused because the core already runs, and at quit the core is
 #               not stopped through the dropped plugin's freed hooks.
-# At quit each case checks that the engine got past unloading Metamod's plugins (CNetworkSystem::Shutdown), not the exit
-# code: quits sometimes hang after that line in tier0's heap teardown in exit() and are killed (137), unrelated to
-# unloading; 139 at quit has only been seen after force_unload or an unload and reload (ticket 20).
+# At quit each case checks that the engine got past unloading Metamod's plugins (CNetworkSystem::Shutdown), and run.sh
+# fails a server that hangs at quit (137). Once the core stopped, the core's fast exit leaves the process before tier0's
+# heap teardown, which hung (ticket 23). After force_unload the core never stops, so exit() runs in full: a hang (137) or
+# a segfault (139, ticket 20) at quit there is a note, not a failure (an unsupported path, ticket 18).
 # Exits non-zero if any case fails; each case's output dir is printed by run.sh.
 set -uo pipefail
 
@@ -59,11 +60,18 @@ echo "== meta-unload: unload without the game system and the console command hoo
     status=1
 
 echo "== meta-unload: force unload"
-"$run" "$@" --no-build --no-smoke --exec 'meta force_unload 1' "${reload[@]}" \
+out=${CSS_E2E_HOME:-$HOME/.cache/cssharp-e2e}/runs/meta-unload-force-$(date +%Y%m%d-%H%M%S)
+"$run" "$@" --no-build --no-smoke --out "$out" --exec 'meta force_unload 1' "${reload[@]}" \
     --expect-log '^Plugin 1 force unloaded\.$' \
     --expect-log 'CounterStrikeSharp is already running in this process' \
     --expect-no-log '^ +\[0[0-9]\] CounterStrikeSharp ' \
-    --expect-no-log 'Stopping CounterStrikeSharp' --expect-log "$shut_down" ||
+    --expect-no-log 'Stopping CounterStrikeSharp' --expect-log "$shut_down"
+rc=$?
+code=$(sed -n 's/^server_exit_code: //p' "$out/summary.txt" 2>/dev/null)
+if [ "$rc" = 6 ] || { [ "$rc" = 0 ] && [ "$code" = 139 ]; }; then
+    echo "note: meta-unload: force unload: server exit code $code at quit (no fast exit after force_unload, ticket 18)"
+elif [ "$rc" != 0 ]; then
     status=1
+fi
 
 exit $status

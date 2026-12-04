@@ -1,3 +1,4 @@
+using CounterStrikeSharp.API.Modules.Events;
 using Microsoft.Extensions.Logging;
 
 namespace CounterStrikeSharp.API.Core.Bindings;
@@ -95,12 +96,21 @@ internal static class ListenerEngineFeatures
     }
 
     /// <summary>
-    /// A command from a player (<paramref name="playerSlot"/> not -1) names its caller, a controller looked up through
-    /// <c>cssharp.entity/lookup</c>. While that is disabled the caller can't be built, and a null caller would make the
-    /// command look console-issued (no permission checks), so the handler (<paramref name="what"/>) skips the command:
-    /// logs once per handler kind and registrant and returns false. Commands from the console always run.
+    /// True if building a handler argument of <paramref name="type"/> looks up an entity through
+    /// <c>cssharp.entity/lookup</c>: an entity itself, or a game event with an entity field (its getters build them).
     /// </summary>
-    public static bool CanResolveCommandCaller(EngineFeatureSet features, int playerSlot, string what, ILogger logger,
+    public static bool NeedsEntityLookup(Type type) =>
+        typeof(NativeEntity).IsAssignableFrom(type) ||
+        (typeof(GameEvent).IsAssignableFrom(type) && type.GetProperties().Any(p => typeof(NativeEntity).IsAssignableFrom(p.PropertyType)));
+
+    /// <summary>
+    /// A handler (<paramref name="what"/>) whose arguments need an entity lookup (a listener's entity parameter, a game
+    /// event's entity field, a player command's caller) can't get them while <c>cssharp.entity/lookup</c> is disabled, and
+    /// null in place of an entity would mislead it (a null command caller looks console-issued: no permission checks).
+    /// So the handler skips the call: logs once per handler kind and registrant and returns false. Handlers that need no
+    /// entity lookup always run.
+    /// </summary>
+    public static bool CanBuildEntityArguments(EngineFeatureSet features, bool needsEntityLookup, string what, ILogger logger,
         object? registrant = null) =>
-        playerSlot == -1 || features.CheckRegistration(EngineFeatureNames.EntityLookup, what, logger, registrant);
+        !needsEntityLookup || features.CheckRegistration(EngineFeatureNames.EntityLookup, what, logger, registrant);
 }

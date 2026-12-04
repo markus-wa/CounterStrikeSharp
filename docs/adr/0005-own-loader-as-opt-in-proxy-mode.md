@@ -36,5 +36,5 @@ Amended by ADR-0007: `dlsym` for tier0 and checked struct layouts are in scope a
 ## Consequences
 
 - In Proxy Mode alongside Metamod plugins there are two KHook instances. CounterStrikeSharp's hooks run outside theirs on shared slots. This is documented, not hidden.
-- In Proxy Mode CounterStrikeSharp can't be unloaded at runtime. Managed plugin hot-reload is unchanged.
+- CounterStrikeSharp can't be unloaded at runtime, in either mode. In Proxy Mode there is no unload path. In Plugin Mode `meta unload` is refused with a reason (spec D ticket 18): unloading from inside CounterStrikeSharp's own console-command hook deadlocks KHook, the game system can't be unregistered and .NET can't start twice in one process. Managed plugin hot-reload is unchanged.
 - hl2sdk stays a build dependency. The metamod-source submodule stays too, for the Bootstrap and `MetamodHost`.

@@ -6,7 +6,8 @@
 #
 #   eng/e2e/cases/coexistence.sh [run.sh options...]                    first-party rows, e.g. --no-build
 #   CSS_E2E_MM_ADDONS="<CS2Fixes dir> <MultiAddonManager dir>" eng/e2e/cases/coexistence.sh --no-build
-#                                                                       third-party rows (run by a human)
+#                                                                       third-party rows (a human, or CI per build)
+#   CSS_E2E_MM_ADDONS=$(eng/e2e/fetch-mm-addons.sh DIR) ...             the same with the pinned releases
 #
 # Every row loads CoexistenceTestPlugin: `css_coexist_probe LABEL [block]` prints the GameFrame ticks CounterStrikeSharp
 # saw, then sends itself as a client command through IServerGameClients::ClientCommand's vtable slot; CounterStrikeSharp's
@@ -20,8 +21,9 @@
 #                 `meta unload` of the fixture leaves CounterStrikeSharp's hooks running.
 # proxy:          Proxy Mode under Metamod: CounterStrikeSharp's own KHook hooks after the fixture (Metamod plugins load
 #                 before the core starts), so its hooks are outer: its pre-hook first, its post-hook last, and a call it
-#                 blocks never reaches the fixture; the same after a map change. At quit the core stops before Metamod
-#                 unloads its plugins and shuts its KHook down (the fixture's Unload line).
+#                 blocks never reaches the fixture; the same after a map change. MetaFactory finds Metamod's
+#                 IPluginManager at CounterStrikeSharp plugin load. At quit the core stops before Metamod unloads its
+#                 plugins and shuts its KHook down (the fixture's Unload line).
 # proxy unload:   Proxy Mode under Metamod: `meta unload` of the fixture, then of the Bootstrap: CounterStrikeSharp's hooks
 #                 keep running after each; then quit.
 # proxy late:     Proxy Mode under Metamod, the fixture loaded with `meta load` after boot: on GameFrame (first hooked in
@@ -32,7 +34,10 @@
 # note, see quit_ok).
 # Third-party rows (CSS_E2E_MM_ADDONS lists extracted Metamod plugin releases, e.g. CS2Fixes and MultiAddonManager;
 # the fixture is loaded too, so its lines show the Metamod hook chain they share runs):
-# third-party plugin:  Plugin Mode with them, as today's reference: all load (`meta list`), their cvars exist.
+# third-party plugin:  Plugin Mode with them, as today's reference: all load (`meta list`), their cvars exist; map
+#                 change; `meta unload` of CS2Fixes (when listed), CounterStrikeSharp's hooks keep running. It exercises
+#                 what the next row asks of them, so a release broken on the game build fails here too (CI per build
+#                 then calls the third-party job inconclusive, not a Proxy Mode failure).
 # third-party proxy:   Proxy Mode under Metamod with them: all load; MetaFactory("MultiAddonManager003") is found at
 #                 CounterStrikeSharp plugin load when MultiAddonManager is listed; `meta unload` of CS2Fixes (when
 #                 listed), then of the Bootstrap, CounterStrikeSharp's hooks keep running; quit: the core stops, exit 0.
@@ -46,6 +51,7 @@ base=${CSS_E2E_HOME:-$HOME/.cache/cssharp-e2e}/runs/coexistence-$(date +%Y%m%d-%
 mkdir -p "$base"
 
 plugins=(--plugin-project managed/CounterStrikeSharp.Tests.Coexistence/CoexistenceTestPlugin.csproj)
+probe=(--plugin-project managed/CounterStrikeSharp.Tests.MetaFactory/MetaFactoryTestPlugin.csproj)
 cmd=css_coexist_probe
 changelevel=(--exec 'changelevel de_inferno' --wait-log 'Host activate: Changelevel \(de_inferno\)')
 
@@ -168,6 +174,8 @@ check_proxy() {
     map_ok "$d" css css
     in_order "$d" '\[Coexist\] probe block:' '\[Coexist\] ClientCommand pre \(CounterStrikeSharp\), returning Handled' '\[Coexist\] probe block done'
     none_between "$d" '\[Coexist\] probe block:' '\[Coexist\] probe block done' '\[MMFixture\]'
+    grep -q 'MetaFactoryTest (load): IPluginManager found' "$d/server-console.log" ||
+        fail "MetaFactory did not find Metamod's IPluginManager at plugin load"
     in_order "$d" 'Proxy Mode: CounterStrikeSharp core stopped' '\[MMFixture\] Unload'
     quit_ok "$d"
 }
@@ -217,11 +225,19 @@ listed() {
         ! grep -qF "Unknown command '$c'" "$1/server-console.log" || fail "$c is not registered"
     done
 }
+# `meta unload` of CS2Fixes (when listed) after the map probe, and the probe after it.
+cs2fixes_unloaded() {
+    [[ " ${names[*]} " = *" CS2Fixes "* ]] || return 0
+    in_order "$1" '\[Coexist\] probe map done' '^Plugin [0-9]+ unloaded\.' '\[Coexist\] probe cs2fixes-unloaded:'
+}
 check_third_plugin() {
-    probes_ok "$1" 2
-    mode "$1" plugin
-    listed "$1"
-    quit_ok "$1"
+    local d=$1 unloads=0
+    [[ " ${names[*]} " = *" CS2Fixes "* ]] && unloads=1
+    probes_ok "$d" $((unloads + 2))
+    mode "$d" plugin
+    listed "$d"
+    cs2fixes_unloaded "$d"
+    quit_ok "$d"
 }
 check_third_proxy() {
     local d=$1 unloads=1
@@ -233,8 +249,7 @@ check_third_proxy() {
     map_ok "$d" css css
     [[ " ${names[*]} " = *" MultiAddonManager "* ]] && { grep -q 'MetaFactoryTest (load): MultiAddonManager003 found' "$d/server-console.log" ||
         fail "MetaFactory did not find MultiAddonManager003 at plugin load"; }
-    [[ " ${names[*]} " = *" CS2Fixes "* ]] &&
-        in_order "$d" '\[Coexist\] probe map done' '^Plugin [0-9]+ unloaded\.' '\[Coexist\] probe cs2fixes-unloaded:'
+    cs2fixes_unloaded "$d"
     in_order "$d" '\[Coexist\] probe bootstrap-unloaded: .*IsMetamodLoaded False' '\[Coexist\] probe bootstrap-unloaded done'
     stopped "$d"
     quit_ok "$d"
@@ -243,7 +258,7 @@ check_third_proxy() {
 if [ ${#addons[@]} = 0 ]; then
     row "plugin" check_plugin "$@" --gameinfo plugin --mm-fixture \
         --exec "$cmd boot" --exec "$cmd block block" "${changelevel[@]}" --exec "$cmd map" --exec 'meta unload css_mm_fixture' --exec "$cmd unloaded"
-    row "proxy" check_proxy "$@" --no-build --gameinfo proxy-metamod --mm-fixture --exec 'meta list' \
+    row "proxy" check_proxy "$@" --no-build --gameinfo proxy-metamod --mm-fixture "${probe[@]}" --exec 'meta list' \
         --exec "$cmd boot" --exec "$cmd block block" "${changelevel[@]}" --exec "$cmd map"
     row "proxy unload" check_proxy_unload "$@" --no-build --gameinfo proxy-metamod --mm-fixture \
         --exec "$cmd boot" --exec 'meta unload css_mm_fixture' --exec "$cmd mm-unloaded" \
@@ -251,13 +266,13 @@ if [ ${#addons[@]} = 0 ]; then
     row "proxy late" check_proxy_late "$@" --no-build --gameinfo proxy-metamod --mm-fixture --remove-addon metamod/css_mm_fixture.vdf \
         --exec 'meta load addons/css_mm_fixture/bin/linuxsteamrt64/css_mm_fixture' --exec 'meta list' --exec "$cmd boot" --exec "$cmd block block"
 else
-    plugins+=(--plugin-project managed/CounterStrikeSharp.Tests.MetaFactory/MetaFactoryTestPlugin.csproj)
+    plugins+=("${probe[@]}")
     queries=()
     for c in "${cvars[@]}"; do queries+=(--exec "$c"); done
     unload=()
     [[ " ${names[*]} " = *" CS2Fixes "* ]] && unload=(--exec 'meta unload cs2fixes' --exec "$cmd cs2fixes-unloaded" --exec 'meta list')
     row "third-party plugin" check_third_plugin "$@" --gameinfo plugin "${addons[@]}" --mm-fixture --exec 'meta list' \
-        "${queries[@]}" --exec "$cmd boot" "${changelevel[@]}" --exec "$cmd map"
+        "${queries[@]}" --exec "$cmd boot" "${changelevel[@]}" --exec "$cmd map" "${unload[@]}"
     row "third-party proxy" check_third_proxy "$@" --no-build --gameinfo proxy-metamod "${addons[@]}" --mm-fixture \
         --exec 'meta version' --exec 'meta list' "${queries[@]}" --exec "$cmd boot" "${changelevel[@]}" --exec "$cmd map" "${unload[@]}" \
         --exec 'meta unload counterstrikesharp' --exec "$cmd bootstrap-unloaded" --exec 'css_metafactory_probe'

@@ -26,11 +26,12 @@
 #                  and all-plugins-loaded fires once. `meta unload` of the Bootstrap withdraws the API: MetaFactory
 #                  finds nothing, the core runs on; `meta load` hands it over again (no second all-plugins-loaded);
 #                  the core stops at quit.
-# Metamod broken:  without metamod.2.cs2.so the core runs, MetaFactory finds nothing, all-plugins-loaded fires once.
+# Metamod broken:  without metamod.2.cs2.so the core runs, MetaFactory finds nothing, all-plugins-loaded fires once;
+#                  the default write path is csgo/, not Metamod's directory (ticket 19).
 # Proxy broken:    a Proxy that cannot load the real server serves nothing, so Metamod's loader unloads it and falls
 #                  back to `Game csgo`: the Bootstrap finds no Proxy and runs the core in Plugin Mode.
 # Wrong order:     the CounterStrikeSharp line above Metamod's: the Proxy runs the core, Metamod never loads, and the
-#                  boot checker warns.
+#                  boot checker warns; the default write path is csgo/, not Metamod's directory.
 # Every case checks the boot checker's line and status file (status/loader.json, ticket 09): the mode, whether Metamod
 # is loaded and where the CounterStrikeSharp line sits relative to Metamod's, and that there is one status file; Plugin
 # Mode without the line logs exactly one, informational, status line. A Proxy that fails (open or closed) reports mode
@@ -47,6 +48,7 @@ probe=(--plugin-project managed/CounterStrikeSharp.Tests.MetaFactory/MetaFactory
 once='for l in OnMetamodAllPluginsLoaded OnAllPluginsLoaded; do [ "$(grep -c "MetaFactoryTest: $l" server-console.log)" = 1 ] || exit 1; done'
 host() { printf 'MetaFactoryTest \\(%s\\): HostMode %s, IsMetamodLoaded %s' "$1" "$2" "$3"; }
 order_warning='ALL its plugins do not load'
+write_path='\[CounterStrikeSharp\] Proxy Mode: default write path: /.*/csgo/ \('
 
 # Sets loader_checks: the boot checker reports MODE, METAMOD (yes, no, unknown) and GAMEINFO (core/loader_status.h's
 # names, or unknown) in its log line and status file, and warns only on above_metamod.
@@ -189,6 +191,7 @@ loader proxy no below_metamod
 "$run" "$@" --no-build --gameinfo proxy-metamod "${mm_addons[@]}" "${probe[@]}" --no-smoke "${loader_checks[@]}" \
     --remove-addon metamod/bin/linuxsteamrt64/metamod.2.cs2.so \
     --expect-log "$started" \
+    --expect-log "$write_path" \
     --expect-log 'MetaFactoryTest \(load\): IPluginManager null' \
     --expect-log "$(host load Proxy False)" \
     --expect-no-log "$handover|$fail_open" \
@@ -209,6 +212,7 @@ echo "== proxy-mode: the CounterStrikeSharp line above Metamod's"
 loader proxy no above_metamod
 "$run" "$@" --no-build --gameinfo proxy-above-metamod --no-smoke "${loader_checks[@]}" \
     --expect-log "$started" \
+    --expect-log "$write_path" \
     --expect-no-log "$fail_open|\[META\]" ||
     status=1
 

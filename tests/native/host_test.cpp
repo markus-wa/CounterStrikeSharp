@@ -207,6 +207,20 @@ TEST_CASE("The write path reset takes the Proxy's search paths out and writes to
     CHECK(reset.remove[4].pathId == "SHADER_SOURCE_MOD");
 }
 
+TEST_CASE("The write path reset never writes to Metamod's directory, which stays when Metamod's own reset did not run")
+{
+    // Under Metamod with its core missing, or with the Proxy's line above Metamod's: Metamod's paths are still there.
+    const std::string game = "/srv/game/csgo/";
+    const auto reset = PlanWritePathReset({ { "GAME", game + "addons/metamod/" },
+                                            { "GAME", game + "addons/counterstrikesharp/proxy/" },
+                                            { "GAME", game },
+                                            { "GAMEBIN", game + "addons/metamod/bin/" } },
+                                          "/addons/counterstrikesharp/proxy/");
+    CHECK(reset.defaultWritePath == game);
+    REQUIRE(reset.remove.size() == 1); // Metamod's paths are Metamod's to remove
+    CHECK(reset.remove[0].path == game + "addons/counterstrikesharp/proxy/");
+}
+
 TEST_CASE("The write path reset changes nothing without a search path of the Proxy or without a GAME path to write to")
 {
     const std::string marker = "/addons/counterstrikesharp/proxy/";

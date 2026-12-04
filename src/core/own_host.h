@@ -51,8 +51,10 @@ inline std::string ProxySearchPathMarker(const std::filesystem::path& coreLibrar
 
 // Metamod's fix-up for its own `Game` line, as data, for the Proxy's: of searchPaths (the engine's, in its order), the
 // ones that contain marker (as Metamod's contain "metamod": the Proxy's directory, its bin/ and its content and shader
-// counterparts) leave, and the first GAME path that stays becomes the default write path. Nothing (both empty) when no
-// search path contains marker or no GAME path would stay.
+// counterparts) leave, and the first GAME path that stays and is not Metamod's directory becomes the default write path.
+// Metamod's directory is skipped because Metamod's own fix-up did not run when its line is there but its core is not
+// (missing or broken after a game update) or when the Proxy's line is above Metamod's. Nothing (both empty) when no
+// search path contains marker or no GAME path would be left to write to.
 inline WritePathReset PlanWritePathReset(const std::vector<SearchPath>& searchPaths, const std::string& marker)
 {
     WritePathReset reset;
@@ -60,7 +62,7 @@ inline WritePathReset PlanWritePathReset(const std::vector<SearchPath>& searchPa
     {
         const std::string path = searchPath.path.ends_with('/') ? searchPath.path : searchPath.path + "/";
         if (!marker.empty() && path.find(marker) != std::string::npos) reset.remove.push_back(searchPath);
-        else if (searchPath.pathId == "GAME" && reset.defaultWritePath.empty())
+        else if (searchPath.pathId == "GAME" && reset.defaultWritePath.empty() && path.find("/addons/metamod/") == std::string::npos)
             reset.defaultWritePath = searchPath.path;
     }
     if (reset.remove.empty() || reset.defaultWritePath.empty()) return {};

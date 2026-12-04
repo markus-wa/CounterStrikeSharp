@@ -568,7 +568,9 @@ stop_server() {
 trap 'stop_server; restore_patched' EXIT
 trap 'exit 130' INT TERM HUP
 
-send() { log "console> $*"; printf '%s\n' "$*" >&8; }
+# In a subshell: writing to the console of a server that already died raises SIGPIPE, which would kill run.sh (141)
+# before it reports the death (the next alive check does: exit 3).
+send() { log "console> $*"; (printf '%s\n' "$*" >&8) 2>/dev/null || true; }
 alive() { kill -0 "$server_pid" 2>/dev/null; }
 
 status=ok rc=0

@@ -256,7 +256,7 @@ Linux first. Windows keeps Plugin Mode until the Windows Proxy follows, so it's 
     - 13 Windows Proxy (needs 06)
     - 14 CI jobs (needs 06 and spec C's I7)
     - 17 promote Proxy Mode to recommended (human, needs 11 and 3 updates in the field)
-  - **Found during the work:** 18 `meta unload` freezes the console (from 04, resolved), 19 Proxy Mode resets the default write path (from 12, resolved), 20 server sometimes hangs or segfaults at quit (from 11 and 18, resolved: diagnosed), 21 spec-level review fixes (resolved), 23 leave the process without tier0's heap teardown at quit (from 20, later).
+  - **Found during the work:** 18 `meta unload` freezes the console (from 04, resolved), 19 Proxy Mode resets the default write path (from 12, resolved), 20 server sometimes hangs or segfaults at quit (from 11 and 18, resolved: diagnosed), 21 spec-level review fixes (resolved), 23 leave the process without tier0's heap teardown at quit (from 20, later; not in hardening.2, a known limit).
   - **Resolved after the must set:** 14 CI jobs, 15 `server_valve` spike, 20.
   - **Must set:** 01–12. **Later:** 13 (should-follow, under 22), 16 post the RFC (held by Markus 2026-12-04), 17, 22 Windows follow-up (umbrella: live Windows verification, 13, E10), 23. Not ticketed, from 15: `server_valve` opt-in for servers without Metamod (S · med: undocumented Valve behaviour that can vanish silently); "option B" under Metamod, CounterStrikeSharp outer with Metamod loaded as the Proxy's game DLL (needs a new ADR; M · high).
 - Evidence: `.scratch/incremental-hardening/research/own-loader/` (findings, the session brief, earlier research).

@@ -15,3 +15,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md`. Follows from ticket 20 (diagnos
 - [ ] Live check: does .NET's ProcessExit (CSS log flush) run before an early `on_exit` handler?
 - [ ] Fast exit behind the core, exit status preserved
 - [ ] Heavy-suite validation before/after, both modes; e2e quit checks fail on 137
+
+## Comments
+
+- 2026-12-04 (main): Not in hardening.2 (`.scratch/incremental-hardening/issues/02-fork-releases.md`): the quit hang stays a known limit in its release notes. Size M · med unchanged (live validation needed).

@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Testing Decisions). Extends spe
 
 **Blocked by:** 06, spec C I7 (per-build CI, not yet specced) (stale, resolved: spec C I7 is spec C ticket 11, resolved 2026-11-27; nothing blocks 14)
 
-**Status:** resolved (PR #79, merged into `hardening/spec-d` as 0bb98760; data repo PR markus-wa/cssharp-gamedata#2, merged as 4a17436). The laptop timer's first run is pending (Markus).
+**Status:** resolved (PR #79, merged into `hardening/spec-d` as 0bb98760; data repo PR markus-wa/cssharp-gamedata#2, merged as 4a17436). The job has not run on a real new build yet: no build carries an `archived.json` (spec C 18) and the server update needs a Steam login (markus-wa/cssharp-gamedata#10, Markus).
 
 **Tier:** 3 dependent add-on · later
 
@@ -44,3 +44,4 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Testing Decisions). Extends spe
   - "Blocked by spec C I7" is stale (resolved), annotated above.
   - Not run: live DryRunTest boot, third-party rows (a human runs them on the first runbook run; that also validates the reference-row change).
 - 2026-12-04 (agent, main session): Merged: fork #79 into `hardening/spec-d` as 0bb98760, data #2 by Markus as 4a17436. Release checklist step 5 now names the pins (`eng/e2e/mm-addons.txt`) and `eng/e2e/fetch-mm-addons.sh`. Markus ran the third-party rows by hand at the D11 head: inconclusive, the Plugin Mode reference row crashes too (ticket 11). Open (Markus): the runbook setup and the first run of the laptop unit (`cssharp-ci-per-build`), which runs the third-party row with `CSS_CI_THIRD_PARTY=1` for the first time and validates the reference-row change.
+- 2026-12-04 (main): The "first run pending" note is replaced: CS2 build 11288028 shipped Nov 30 and the job never saw it. The archiver gap is spec C 18, the steamcmd login is markus-wa/cssharp-gamedata#10.

@@ -6,7 +6,7 @@ Source: a deep dive into which options A–K cut PGL's emergency bundles fastest
 
 ## Candidates
 
-1. **F: Cut a fork release from `hardening/impl`** (spec A and spec B, all tickets resolved).
+1. **F: Cut a fork release from `hardening/impl`** (spec A and spec B, all tickets resolved). Done and split out: `v1.0.381-hardening.1` was cut 2026-12-03 from `hardening/release-ab` (A + B + FailMode on v1.0.381); further releases and the PGL bump are tracked in `02-fork-releases.md`. The lines below are the original candidate.
    - `hardening/impl` sits on v1.0.380+3 and lacks v1.0.381 (the s2sdk patch for 1.42.0.1). Merge upstream first.
    - Human step: tag and publish.
    - The fastest real cut: B removes #22 and #39 (and likely #37, a slot shift labelled C): −2 to −3 bundles once PGL pins it.

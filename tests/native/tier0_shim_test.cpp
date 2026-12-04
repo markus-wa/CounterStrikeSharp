@@ -77,3 +77,30 @@ TEST_CASE("tier0 shim: the table names each symbol once and keeps g_pMemAlloc wi
     for (const auto& row : Rows())
         if (std::string(row.names[0]) == "g_pMemAlloc") CHECK_FALSE(row.hasFallback);
 }
+
+TEST_CASE("tier0 shim: a channel that falls back takes the logging functions with it, never tier0 with channel -1")
+{
+    const auto& rows = Rows();
+    std::vector<void*> fallbacks(rows.size(), &fallbackCode);
+    const auto resolutions = Resolve(rows, fallbacks, [](const char* name) -> void* {
+        return std::string(name) == "LOG_CONSOLE" ? nullptr : &exportA;
+    });
+
+    std::map<std::string, Resolution> byName;
+    for (std::size_t i = 0; i < rows.size(); i++)
+        byName[rows[i].names[0]] = resolutions[i];
+    for (const std::string row : { "LOG_CONSOLE", "LOG_GENERAL", "LoggingSystem_Log", "LoggingSystem_IsChannelEnabled" })
+    {
+        CAPTURE(row);
+        CHECK(byName[row].address == &fallbackCode);
+    }
+    CHECK(byName["Msg"].address == &exportA);
+
+    CHECK(FormatCarried(rows, resolutions) ==
+          std::vector<std::string>{
+              "tier0 LoggingSystem_Log: exported, but using own fallback because another row of the logging group does",
+              "tier0 LoggingSystem_IsChannelEnabled: exported, but using own fallback because another row of the logging group "
+              "does",
+              "tier0 LOG_CONSOLE: not exported by libtier0.so (tried LOG_CONSOLE), using own fallback",
+              "tier0 LOG_GENERAL: exported, but using own fallback because another row of the logging group does" });
+}

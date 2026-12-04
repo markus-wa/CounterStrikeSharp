@@ -282,7 +282,7 @@ void CSplitString::Split(const char* pString, int stringSize, const char** pSepa
 
 namespace {
 
-// The fallbacks of the table's FALLBACK rows, with the SDK's signatures (Checked compares them).
+// The fallbacks of the table's rows with fallback (FALLBACK, LOGGING), with the SDK's signatures (Checked compares them).
 namespace own {
 
 // shortcut: reads /proc/self/cmdline once and ignores CreateCmdLine/AppendParm; track them if a fallback ever carries a release.
@@ -554,6 +554,8 @@ template <typename F> void* Checked(F*, F* own) { return reinterpret_cast<void*>
 
 #define CSSHARP_TIER0_FALLBACK_FUNCTION_FALLBACK(id)       Checked(&::id, &own::id)
 #define CSSHARP_TIER0_FALLBACK_DATA_FALLBACK(id)           static_cast<void*>(&::id)
+#define CSSHARP_TIER0_FALLBACK_FUNCTION_LOGGING(id)        CSSHARP_TIER0_FALLBACK_FUNCTION_FALLBACK(id)
+#define CSSHARP_TIER0_FALLBACK_DATA_LOGGING(id)            CSSHARP_TIER0_FALLBACK_DATA_FALLBACK(id)
 #define CSSHARP_TIER0_FALLBACK_FUNCTION_NONE(id)           nullptr
 #define CSSHARP_TIER0_FALLBACK_DATA_NONE(id)               nullptr
 #define CSSHARP_TIER0_FUNCTION_FALLBACK(id, fallback, ...) CSSHARP_TIER0_FALLBACK_FUNCTION_##fallback(id),

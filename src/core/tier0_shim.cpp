@@ -27,7 +27,11 @@ namespace counterstrikesharp::tier0 {
 namespace {
 #define CSSHARP_TIER0_HAS_FALLBACK           1
 #define CSSHARP_TIER0_HAS_NONE               0
-#define CSSHARP_TIER0_ROW(id, fallback, ...) Row{ { __VA_ARGS__ }, CSSHARP_TIER0_HAS_##fallback != 0 },
+#define CSSHARP_TIER0_HAS_LOGGING            1
+#define CSSHARP_TIER0_GROUP_FALLBACK         nullptr
+#define CSSHARP_TIER0_GROUP_NONE             nullptr
+#define CSSHARP_TIER0_GROUP_LOGGING          "logging"
+#define CSSHARP_TIER0_ROW(id, fallback, ...) Row{ { __VA_ARGS__ }, CSSHARP_TIER0_HAS_##fallback != 0, CSSHARP_TIER0_GROUP_##fallback },
 
 std::string Readable(const char* name)
 {
@@ -75,6 +79,13 @@ std::vector<Resolution> Resolve(const std::vector<Row>& rows, const std::vector<
         resolution.address = rows[i].hasFallback ? fallbacks[i] : nullptr;
         resolution.outcome = resolution.address != nullptr ? Outcome::Fallback : Outcome::Missing;
     }
+    for (std::size_t i = 0; i < rows.size(); i++)
+    {
+        if (rows[i].group == nullptr || resolutions[i].outcome != Outcome::Fallback) continue;
+        for (std::size_t j = 0; j < rows.size(); j++)
+            if (rows[j].group != nullptr && std::string_view(rows[j].group) == rows[i].group && resolutions[j].name != nullptr)
+                resolutions[j] = { Outcome::Grouped, nullptr, fallbacks[j] };
+    }
     return resolutions;
 }
 
@@ -88,6 +99,9 @@ std::vector<std::string> FormatCarried(const std::vector<Row>& rows, const std::
             lines.push_back("tier0 " + symbol + ": resolved by alternative name " + resolutions[i].name);
         else if (resolutions[i].outcome == Outcome::Fallback)
             lines.push_back("tier0 " + symbol + ": not exported by libtier0.so (tried " + Tried(rows[i]) + "), using own fallback");
+        else if (resolutions[i].outcome == Outcome::Grouped)
+            lines.push_back("tier0 " + symbol + ": exported, but using own fallback because another row of the " + rows[i].group +
+                            " group does");
     }
     return lines;
 }

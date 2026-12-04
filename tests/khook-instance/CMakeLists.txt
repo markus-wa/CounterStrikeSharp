@@ -9,7 +9,7 @@
 # Libraries, all loaded by khook_instance_tests:
 #   fake_metamod        Metamod's KHook as metamod.2.cs2.so links it, handing out Metamod's IKHook adapter
 #   consumer_mm_plugin  a Metamod plugin (CS2Fixes) on Metamod's instance
-#   consumer_core       the core: forwarding header + css_own_khook, linked like the core will be
+#   consumer_core       the core: forwarding header + css_own_khook, linked like the core
 #   consumer_clash      negative control: the naive link (unrenamed standalone KHook in the core)
 cmake_minimum_required(VERSION 3.18)
 project(khook_instance_tests C CXX)

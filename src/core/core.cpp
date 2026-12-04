@@ -279,7 +279,6 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
 
         guard.succeeded = true;
         m_running = true;
-        m_allPluginsLoaded.Start();
         return true;
     }
     catch (const std::exception& exception)

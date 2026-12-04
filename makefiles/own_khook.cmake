@@ -1,7 +1,8 @@
 # css_own_khook: CounterStrikeSharp's own KHook instance (src/core/own_khook.cpp), a static library built from
 # Metamod's standalone KHook and its SafetyHook (submodule libraries/metamod-source, recursive), on the vendored Zydis.
 #
-# Link it with -Wl,--exclude-libs,ALL (or name libcss_own_khook.a): KHook marks its API visibility("default"), so only
+# Link it with -Wl,--exclude-libs,ALL or with its archive's file name (css_own_khook.a where CMAKE_STATIC_LIBRARY_PREFIX
+# is empty, as in the core's build; libcss_own_khook.a otherwise): KHook marks its API visibility("default"), so only
 # that keeps the core from exporting it.
 # shortcut: Linux only, add the Windows sources (os.windows.cpp, /EHsc) with the Windows Proxy (ticket 13).
 set(CSSHARP_KHOOK_DIR ${CMAKE_CURRENT_LIST_DIR}/../libraries/metamod-source/third_party/khook)

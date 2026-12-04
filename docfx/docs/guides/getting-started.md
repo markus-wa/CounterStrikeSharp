@@ -87,7 +87,7 @@ In Proxy Mode the console shows `[CounterStrikeSharp] Proxy Mode: CounterStrikeS
 At every start CounterStrikeSharp logs one line with the active mode, whether Metamod is loaded, where its `gameinfo.gi` line sits relative to Metamod's, and why, for example:
 
 ```
-CSSharp: Loader status: mode=proxy metamod=yes gameinfo=below_metamod proxy_abi=3 core_abi=3: the Proxy runs the core, Metamod loaded and handed over its API
+CSSharp: Loader status: mode=proxy metamod=yes gameinfo=below_metamod proxy_abi=4 core_abi=4: the Proxy runs the core, Metamod loaded and handed over its API
 ```
 
 Panels and scripts can read the same facts from `game/csgo/addons/counterstrikesharp/status/loader.json` (under the `+css_basepath` directory instead, if you set one), replaced at every start:

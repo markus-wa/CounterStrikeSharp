@@ -30,8 +30,7 @@
 #                 Metamod's KHook by the fixture, after the core started) the fixture's hooks are outer; on ClientCommand
 #                 (hooked by Metamod itself before the core starts) CounterStrikeSharp's still are, and a call it blocks
 #                 never reaches the fixture. Quit with both instances chained either way round.
-# Every row quits with exit code 0, or hangs after the engine's last teardown line as runs in every mode sometimes do (a
-# note, see quit_ok).
+# Every row quits with exit code 0 (run.sh fails a server that hangs at quit).
 # Third-party rows (CSS_E2E_MM_ADDONS lists extracted Metamod plugin releases, e.g. CS2Fixes and MultiAddonManager;
 # the fixture is loaded too, so its lines show the Metamod hook chain they share runs):
 # third-party plugin:  Plugin Mode with them, as today's reference: all load (`meta list`), their cvars exist; map
@@ -55,7 +54,7 @@ probe=(--plugin-project managed/CounterStrikeSharp.Tests.MetaFactory/MetaFactory
 cmd=css_coexist_probe
 changelevel=(--exec 'changelevel de_inferno' --wait-log 'Host activate: Changelevel \(de_inferno\)')
 
-rows=() results=() failures=() notes=()
+rows=() results=() failures=()
 fail() { failures+=("$*"); }
 
 # The console lines matching the extended regexes $2.. in this order, from the line matching $2 on (log in dir $1).
@@ -107,23 +106,11 @@ row() {
     fi
 }
 
-# The server quits with exit code 0. shortcut: a server that hangs after the engine's last teardown line ("Forgot to
-# remove resource type manager for type vpost!", printed on every clean quit too) and is killed by run.sh (137) is a note,
-# not a failure, when the row's own checks all passed. The hang is in exit(): a tier0 static destructor tearing down the
-# engine's mimalloc heap spins on a cyclic thread-free list. The .NET runtime CounterStrikeSharp hosts allocates on that
-# heap from its own threads, still alive at exit (coreclr's operator new binds to libengine2's, which calls tier0's
-# g_pMemAlloc); no run without CounterStrikeSharp hung (0 of ~63). Fail on it once CounterStrikeSharp leaves the process
-# without that teardown at quit (ticket 20's follow-up).
+# The server quits with exit code 0.
 quit_ok() {
     local code
     code=$(sed -n 's/^server_exit_code: //p' "$1/summary.txt")
-    [ "$code" = 0 ] && return
-    if [ "$code" = 137 ] && [ ${#failures[@]} = 0 ] &&
-        [ "$(tr -d '\r' <"$1/server-console.log" | grep -v '^[[:space:]]*$' | tail -n 1)" = 'Forgot to remove resource type manager for type vpost!' ]; then
-        notes+=("$name: the server hung after the engine's last teardown line and was killed (137), as runs in every mode sometimes do")
-        return
-    fi
-    fail "server exit code $code at quit"
+    [ "$code" = 0 ] || fail "server exit code $code at quit"
 }
 # The boot checker (ticket 09) reports the mode in its line: plugin ($2 = plugin) or Proxy Mode under Metamod (proxy).
 mode() {
@@ -290,7 +277,6 @@ fi
     grep -m1 -E 'Metamod:Source version' "$last/server-console.log" 2>/dev/null
     echo "meta list (row ${rows[-1]%%|*}):"
     grep -m8 -E '^ *\[[0-9]+\] ' "$last/server-console.log" 2>/dev/null
-    for n in "${notes[@]}"; do echo "note: $n"; done
 } | tee "$base/results.txt"
 
 [[ " ${results[*]} " != *" FAIL "* ]]

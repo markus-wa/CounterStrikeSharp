@@ -19,7 +19,7 @@ Single capital letters name **workstreams** only, and only as listed here. Every
 | C | Signed Gamedata Feed, Kill Switch, CI per build (I6, I7) | `.scratch/hardening-c-fast-fix/`, [`hardening:C`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AC) |
 | D | Own loader, opt-in Proxy Mode | `.scratch/hardening-d-own-loader/`, [`hardening:D`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AD) |
 | E | tier0 at runtime + struct layout checks | `.scratch/hardening-e-tier0-structs/`, [`hardening:E`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AE) |
-| F | Fork releases (hardening.1 cut 2026-12-03, hardening.2 to hardening.4 2026-12-04) and the PGL consumer bump | #192, [`hardening:F`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AF) |
+| F | Fork releases (hardening.1 cut 2026-12-03, hardening.2 to hardening.4 2026-12-04; release line `hardening/impl` from 2026-12-04) and the PGL consumer bump | #192, [`hardening:F`](https://github.com/markus-wa/CounterStrikeSharp/issues?q=label%3Ahardening%3AF) |
 | G | `IGameSystem` slot-shift safety | #231 |
 | H | Plugin Gamedata in the feed (likely wontfix) | #232 |
 | J | Correct the backtest artifact | #233 |

@@ -253,7 +253,7 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
                 reinterpret_cast<void**>(bindings::GetBindingAddress("CGameEventManager")), this, &Core::Hook_LoadEventsFromFile, nullptr);
 
 #ifndef _WIN32
-        // Before .NET starts, so that its exit handlers (ProcessExit, the managed log flush) run before the fast exit.
+        // Before .NET starts, so that the runtime's exit handlers still run before the fast exit.
         if (!InstallFastExit()) CSSHARP_CORE_WARN("Could not install the fast exit at quit: the server may hang at quit");
 #endif
 

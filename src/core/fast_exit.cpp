@@ -14,6 +14,9 @@ std::atomic<bool> installed, armed;
 void FastExit(int status, void*)
 {
     if (!armed) return;
+    // shortcut: fflush(nullptr) locks every stream, so a thread blocked in a stdio read at exit (holding its stream's lock)
+    // blocks it. exit() locks them too on glibc 2.44, not on 2.31 (Steam Runtime sniper); flush without the locks if a
+    // server ever hangs here.
     fflush(nullptr);
     _exit(status);
 }

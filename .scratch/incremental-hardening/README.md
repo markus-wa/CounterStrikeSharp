@@ -18,7 +18,7 @@ Single capital letters name **workstreams** only, and only as listed here. Every
 | C | Signed Gamedata Feed, Kill Switch, CI per build (I6, I7) | `.scratch/hardening-c-fast-fix/` |
 | D | Own loader, opt-in Proxy Mode | `.scratch/hardening-d-own-loader/` |
 | E | tier0 at runtime + struct layout checks | `.scratch/hardening-e-tier0-structs/` |
-| F | Fork releases (hardening.1 cut 2026-12-03, hardening.2 and hardening.3 2026-12-04) and the PGL consumer bump | `incremental-hardening/issues/02` |
+| F | Fork releases (hardening.1 cut 2026-12-03, hardening.2 to hardening.4 2026-12-04) and the PGL consumer bump | `incremental-hardening/issues/02` |
 | G | `IGameSystem` slot-shift safety | `incremental-hardening/issues/01` (candidate 2) |
 | H | Plugin Gamedata in the feed (likely wontfix) | `incremental-hardening/issues/01` (candidate 3) |
 | J | Correct the backtest artifact | `incremental-hardening/issues/01` (candidate 4) |

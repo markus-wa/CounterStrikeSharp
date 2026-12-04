@@ -4,7 +4,9 @@ using System.Runtime.InteropServices;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Cvars;
+using CounterStrikeSharp.API.Modules.Entities;
 using CounterStrikeSharp.API.Modules.Memory;
+using CounterStrikeSharp.API.Modules.Utils;
 using Moq;
 using Xunit;
 
@@ -68,6 +70,91 @@ public class ListenerTests
         {
             NativeAPI.RemoveListener("OnEntityCreated", createCallback);
             NativeAPI.RemoveListener("OnEntityDeleted", deleteCallback);
+        }
+    }
+
+    // A named entity through its whole life: spawned with a targetname (pooled by the engine), found by that name through
+    // CEntityKeyValues (FindFirstEntityHandleByName), killed by AcceptInput; each entity listener fires once for it.
+    [Fact]
+    public async Task NamedEntityFiresEveryEntityListenerAndIsFoundByName()
+    {
+        var name = $"css_itest_named_{Guid.NewGuid():N}";
+        var created = new List<IntPtr>();
+        var spawned = new List<IntPtr>();
+        var deleted = new List<IntPtr>();
+        var createCallback = FunctionReference.Create((IntPtr entityPtr) => { created.Add(entityPtr); });
+        var spawnCallback = FunctionReference.Create((IntPtr entityPtr) => { spawned.Add(entityPtr); });
+        var deleteCallback = FunctionReference.Create((IntPtr entityPtr) => { deleted.Add(entityPtr); });
+
+        try
+        {
+            NativeAPI.AddListener("OnEntityCreated", createCallback);
+            NativeAPI.AddListener("OnEntitySpawned", spawnCallback);
+            NativeAPI.AddListener("OnEntityDeleted", deleteCallback);
+
+            var ent = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic")!;
+            var handle = ent.Handle;
+            using (var kv = new CEntityKeyValues())
+            {
+                kv.SetString("targetname", name);
+                ent.DispatchSpawn(kv);
+            }
+            await WaitUntilAsync(() => spawned.Contains(handle), "OnEntitySpawned for the new entity");
+            Assert.Single(created, handle);
+            Assert.Single(spawned, handle);
+            Assert.Equal(name, ent.Entity!.Name);
+
+            using (var kv = new CEntityKeyValues())
+            {
+                kv.SetString("target", name);
+                Assert.Equal(ent.EntityHandle.Raw, kv.GetEHandle("target").Raw);
+                kv.SetString("missing", $"{name}_missing");
+                Assert.False(kv.GetEHandle("missing").IsValid);
+            }
+
+            ent.AcceptInput("Kill");
+            await WaitUntilAsync(() => deleted.Contains(handle), "OnEntityDeleted for the killed entity");
+            Assert.Single(deleted, handle);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener("OnEntityCreated", createCallback);
+            NativeAPI.RemoveListener("OnEntitySpawned", spawnCallback);
+            NativeAPI.RemoveListener("OnEntityDeleted", deleteCallback);
+        }
+    }
+
+    // Of several entities with one name, the engine's name index finds the most recently named one, ignoring case.
+    [Fact]
+    public async Task NameLookupFindsTheMostRecentlyNamedEntityIgnoringCase()
+    {
+        var name = $"css_itest_dup_{Guid.NewGuid():N}";
+        var spawned = new List<IntPtr>();
+        var spawnCallback = FunctionReference.Create((IntPtr entityPtr) => { spawned.Add(entityPtr); });
+        var entities = new List<CBaseModelEntity>();
+        try
+        {
+            NativeAPI.AddListener("OnEntitySpawned", spawnCallback);
+            for (var i = 0; i < 2; i++)
+            {
+                var ent = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic")!;
+                entities.Add(ent);
+                using var kv = new CEntityKeyValues();
+                kv.SetString("targetname", name);
+                ent.DispatchSpawn(kv);
+                await WaitUntilAsync(() => spawned.Contains(ent.Handle), $"OnEntitySpawned for entity {i}");
+            }
+
+            using var lookup = new CEntityKeyValues();
+            lookup.SetString("target", name);
+            Assert.Equal(entities[1].EntityHandle.Raw, lookup.GetEHandle("target").Raw);
+            lookup.SetString("upper", name.ToUpperInvariant());
+            Assert.Equal(entities[1].EntityHandle.Raw, lookup.GetEHandle("upper").Raw);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener("OnEntitySpawned", spawnCallback);
+            foreach (var ent in entities) ent.Remove();
         }
     }
 
@@ -247,3 +334,43 @@ public struct AttackerInfo_t
     public int TeamChecked;
     public int Team;
 };
+
+// The core adds its entity listener to the engine at every map start: after a map change each listener still fires once.
+[Collection("MapChange")]
+public class EntityListenerMapChangeTests
+{
+    [Fact]
+    public async Task EntityListenersFireOnceAfterAMapChange()
+    {
+        var oldRules = Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").First().EntityHandle.Raw;
+        Server.ExecuteCommand($"changelevel {Server.MapName}");
+        await WaitUntilAsync(
+            () => EntitySystem.GetEntityByHandle(oldRules) == null
+                  && Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault()?.GameRules != null,
+            "the next map to start", timeoutSeconds: 90);
+
+        var created = new List<IntPtr>();
+        var deleted = new List<IntPtr>();
+        var createCallback = FunctionReference.Create((IntPtr entityPtr) => { created.Add(entityPtr); });
+        var deleteCallback = FunctionReference.Create((IntPtr entityPtr) => { deleted.Add(entityPtr); });
+        try
+        {
+            NativeAPI.AddListener("OnEntityCreated", createCallback);
+            NativeAPI.AddListener("OnEntityDeleted", deleteCallback);
+
+            var ent = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic")!;
+            var handle = ent.Handle;
+            await WaitUntilAsync(() => created.Contains(handle), "OnEntityCreated after the map change");
+            Assert.Single(created, handle);
+
+            ent.Remove();
+            await WaitUntilAsync(() => deleted.Contains(handle), "OnEntityDeleted after the map change");
+            Assert.Single(deleted, handle);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener("OnEntityCreated", createCallback);
+            NativeAPI.RemoveListener("OnEntityDeleted", deleteCallback);
+        }
+    }
+}

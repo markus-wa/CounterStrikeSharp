@@ -20,6 +20,7 @@
 #undef snprintf
 #include <nlohmann/json.hpp>
 
+#include "core/layouts.h"
 #include "core/rtti_vtable.h"
 #include "core/schema_field_status.h"
 #include "core/vtable_fingerprint.h"
@@ -94,6 +95,7 @@ enum class BindingKind : std::uint8_t
     RttiVtable, // vtable found by RTTI class name (key) in the declaration's library; not in Gamedata
     SchemaField, // schema field "Class::field" (key) in the declaration's library's schema scope; not in Gamedata
     Slot, // Slot Binding: the Gamedata "offsets" slot index, verified by a Vtable Check against Gamedata "vtable"
+    Layout, // a struct layout (key from core/layouts.h) derived from the declaration's library's schema; not in Gamedata
 };
 
 enum class Platform : std::uint8_t
@@ -106,7 +108,7 @@ struct BindingDeclaration
 {
     std::string key; // Gamedata key, or the RTTI class name for RttiVtable
     BindingKind kind = BindingKind::Signature;
-    std::string library{}; // RttiVtable, SchemaField: Gamedata-style library name to search ("server", "engine", ...)
+    std::string library{}; // RttiVtable, SchemaField, Layout: Gamedata-style library name to search ("server", "engine", ...)
     // Slot: the caller has a compiled header index to fall back on (interface methods from SDK headers), so on Windows a
     // Slot Binding without a Gamedata index is unverified at it (offset -1). Game-class virtuals have none: there it
     // fails as missing for this OS.
@@ -131,6 +133,7 @@ struct ModuleImage
     std::function<std::uintptr_t(std::string_view)> findSymbol; // optional, for "@symbol" signatures
     std::function<rtti::VtableLookup(std::string_view)> findVirtualTable; // optional, for RttiVtable
     std::function<SchemaFieldLookup(std::string_view className, std::string_view fieldName)> findSchemaField; // optional, for SchemaField
+    SchemaClassFinder findSchemaClass; // optional, for Layout
     // For Slot: the original target of a vtable's slot (as loaded, even if a hook replaced the entry since), nullopt
     // where the vtable's memory ends. Code is read from segments, so others' inline patches do not change fingerprints.
     std::function<std::optional<std::uintptr_t>(std::uintptr_t vtable, std::size_t index)> readVtableSlot;
@@ -147,8 +150,11 @@ enum class BindingStatus : std::uint8_t
 {
     Resolved,
     Failed,
-    Unverified, // Slot Binding used at its Gamedata index without a Vtable Check (Windows, or no window in Gamedata)
+    // Used without its check: a Slot Binding at its Gamedata index without a Vtable Check (Windows, or no window in
+    // Gamedata); a Layout Binding whose self-test could not run (core/self_tests.h)
+    Unverified,
     Healed, // Slot Binding found at another index than Gamedata states (a Heal); see SlotEvidence
+    Pending, // Layout Binding in use whose self-test runs once the game has what it checks (core/self_tests.h)
 };
 
 // Closed set. Append only: values cross the native/managed boundary.
@@ -167,6 +173,9 @@ enum class FailureReason : std::uint8_t
     AmbiguousHeal, // Slot Binding: the window does not match at its index and matches more than once nearby; see matchCount
     CompiledSlotMoved, // Slot Binding of a compiled call: verified (or healed) at another index than the compiled one
     DisabledByGamedata, // a Kill Switch: blank in Gamedata for this OS (empty signature, null offset or slot index)
+    // Layout Check: the layout could not be derived (its schema class or field is missing, or implausible) or its self-test
+    // failed; also every schema-read Binding once the schema system self-test failed (core/self_tests.h)
+    LayoutMismatch,
 };
 
 // A Slot Binding's Vtable Check, as evidence for the report.
@@ -193,12 +202,14 @@ struct BindingResult
     // AmbiguousHeal: positions where the window matched
     std::size_t matchCount = 0;
     std::uintptr_t address = 0; // Signature, RttiVtable
-    // Offset, SchemaField; Slot: the slot index to use, the new one if healed (-1 on Windows without a Gamedata index)
+    // Offset, SchemaField, Layout (its size or offset); Slot: the slot index to use, the new one if healed (-1 on Windows without a
+    // Gamedata index)
     std::int64_t offset = 0;
     std::string library{}; // module searched, if any
     std::optional<SlotEvidence> slot{}; // Slot only
 
-    // True when the Binding can be used: resolved, or (Slot Bindings) healed or unverified.
+    // True when the Binding can be used: resolved, or (Slot Bindings) healed or unverified, or (Layout Bindings) unverified
+    // or pending.
     [[nodiscard]] bool Resolved() const { return status != BindingStatus::Failed; }
 };
 
@@ -334,6 +345,7 @@ std::string DescribeUnavailable(const ResolutionReport& report, const EngineFeat
 // "Bindings for build 1.42.0.1/2000950: all 12 resolved"
 // "Bindings for build 1.42.0.1/2000950: all 12 resolved, 1 unverified"
 // "Bindings for build 1.42.0.1/2000950: all 12 resolved, 1 healed" (healed Bindings count as resolved)
+// "Bindings for build 1.42.0.1/2000950: all 12 resolved, 3 pending self-test" (pending Bindings count as resolved)
 // "Bindings for build 1.42.0.1/2000950: 1 of 12 failed: ISource2Server::GameFrame (fingerprint mismatch); healing off"
 std::string FormatBindingSummary(const ResolutionReport& report);
 
@@ -350,8 +362,8 @@ std::vector<std::string> FormatVtableSizeWarnings(const ResolutionReport& report
 
 // The report as one JSON document for managed (the GET_RESOLUTION_REPORT native):
 // { "buildId": "...", "healEnabled": true|false,
-//   "bindings": [ { "key", "kind": "Signature"|"Offset"|"RttiVtable"|"SchemaField"|"Slot", "resolved",
-//                   "status": "Resolved"|"Failed"|"Unverified"|"Healed", "reason": <FailureReason name>,
+//   "bindings": [ { "key", "kind": "Signature"|"Offset"|"RttiVtable"|"SchemaField"|"Slot"|"Layout", "resolved",
+//                   "status": "Resolved"|"Failed"|"Unverified"|"Healed"|"Pending", "reason": <FailureReason name>,
 //                   "matchCount", "address", "offset", "library",
 //                   "slot": { "class", "statedIndex", "match": "Window"|"OwnFingerprint"|"Heal"|"None", "vtableSize",
 //                             "recordedVtableSize": <n>|null,

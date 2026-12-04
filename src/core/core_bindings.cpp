@@ -1,11 +1,14 @@
 #include "core/core_bindings.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <deque>
 #include <fstream>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 
 #ifndef _WIN32
 #include <dlfcn.h>
@@ -14,18 +17,32 @@
 #include "core/compiled_slots.h"
 #include "core/core_gamedata.h"
 #include "core/coreconfig.h"
+#include "core/core_self_tests.h"
 #include "core/gameconfig.h"
 #include "core/globals.h"
 #include "core/log.h"
+#include "core/memory.h"
 #include "core/memory_module.h"
 #include "core/signature.h"
 #include "core/utils.h"
 #include "schema.h"
+#include "scripting/callback_manager.h"
 
 namespace counterstrikesharp::bindings {
 namespace {
 
-ResolutionReport coreReport;
+// Every report of this process, the current one last. One a Layout self-test replaced stays alive, so a reference
+// another thread took from CoreResolutionReport stays valid (one more per self-test and per load).
+std::deque<ResolutionReport> reports(1);
+std::atomic<const ResolutionReport*> current{ &reports.back() };
+
+const ResolutionReport& Current() { return *current.load(std::memory_order_acquire); }
+
+void Publish(ResolutionReport report)
+{
+    reports.push_back(std::move(report));
+    current.store(&reports.back(), std::memory_order_release);
+}
 
 #ifdef _WIN32
 constexpr Platform kPlatform = Platform::Windows;
@@ -84,6 +101,30 @@ SchemaFieldLookup FindServerSchemaField(std::string_view className, std::string_
     return { SchemaFieldStatus::Found, lookup.key.offset };
 }
 
+// Schema classes for Layout Checks, from the same scope.
+std::optional<SchemaClassLayout> FindServerSchemaClass(std::string_view className)
+{
+    auto* scope = globals::schemaSystem->FindTypeScopeForModule(MODULE_PREFIX "server" MODULE_EXT);
+    if (scope == nullptr) return std::nullopt;
+    const auto* info = scope->FindDeclaredClass(std::string(className).c_str()).Get();
+    if (info == nullptr) return std::nullopt;
+
+    SchemaClassLayout layout{ info->m_nSizeOf, {}, info->m_pName ? info->m_pName : "" };
+    for (int i = 0; i < info->m_nNumFields; ++i)
+    {
+        const auto& field = info->m_pFields[i];
+        int size = 0;
+        uint8 alignment = 0;
+        if (field.m_pType == nullptr || !field.m_pType->GetSizeAndAlignment(size, alignment)) size = 0;
+        SchemaClassLayout::Field derived;
+        derived.name = field.m_pName;
+        derived.offset = field.m_nSingleInheritanceOffset;
+        derived.size = size;
+        layout.fields.push_back(std::move(derived));
+    }
+    return layout;
+}
+
 } // namespace
 
 BuildIdentity ReadBuildIdentity()
@@ -103,7 +144,22 @@ void ResolveCoreBindings()
     AddModule(images, "server", modules::server);
     AddModule(images, "vscript", modules::vscript);
     AddModule(images, "tier0", modules::tier0);
-    if (const auto server = images.find("server"); server != images.end()) server->second.findSchemaField = FindServerSchemaField;
+    // The schema system self-test first: resolution reads the schema the same way. If it fails, nothing reads the
+    // schema (SchemaField Bindings and the Layouts derived from it fail with LayoutMismatch, schema::LookupField refuses).
+    const std::string_view schemaKeys[]{ layouts::SchemaSystem };
+    const auto schemaOutcome = RunCoreSelfTest(schemaKeys, [] {
+        return CheckSchemaSystem(FindServerSchemaClass,
+                                 [](std::string_view className, std::string_view field) -> std::optional<std::int64_t> {
+            const auto lookup = FindServerSchemaField(className, field);
+            if (lookup.status != SchemaFieldStatus::Found) return std::nullopt;
+            return lookup.offset;
+        });
+    });
+    if (const auto server = images.find("server"); server != images.end() && schemaOutcome != SelfTestOutcome::Failed)
+    {
+        server->second.findSchemaField = FindServerSchemaField;
+        server->second.findSchemaClass = FindServerSchemaClass;
+    }
 
     // Every core Gamedata key, including those only managed code consumes (managed declares their Engine Features).
     const auto& gamedata = globals::gameConfig->GetGamedata();
@@ -115,8 +171,10 @@ void ResolveCoreBindings()
     const auto resolved = Resolver().Resolve(ReadBuildIdentity().Label(), gamedata, images, declarations);
     // Feature-level Kill Switches are Gamedata policy, not resolution: they join the report outside the resolver seam.
     const auto& forceEnabled = globals::coreConfig->ForceEnableEngineFeatures;
-    coreReport = ResolutionReport(resolved.BuildId(), resolved.Bindings(), resolved.HealEnabled(),
-                                  ForceEnable(CoreGamedata().provenance.killSwitches, forceEnabled));
+    Publish(WithSelfTest(WithLayoutsPending(ResolutionReport(resolved.BuildId(), resolved.Bindings(), resolved.HealEnabled(),
+                                                             ForceEnable(CoreGamedata().provenance.killSwitches, forceEnabled))),
+                         schemaKeys, schemaOutcome));
+    const auto& coreReport = Current();
     for (const auto& warning : FormatForceEnableWarnings(coreReport.KillSwitches(), forceEnabled))
         CSSHARP_CORE_WARN("{}", warning);
     // Boot cost of resolving (signature scans, RTTI lookups, Vtable Checks), so a slow boot can be told apart.
@@ -142,30 +200,39 @@ void ResolveCoreBindings()
         CSSHARP_CORE_WARN("{}", warning);
 }
 
-const ResolutionReport& CoreResolutionReport() { return coreReport; }
+const ResolutionReport& CoreResolutionReport() { return Current(); }
+
+void ApplyCoreSelfTest(std::span<const std::string_view> keys, SelfTestOutcome outcome)
+{
+    Publish(WithSelfTest(Current(), keys, outcome));
+    static ScriptCallback* const changed = globals::callbackManager.CreateCallback("OnResolutionReportChanged");
+    changed->ScriptContext().Reset();
+    changed->Execute();
+}
 
 bool IsEngineFeatureAvailable(std::string_view feature)
 {
     const auto* declaration = FindNativeEngineFeature(feature);
-    return declaration != nullptr && EvaluateEngineFeature(coreReport, *declaration).available;
+    return declaration != nullptr && EvaluateEngineFeature(Current(), *declaration).available;
 }
 
 void* GetBindingAddress(std::string_view key)
 {
-    const auto* binding = coreReport.Find(key);
+    const auto* binding = Current().Find(key);
     if (binding == nullptr || !binding->Resolved()) return nullptr;
     return reinterpret_cast<void*>(binding->address);
 }
 
 std::optional<std::int64_t> GetBindingOffset(std::string_view key)
 {
-    const auto* binding = coreReport.Find(key);
-    if (binding == nullptr || !binding->Resolved() || (binding->kind != BindingKind::Offset && binding->kind != BindingKind::SchemaField))
+    const auto* binding = Current().Find(key);
+    if (binding == nullptr || !binding->Resolved() ||
+        (binding->kind != BindingKind::Offset && binding->kind != BindingKind::SchemaField && binding->kind != BindingKind::Layout))
         return std::nullopt;
     return binding->offset;
 }
 
-std::optional<int> GetBindingSlot(std::string_view key) { return SlotIndexOf(coreReport, key); }
+std::optional<int> GetBindingSlot(std::string_view key) { return SlotIndexOf(Current(), key); }
 
 SignatureScan ScanModuleSignature(const char* moduleName, std::string_view signature)
 {
@@ -188,10 +255,11 @@ bool ShouldRegisterHooks(std::string_view feature, std::string_view what)
         return false;
     }
 
-    if (EvaluateEngineFeature(coreReport, *declaration).available) return true;
+    const auto& report = Current();
+    if (EvaluateEngineFeature(report, *declaration).available) return true;
 
     // Not a report: the failed Binding is already in the boot summary line and the startup report.
-    CSSHARP_CORE_DEBUG("{}, not registering {}", DescribeUnavailable(coreReport, *declaration), what);
+    CSSHARP_CORE_DEBUG("{}, not registering {}", DescribeUnavailable(report, *declaration), what);
     return false;
 }
 
@@ -199,7 +267,7 @@ std::string DescribeUnavailable(std::string_view feature)
 {
     const auto* declaration = FindNativeEngineFeature(feature);
     if (declaration == nullptr) return "Engine Feature " + std::string(feature) + " is not declared";
-    return bindings::DescribeUnavailable(coreReport, *declaration);
+    return bindings::DescribeUnavailable(Current(), *declaration);
 }
 
 } // namespace counterstrikesharp::bindings

@@ -147,7 +147,17 @@ namespace CounterStrikeSharp.API.Core
         private void RegisterEventHandlerInternal<T>(string name, GameEventHandler<T> handler, bool post)
             where T : GameEvent
         {
-            var subscriber = new CallbackSubscriber(handler, handler,
+            // An event with an entity field (e.g. Userid) is skipped while entity lookups are disabled (logged once).
+            var wrappedHandler = handler;
+            var what = $"{name} event handler";
+            if (Bindings.ListenerEngineFeatures.NeedsEntityLookup(typeof(T)))
+                wrappedHandler = (@event, info) =>
+                    Bindings.ListenerEngineFeatures.CanBuildEntityArguments(EngineFeatures.Current, true, what,
+                        Logger ?? Application.Instance.Logger, this)
+                        ? handler(@event, info)
+                        : HookResult.Continue;
+
+            var subscriber = new CallbackSubscriber(handler, wrappedHandler,
                 () => DeregisterEventHandler(name, handler, post));
 
             // Game events disabled: the handler stays registered (deregistering still works) but never fires.
@@ -161,7 +171,8 @@ namespace CounterStrikeSharp.API.Core
         }
 
         /// <summary>
-        /// Registers a game event handler.
+        /// Registers a game event handler. While entity lookups (<c>cssharp.entity/lookup</c>) are disabled, a handler for
+        /// an event with an entity field (e.g. <c>Userid</c>) is not called (logged once per event and plugin).
         /// </summary>
         /// <typeparam name="T">The type of the game event.</typeparam>
         /// <param name="handler">The event handler to register.</param>
@@ -232,6 +243,11 @@ namespace CounterStrikeSharp.API.Core
 
             var wrappedHandler = new Func<int, IntPtr, HookResult>((i, ptr) =>
             {
+                // A player's command (slot not -1) names its caller, an entity lookup.
+                if (!Bindings.ListenerEngineFeatures.CanBuildEntityArguments(EngineFeatures.Current, i != -1,
+                        "Command listener on player commands", Logger ?? Application.Instance.Logger, this))
+                    return HookResult.Continue;
+
                 var caller = (i != -1) ? new CCSPlayerController(NativeAPI.GetEntityFromIndex(i + 1)) : null;
 
                 var command = new CommandInfo(ptr, caller);
@@ -279,6 +295,8 @@ namespace CounterStrikeSharp.API.Core
 
         /// <summary>
         /// Registers a global listener, e.g. <see cref="Listeners.OnTick"/>, <see cref="Listeners.OnClientConnect"/>.
+        /// While entity lookups (<c>cssharp.entity/lookup</c>) are disabled, a listener with an entity parameter is not
+        /// called (logged once per listener and plugin).
         /// </summary>
         /// <param name="handler"></param>
         /// <typeparam name="T">Listener delegate type</typeparam>
@@ -309,8 +327,14 @@ namespace CounterStrikeSharp.API.Core
             Bindings.ListenerEngineFeatures.CheckRegistration(EngineFeatures.Current, listenerName,
                 Logger ?? Application.Instance.Logger, this);
 
+            var needsEntityLookup = parameterTypes.Any(Bindings.ListenerEngineFeatures.NeedsEntityLookup);
+            var what = $"{listenerName} listener";
             var wrappedHandler = new Func<ScriptContext, HookResult>(context =>
             {
+                if (!Bindings.ListenerEngineFeatures.CanBuildEntityArguments(EngineFeatures.Current, needsEntityLookup,
+                        what, Logger ?? Application.Instance.Logger, this))
+                    return HookResult.Continue;
+
                 var args = new object[parameterTypes.Length];
                 for (int i = 0; i < parameterTypes.Length; i++)
                 {

@@ -21,6 +21,9 @@ outcome() {
         "$want" "${names%,}" "$#"
 }
 
+# Bash for --check: all four HookEntityOutput wildcard rows (classname x output name, each literal or `*`) ran and passed.
+wildcards='jq -e '\''[.tests[] | select(.name | startswith("NativeTestsPlugin.EntityIOTests.HookEntityOutput_Wildcards_"))] | length == 4 and all(.outcome == "passed")'\'' "$E2E_RESULTS"'
+
 status=0
 
 echo "== entity-io: valid gamedata"
@@ -30,7 +33,8 @@ echo "== entity-io: valid gamedata"
     --expect-no-log 'cssharp\.entity/(output-hooks|accept-input|add-io-event|emit-sound|dispatch-spawn) disabled' \
     --expect-no-log 'do not match the loaded image|Cannot get original bytes' \
     --check "$(outcome passed EntityIOTests.AcceptInput_DoesNotThrow EntityIOTests.AddEntityIOEvent_WithLegacyOutputId_FiresOutput \
-        EntityIOTests.AcceptInput_Kill_RemovesEntity EntityIOTests.HookEntityOutput_FiresOnlyWhenOutputHooksAreAvailable)" ||
+        EntityIOTests.AcceptInput_Kill_RemovesEntity EntityIOTests.HookEntityOutput_FiresOnlyWhenOutputHooksAreAvailable)" \
+    --check "$wildcards" ||
     status=1
 
 echo "== entity-io: CEntityIOOutput_FireOutputInternal not found"
@@ -46,6 +50,7 @@ never_fires+='\(CEntityIOOutput_FireOutputInternal: not found\); it will never f
     --expect-no-log 'cssharp\.entity/(accept-input|add-io-event|emit-sound|dispatch-spawn) disabled' \
     --check "$(outcome passed EntityIOTests.AcceptInput_Kill_RemovesEntity \
         EntityIOTests.HookEntityOutput_FiresOnlyWhenOutputHooksAreAvailable)" \
+    --check "$wildcards" \
     --check "$(outcome failed EntityIOTests.AcceptInput_DoesNotThrow)" ||
     status=1
 

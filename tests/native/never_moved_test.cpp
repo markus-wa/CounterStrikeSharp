@@ -274,11 +274,13 @@ TEST_CASE("The catalog declares the never-moved interfaces' Engine Features on t
           std::vector<std::string>{ "IGameEventSystem::PostEventAbstract", "IGameEventSystem::PostEventAbstract_Filter" });
 
     CHECK(features::GlobalVars == "cssharp.server/global-vars");
-    CHECK(KeysOf(features::GlobalVars) == std::vector<std::string>{ "INetworkServerService::GetIGameServer", "INetworkGameServer::GetGlobals" });
+    // And the CGlobalVars layout it reads through (its self-test, core/self_tests.h).
+    CHECK(KeysOf(features::GlobalVars) ==
+          std::vector<std::string>{ "INetworkServerService::GetIGameServer", "INetworkGameServer::GetGlobals", "CGlobalVars" });
 
     for (const auto* feature : { &features::Startup, &features::LoopMode, &features::UserMessages, &features::GlobalVars })
         for (const auto& key : KeysOf(*feature))
-            CHECK_MESSAGE(Declares(*feature, key), key);
+            if (key != "CGlobalVars") CHECK_MESSAGE(Declares(*feature, key), key);
 }
 
 TEST_CASE("game-events also needs every game event manager slot it calls or hooks, and the loop-mode hook that flushes "

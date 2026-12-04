@@ -176,6 +176,12 @@ jobs:
           cmake -G Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCSSHARP_GAMEDATA_SEQ_FLOOR=${{ needs.gamedata.outputs.seq_floor }} ..
           cmake --build . --config ${{env.BUILD_TYPE}} -- -j16
 
+      - name: No new tier0 imports
+        run: eng/tier0/link-guard.sh
+
+      - name: No compiled entity reads
+        run: eng/layouts/entity-reads-guard.sh
+
       - name: Native tests
         run: |
           cmake -S tests/native -B build-tests -G Ninja -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}

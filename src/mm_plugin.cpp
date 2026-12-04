@@ -20,6 +20,7 @@
 #include "core/detours.h"
 #include "core/coreconfig.h"
 #include "core/core_bindings.h"
+#include "core/core_self_tests.h"
 #include "core/core_gamedata.h"
 #include "core/game_system.h"
 #include "core/gameconfig.h"
@@ -27,6 +28,7 @@
 #include "core/log.h"
 #include "core/slot_binding_keys.h"
 #include "core/slot_hooks.h"
+#include "core/tier0_shim.h"
 #include "core/verified_cvar.h"
 #include "core/managers/entity_manager.h"
 #include "core/tick_scheduler.h"
@@ -82,6 +84,13 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
     if (!KHook::__exported__khook)
     {
         snprintf(error, maxlen, "CounterStrikeSharp requires Metamod with KHook (plugin API 18)");
+        return false;
+    }
+    if (const std::string& missing = counterstrikesharp::tier0::Boot().missing; !missing.empty())
+    {
+        // Metamod's error buffer cuts the line after one or two symbols: then the console gets all of it.
+        if (missing.size() >= maxlen) ismm->ConPrintf("%s\n", missing.c_str());
+        snprintf(error, maxlen, "%s", missing.c_str());
         return false;
     }
     struct LoadGuard
@@ -157,6 +166,8 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
         // From here on every ICvar call (ours and the SDK's ConVar/ConCommand code) goes through verified slots.
         ICvar* const verifiedCvar = bindings::VerifiedCvar(globals::cvars);
         g_pCVar = verifiedCvar;
+        // Before anything registers a ConVar or command, or builds KeyValues; the others report on the first frame or entity.
+        bindings::RunBootSelfTests(verifiedCvar);
         globals::InitializeHooks();
 
         CSSHARP_CORE_INFO("Globals loaded.");
@@ -236,7 +247,8 @@ KHook::Return<void> CounterStrikeSharpMMPlugin::Hook_StartupServer(INetworkServe
                                                                    const char*)
 {
     globals::entitySystem = GameEntitySystem();
-    globals::entitySystem->AddListenerEntity(&globals::entityManager.entityListener);
+    if (bindings::ShouldRegisterHooks(bindings::features::EntityLifecycleEvents, "entity listener"))
+        globals::entitySystem->AddListenerEntity(&globals::entityManager.entityListener);
 
     globals::timerSystem.OnStartupServer();
 
@@ -288,6 +300,7 @@ KHook::Return<void> CounterStrikeSharpMMPlugin::Hook_GameFrame(IServerGameDLL* h
      */
     // VPROF_BUDGET("CS#::Hook_GameFrame", "CS# On Frame");
     DynamicHook::CollectRetired();
+    bindings::RunFrameSelfTests(simulating);
     globals::timerSystem.OnGameFrame(simulating);
 
     // Tick-scheduled tasks need the tick count: none run while cssharp.server/global-vars is disabled.

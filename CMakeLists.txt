@@ -23,8 +23,6 @@ set(SOURCE_FILES
     libraries/hl2sdk-cs2/tier0_perproject/keyvalues3.cpp
     src/mm_plugin.cpp
     src/mm_plugin.h
-    libraries/hl2sdk-cs2/entity2/entityidentity.cpp
-    libraries/hl2sdk-cs2/entity2/entitysystem.cpp
     libraries/hl2sdk-cs2/entity2/entitykeyvalues.cpp
     libraries/dotnet/hostfxr.h
     libraries/dotnet/coreclr_delegates.h
@@ -92,6 +90,16 @@ set(SOURCE_FILES
     src/core/elf_relocations.cpp
     src/core/binding_resolver.h
     src/core/binding_resolver.cpp
+    src/core/layouts.h
+    src/core/layouts.cpp
+    src/core/entity_layout.h
+    src/core/entity_layout.cpp
+    src/core/entity_lookup.h
+    src/core/entity_lookup.cpp
+    src/core/self_tests.h
+    src/core/self_tests.cpp
+    src/core/core_self_tests.h
+    src/core/core_self_tests.cpp
     src/core/engine_features.h
     src/core/engine_features.cpp
     src/core/core_bindings.h
@@ -101,6 +109,11 @@ set(SOURCE_FILES
     src/core/verified_cvar.cpp
     src/core/compiled_slots.h
     src/core/compiled_slots.cpp
+    src/core/sdk_static_libs.cpp
+    src/core/angle_math.h
+    src/core/angle_math.cpp
+    src/core/tier0_shim.h
+    src/core/tier0_shim.cpp
     src/core/cs2_sdk/interfaces/cgameresourceserviceserver.h
     src/core/cs2_sdk/interfaces/cs2_interfaces.h
     src/core/cs2_sdk/interfaces/cs2_interfaces.cpp
@@ -155,12 +168,20 @@ target_include_directories(
 
 if(LINUX)
     include("makefiles/linux.base.cmake")
+    target_sources(${PROJECT_NAME} PRIVATE src/core/tier0_linux.cpp src/core/tier0_own.h src/core/tier0_own.cpp)
+    # Instead of the SDK's entitysystem.cpp and entityidentity.cpp: no listener or pooled-string code, and entity
+    # identities read through the derived entity layouts (src/core/entity_lookup.h).
+    target_sources(${PROJECT_NAME} PRIVATE src/core/entity_system_linux.cpp)
     set_target_properties(${PROJECT_NAME} PROPERTIES
                           PREFIX ""
                           LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/linuxsteamrt64"
     )
 elseif(WIN32)
     include("makefiles/windows.base.cmake")
+    # shortcut: Windows still compiles the SDK's entity listener and pooled-string code (its hard-coded listener-vector
+    # layout and tier0's CAtomicMutex) and its entity name lookup over the compiled CEntityIdentity (CEntityKeyValues::
+    # GetEHandle of a name), until Windows signatures for the engine's listener functions are verified live.
+    target_sources(${PROJECT_NAME} PRIVATE libraries/hl2sdk-cs2/entity2/entitysystem.cpp libraries/hl2sdk-cs2/entity2/entityidentity.cpp)
     set_target_properties(${PROJECT_NAME} PROPERTIES
                           PREFIX ""
                           LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/win64"

@@ -21,6 +21,7 @@
 #include <schema.h>
 
 #include "core/core_bindings.h"
+#include "core/entity_lookup.h"
 #include "core/managers/player_manager.h"
 #include "core/slot_binding_keys.h"
 #include "core/slot_hooks.h"
@@ -85,11 +86,13 @@ KHook::Return<bool> VoiceManager::SetClientListening(IVEngineServer2* hookThis, 
 
         if ((senderFlags & Speak_Team) || (receiverFlags & Speak_ListenTeam))
         {
-            // Missing from the schema (logged once): team voice flags are not applied.
+            // Missing from the schema (logged once), or entity lookups disabled (warned once): team voice flags are not applied.
             static const auto teamNum = schema::FindField("CBaseEntity", "m_iTeamNum");
+            static bool warned = false;
+            const auto layout = entities::LayoutForHook(warned, "team voice flags");
 
-            auto receiverController = globals::entitySystem->GetEntityInstance(CEntityIndex(iReceiver.Get() + 1));
-            auto senderController = globals::entitySystem->GetEntityInstance(CEntityIndex(iSender.Get() + 1));
+            auto receiverController = layout ? entities::ByIndex(*layout, iReceiver.Get() + 1) : nullptr;
+            auto senderController = layout ? entities::ByIndex(*layout, iSender.Get() + 1) : nullptr;
 
             if (teamNum && receiverController && senderController)
             {

@@ -57,6 +57,7 @@ public class EngineFeatureCatalogTests : IDisposable
         ["cssharp.entity/add-io-event"] = ["CEntitySystem_AddEntityIOEvent"],
         ["cssharp.entity/emit-sound"] = ["CBaseEntity_EmitSoundFilter"],
         ["cssharp.entity/dispatch-spawn"] = ["CBaseEntity_DispatchSpawn"],
+        ["cssharp.entity/lifecycle-events"] = ["CGameEntitySystem_AddListenerEntity", "CGameEntitySystem_RemoveListenerEntity"],
         ["cssharp.entity/create"] = ["UTIL_CreateEntityByName"],
         ["cssharp.entity/remove"] = ["UTIL_Remove"],
         ["cssharp.entity/set-model"] = ["CBaseModelEntity_SetModel"],
@@ -98,6 +99,16 @@ public class EngineFeatureCatalogTests : IDisposable
         ["cssharp.server/loop-mode"] = ["IEngineServiceMgr::RegisterLoopMode", "IEngineServiceMgr::FindService"],
         ["cssharp.server/global-vars"] = ["INetworkServerService::GetIGameServer", "INetworkGameServer::GetGlobals"],
         ["cssharp.network/user-messages"] = ["IGameEventSystem::PostEventAbstract", "IGameEventSystem::PostEventAbstract_Filter"],
+        // Layouts read from the schema (Layout Checks)
+        ["cssharp.entity/lookup"] =
+        [
+            "sizeof(CEntityIdentity)", "CEntityIdentity::m_EHandle", "CEntityInstance::m_pEntity", "CEntityIdentity::m_flags",
+            "CEntityIdentity::m_designerName"
+        ],
+        ["cssharp.player/services-pawn"] = ["CPlayerPawnComponent::m_pPawn"],
+        ["cssharp.entity/vdata"] = ["CBaseEntity::m_nSubclassID.m_pVData"],
+        // Self-tested through an engine entry point (core/self_tests.h)
+        ["cssharp.entity/key-values"] = ["KeyValues3"],
     };
 
     public void Dispose() => EngineFeatures.Reset();

@@ -54,6 +54,13 @@ public enum BindingFailureReason
     /// (<see cref="EngineFeatureStatus.KillSwitchReason"/>).
     /// </summary>
     DisabledByGamedata = 12,
+
+    /// <summary>
+    /// A Layout Check failed: an engine struct layout could not be derived from the schema (its class or field is
+    /// missing, or the derived value does not fit between the fields around it), or its boot self-test found the
+    /// engine's data does not match it. Schema field Bindings fail with it too when the schema system's self-test fails.
+    /// </summary>
+    LayoutMismatch = 13,
 }
 
 internal static class BindingFailureReasonExtensions
@@ -74,6 +81,7 @@ internal static class BindingFailureReasonExtensions
         BindingFailureReason.AmbiguousHeal => $"ambiguous heal ({matchCount} matches)",
         BindingFailureReason.CompiledSlotMoved => "compiled call's slot moved",
         BindingFailureReason.DisabledByGamedata => "disabled by gamedata",
+        BindingFailureReason.LayoutMismatch => "layout mismatch",
         _ => "unknown",
     };
 }

@@ -51,6 +51,14 @@ struct CaseInsensitiveComparator
     }
 };
 
+// The SDK's CON_COMMAND, but the ConCommand is never destroyed. A static ConCommand's destructor runs in exit() and
+// unregisters through g_pCVar: on the engine's ICvar that faults, because the engine's cvar shutdown has already emptied
+// the command table; through the forwarding ICvar it reads the Resolution Report, which exit() has already destroyed.
+#define CSS_CON_COMMAND(name, description)                                                    \
+    static void name##_callback(const CCommand& args);                                        \
+    static ConCommand& name##_command = *new ConCommand(#name, name##_callback, description); \
+    static void name##_callback(const CCommand& args)
+
 namespace counterstrikesharp {
 
 void UnlockConVars();

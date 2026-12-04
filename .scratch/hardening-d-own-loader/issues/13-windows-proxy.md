@@ -12,7 +12,7 @@ It also handles `AllowDedicatedServers` as Metamod's loader does. 06–10 then a
 
 **Blocked by:** 05, 06
 
-**Status:** ready-for-agent
+**Status:** later (subticket of 22, Windows follow-up)
 
 **Tier:** 3 dependent add-on · later (should-follow)
 

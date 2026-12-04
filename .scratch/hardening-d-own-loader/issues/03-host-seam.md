@@ -12,7 +12,7 @@ Afterwards no core file outside the Metamod host touches `ismm` or `META_*`.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human (PR #46, supersedes #42, merged into `hardening/spec-d`; spec PR #52 spec-d→spec-c. Windows builds in CI, not run live)
+**Status:** resolved (PR #46, supersedes #42, merged into `hardening/spec-d`; spec PR #52 spec-d→spec-c. Linux verified live; live Windows verification moved to 22)
 
 **Tier:** 1 base · must
 
@@ -21,7 +21,7 @@ Afterwards no core file outside the Metamod host touches `ismm` or `META_*`.
 - [x] `grep` for `ismm`, `META_`, `ISmmAPI` outside the Metamod host and the plugin entry finds nothing
 - [x] Natives `META_FACTORY` and `GetValveInterface` and console print behave identically
 - [x] Live: Plugin Mode boots, native test suite passes, map change fires OnMapEnd/OnMapStart as before
-- [ ] Windows builds and behaves as today (builds in CI, not run live)
+- [ ] Windows builds and behaves as today (builds in CI, not run live) → moved to 22
 
 ## Comments
 

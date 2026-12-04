@@ -135,7 +135,7 @@ Linux first. Windows keeps its static tier0 import until a delay-load ticket fol
 
 ## Out of Scope
 
-- Windows tier0 (delay-load, ticket 10, deferred) and Windows layout checks beyond what builds and fails soft.
+- Windows tier0 (delay-load, ticket 10, deferred; under spec D ticket 22, the Windows follow-up umbrella) and Windows layout checks beyond what builds and fails soft.
 - Displacements and fingerprints for layouts without a schema entry (ticket 09, deferred).
 - Carrying tier0 alternative names in Gamedata.
 - Replacing compiled `convar.cpp` or `keyvalues3.cpp` with own implementations: they are checked, not removed.

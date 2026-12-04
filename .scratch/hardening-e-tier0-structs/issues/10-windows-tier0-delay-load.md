@@ -9,7 +9,7 @@ Spec: `.scratch/hardening-e-tier0-structs/spec.md` (Out of Scope). E01 ticket 9.
 
 **Blocked by:** 03 (same table, names and fallbacks)
 
-**Status:** needs-triage (deferred)
+**Status:** later (subticket of D22, Windows follow-up)
 
 **Tier:** later
 

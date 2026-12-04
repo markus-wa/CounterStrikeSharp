@@ -256,5 +256,5 @@ Linux first. Windows keeps Plugin Mode until the Windows Proxy follows, so it's 
     - 14 CI jobs (needs 06 and spec C's I7)
     - 17 promote Proxy Mode to recommended (human, needs 11 and 3 updates in the field)
   - **Found during the work:** 18 `meta unload` freezes the console (from 04, resolved), 19 Proxy Mode resets the default write path (from 12, resolved), 20 server sometimes hangs or segfaults at quit (from 11 and 18, needs-triage).
-  - **Must set:** 01–12. **Later:** 13 (should-follow), 14, 15, 16, 17, 20.
+  - **Must set:** 01–12. **Later:** 13 (should-follow, under 22), 14, 15, 16, 17, 20, 22 Windows follow-up (umbrella: live Windows verification, 13, E10).
 - Evidence: `.scratch/incremental-hardening/research/own-loader/` (findings, the session brief, earlier research).

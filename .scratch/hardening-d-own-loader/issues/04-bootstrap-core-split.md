@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Bootstrap and core split, KHook
 
 **Blocked by:** 02, 03
 
-**Status:** ready-for-human (PR #54, merged into `hardening/spec-d`; spec PR #52 spec-d→spec-c. Windows builds in CI, not run live)
+**Status:** resolved (PR #54, merged into `hardening/spec-d`; spec PR #52 spec-d→spec-c. Linux verified live; live Windows verification moved to 22)
 
 **Tier:** 1 base · must
 

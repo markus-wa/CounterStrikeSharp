@@ -6,7 +6,7 @@ Spec: `.scratch/hardening-d-own-loader/spec.md` (Bootstrap and core split, Proxy
 
 **Blocked by:** 05
 
-**Status:** ready-for-human (PR #59, merged into `hardening/spec-d`; spec PR #52 spec-d→spec-c. ACs 1–2 partly met: the CS2Fixes + MultiAddonManager run moved to 11)
+**Status:** resolved (PR #59, merged into `hardening/spec-d`; spec PR #52 spec-d→spec-c. The CS2Fixes + MultiAddonManager run moved to 11)
 
 **Tier:** 2 add-on · must
 

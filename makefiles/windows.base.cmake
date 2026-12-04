@@ -17,3 +17,4 @@ set(COUNTER_STRIKE_SHARP_LINK_LIBRARIES
     dyncall_s
     dyncallback_s
 )
+set(COUNTER_STRIKE_SHARP_BOOTSTRAP_LINK_LIBRARIES ${SOURCESDK_LIB}/public/win64/tier0.lib ${SOURCESDK_LIB}/public/win64/interfaces.lib)

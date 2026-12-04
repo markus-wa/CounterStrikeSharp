@@ -1,7 +1,5 @@
 #include "core/gameconfig.h"
 
-#include "core/signature.h"
-
 namespace counterstrikesharp {
 
 CGameConfig::CGameConfig(const std::string& path) { m_sPath = path; }
@@ -37,5 +35,4 @@ std::string CGameConfig::GetDirectoryName(const std::string& directoryPathInput)
     return "";
 }
 
-std::vector<int16_t> CGameConfig::HexToByte(std::string_view src) { return ParseSignature(src); }
 } // namespace counterstrikesharp

@@ -21,8 +21,11 @@ set(SOURCE_FILES
     libraries/hl2sdk-cs2/public/tier0/memoverride.cpp
     libraries/hl2sdk-cs2/tier0_perproject/convar.cpp
     libraries/hl2sdk-cs2/tier0_perproject/keyvalues3.cpp
-    src/mm_plugin.cpp
-    src/mm_plugin.h
+    src/core/core.cpp
+    src/core/core.h
+    src/core/host.cpp
+    src/core/host.h
+    src/core/loader_status.h
     libraries/hl2sdk-cs2/entity2/entityidentity.cpp
     libraries/hl2sdk-cs2/entity2/entitysystem.cpp
     libraries/hl2sdk-cs2/entity2/entitykeyvalues.cpp
@@ -144,39 +147,68 @@ set(SOURCE_FILES
     src/scripting/natives/natives_bindings.cpp
 )
 
-add_library(${PROJECT_NAME} SHARED ${SOURCE_FILES} ${NATIVES_SOURCES} ${CONVERSIONS_SOURCES} ${CONVERSIONS_HEADERS})
+# The core: everything but the Bootstrap, built without Metamod's headers.
+add_library(counterstrikesharp_core SHARED ${SOURCE_FILES} ${NATIVES_SOURCES} ${CONVERSIONS_SOURCES} ${CONVERSIONS_HEADERS})
 
 target_include_directories(
-    ${PROJECT_NAME}
+    counterstrikesharp_core
     PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/cs2_sdk
 )
 
+# The Bootstrap: the Metamod plugin the .vdf names (counterstrikesharp.so/.dll), which loads the core from its directory.
+add_library(${PROJECT_NAME} SHARED src/mm_plugin.cpp src/mm_plugin.h src/core/host.h)
+target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${METAMOD_DIR}/core)
+
 if(LINUX)
     include("makefiles/linux.base.cmake")
-    set_target_properties(${PROJECT_NAME} PROPERTIES
-                          PREFIX ""
-                          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/linuxsteamrt64"
-    )
+    set(CSSHARP_BIN_DIR "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/linuxsteamrt64")
+
+    # The own host (Proxy Mode) and its KHook instance. --exclude-libs: KHook marks its API visibility("default"), and the
+    # core must never export it (Metamod's KHook could bind to it). Its two worker threads idle in both modes.
+    include("makefiles/own_khook.cmake")
+    target_sources(counterstrikesharp_core PRIVATE src/core/own_host.cpp src/core/own_host.h src/core/own_khook.h)
+    target_sources(counterstrikesharp_core PRIVATE src/core/fast_exit.cpp src/core/fast_exit.h)
+    target_link_libraries(counterstrikesharp_core css_own_khook)
+    target_link_options(counterstrikesharp_core PRIVATE -Wl,--exclude-libs,css_own_khook.a)
+    # Nor the SDK's CreateInterface and interfaces/mathlib globals: its exports are its entries (CounterStrikeSharpCore,
+    # InvokeNative) plus what it shares with tier0 (memoverride's operator new/delete, old-ABI std::string members). A
+    # version script hiding those too would change which definitions the core binds to, so they stay exported.
+    target_link_options(counterstrikesharp_core PRIVATE -Wl,--exclude-libs,interfaces.a:mathlib.a)
+
+    # The Proxy (Proxy Mode): CounterStrikeSharp's libserver.so, loaded by the engine in place of the game DLL from its own
+    # folder (proxy/bin/linuxsteamrt64, `Game csgo/addons/counterstrikesharp/proxy`), so that the engine's search of the
+    # `Game` folder's bin finds none of CounterStrikeSharp's other binaries. Linked by
+    # the C driver without the C++ runtime, so it imports only libc and libdl; --no-undefined fails the link otherwise.
+    # -Bsymbolic: its own CreateInterface is its own, not the first in the global scope (libtier0 exports one too), so
+    # LoadServer's "it is the Proxy itself" check compares the right address.
+    add_library(counterstrikesharp_proxy SHARED src/proxy/proxy.cpp src/proxy/argument_matcher.h src/proxy/slot_patch.h src/proxy/strip_components.h
+        src/core/host.h src/core/loader_status.h)
+    target_include_directories(counterstrikesharp_proxy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_options(counterstrikesharp_proxy PRIVATE -fno-exceptions -fno-rtti -fno-threadsafe-statics)
+    target_link_options(counterstrikesharp_proxy PRIVATE -Wl,--no-undefined -Wl,--as-needed -Wl,-Bsymbolic)
+    target_link_libraries(counterstrikesharp_proxy dl)
+    set_target_properties(counterstrikesharp_proxy PROPERTIES
+        OUTPUT_NAME libserver PREFIX "" NO_SONAME ON LINKER_LANGUAGE C
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/proxy/bin/linuxsteamrt64")
 elseif(WIN32)
     include("makefiles/windows.base.cmake")
-    set_target_properties(${PROJECT_NAME} PROPERTIES
-                          PREFIX ""
-                          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/win64"
-    )
+    set(CSSHARP_BIN_DIR "${CMAKE_BINARY_DIR}/addons/counterstrikesharp/bin/win64")
 endif()
+set_target_properties(counterstrikesharp_core ${PROJECT_NAME} PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CSSHARP_BIN_DIR}")
 
 # Libraries
-target_link_libraries(${PROJECT_NAME} ${COUNTER_STRIKE_SHARP_LINK_LIBRARIES} Protobufs zydis monocypher)
+target_link_libraries(counterstrikesharp_core ${COUNTER_STRIKE_SHARP_LINK_LIBRARIES} Protobufs zydis monocypher)
+target_link_libraries(${PROJECT_NAME} ${COUNTER_STRIKE_SHARP_BOOTSTRAP_LINK_LIBRARIES})
 
 # The Gamedata Feed seq this release was built against (core/core_gamedata.cpp): boot rejects a lower seq even when the
 # Gamedata cache holds no accepted index. Release builds pass -DCSSHARP_GAMEDATA_SEQ_FLOOR=<seq>.
 set(CSSHARP_GAMEDATA_SEQ_FLOOR 0 CACHE STRING "Lowest Gamedata Feed seq this build accepts")
-target_compile_definitions(${PROJECT_NAME} PRIVATE CSSHARP_GAMEDATA_SEQ_FLOOR=${CSSHARP_GAMEDATA_SEQ_FLOOR}ULL)
+target_compile_definitions(counterstrikesharp_core PRIVATE CSSHARP_GAMEDATA_SEQ_FLOOR=${CSSHARP_GAMEDATA_SEQ_FLOOR}ULL)
 
 add_custom_command(
-    TARGET ${PROJECT_NAME} PRE_BUILD
+    TARGET counterstrikesharp_core PRE_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
     ${CMAKE_SOURCE_DIR}/configs ${CMAKE_BINARY_DIR}
 )

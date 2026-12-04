@@ -7,7 +7,8 @@
 #   --lanes N   Run N cases at a time (default 1): up to 8 on an idle machine, 2-4 while other sessions run cs2. Lane 1
 #               uses CSS_E2E_HOME (default ~/.cache/cssharp-e2e) and CSS_E2E_LOCK as set; lane K uses CSS_E2E_HOME-laneK
 #               and its own lock, seeded from lane 1's build, package and downloads by reflink copy (run.sh creates each
-#               lane's server copy itself).
+#               lane's server copy itself). Lane K's servers use a free port of 28800+20(K-1)..+19 (run.sh --port), so lanes
+#               never race for one; clear of run.sh's own range (27400-27999) and the feed cases' 28765-28766.
 #   --no-build  Reuse this worktree's staged package; otherwise build it once (run.sh --build-only) first.
 #   --out DIR   Logs and summary (default $CSS_E2E_HOME/suites/<timestamp>): <case>.log per run, summary.md.
 #
@@ -26,7 +27,7 @@ while [ $# -gt 0 ]; do
         --lanes) lanes=$2; shift ;;
         --no-build) build=0 ;;
         --out) out=$2; shift ;;
-        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
         -*) echo "suite.sh: unknown option $1" >&2; exit 1 ;;
         *) cases+=("$1") ;;
     esac
@@ -108,15 +109,27 @@ for ((k = 2; k <= lanes; k++)); do
     done
 done
 
+# A free port in lane $1's range (empty if none).
+lane_port() {
+    local p
+    for ((p = 28800 + 20 * ($1 - 1); p < 28800 + 20 * $1; p++)); do
+        if ! ss -Hlnu "sport = :$p" | grep -q . && ! ss -Hlnt "sport = :$p" | grep -q .; then echo "$p"; return; fi
+    done
+}
+
 # run_case LANE CASE LOG: one case in one lane; prints "rc seconds".
 run_case() {
-    local h start rc=0
+    local h start rc=0 port
     h=$(lane_home "$1")
     start=$SECONDS
-    if [ "$1" = 1 ]; then
-        CSS_E2E_HOME=$h bash "$2" --no-build >"$3" 2>&1 || rc=$?
+    port=$(lane_port "$1")
+    if [ -z "$port" ]; then
+        echo "suite.sh: no free port in lane $1's range" >"$3"
+        rc=1
+    elif [ "$1" = 1 ]; then
+        CSS_E2E_HOME=$h bash "$2" --no-build --port "$port" >"$3" 2>&1 || rc=$?
     else
-        CSS_E2E_HOME=$h CSS_E2E_LOCK=$h.lock bash "$2" --no-build >"$3" 2>&1 || rc=$?
+        CSS_E2E_HOME=$h CSS_E2E_LOCK=$h.lock bash "$2" --no-build --port "$port" >"$3" 2>&1 || rc=$?
     fi
     echo "$rc $((SECONDS - start))"
 }

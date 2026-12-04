@@ -48,7 +48,6 @@
 #include "core/slot_hooks.h"
 #include "core/utils.h"
 #include "interfaces/cs2_interfaces.h"
-#include "metamod_oslink.h"
 #include "scripting/callback_manager.h"
 using json = nlohmann::json;
 
@@ -97,7 +96,7 @@ json WriteTypeJson(json obj, CSchemaType* current_type)
     return obj;
 }
 
-CON_COMMAND(css_dump_schema, "dump schema symbols")
+CSS_CON_COMMAND(css_dump_schema, "dump schema symbols")
 {
     std::ofstream output(utils::GamedataDirectory() + "/schema.json");
 
@@ -261,8 +260,10 @@ void ConCommandManager::OnShutdown()
 {
     m_hooks.Clear();
 
+    // Nulled: m_global_cmd's destructor releases them again at exit (after a failed Start, or a quit without the fast exit).
     globals::callbackManager.ReleaseCallback(m_global_cmd.callback_pre);
     globals::callbackManager.ReleaseCallback(m_global_cmd.callback_post);
+    m_global_cmd.callback_pre = m_global_cmd.callback_post = nullptr;
 }
 
 void CommandCallback(const CCommandContext& context, const CCommand& command)
@@ -468,6 +469,7 @@ HookResult ConCommandManager::ExecuteCommandCallbacks(
 KHook::Return<void>
 ConCommandManager::Hook_DispatchConCommand(ICvar* hookThis, ConCommandRef cmd, const CCommandContext& ctx, const CCommand& args)
 {
+    ++m_dispatchDepth;
     const char* name = args.Arg(0);
 
     CSSHARP_CORE_TRACE("[ConCommandManager::Hook_DispatchConCommand]: {}", name);
@@ -482,6 +484,7 @@ ConCommandManager::Hook_DispatchConCommand(ICvar* hookThis, ConCommandRef cmd, c
 KHook::Return<void>
 ConCommandManager::Hook_DispatchConCommand_Post(ICvar* hookThis, ConCommandRef cmd, const CCommandContext& ctx, const CCommand& args)
 {
+    --m_dispatchDepth;
     const char* name = args.Arg(0);
 
     auto result = ExecuteCommandCallbacks(name, ctx, args, HookMode::Post, CommandCallingContext::Console);

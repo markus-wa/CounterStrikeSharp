@@ -36,6 +36,7 @@ set(CSSHARP_TESTED_SOURCES
     ${CSSHARP_ROOT}/src/core/http_client.cpp
     ${CSSHARP_ROOT}/src/core/sha256.cpp
     ${CSSHARP_ROOT}/src/core/gamedata_feed.cpp
+    ${CSSHARP_ROOT}/src/core/host.cpp
 )
 
 set(CSSHARP_TEST_SOURCES
@@ -57,6 +58,11 @@ set(CSSHARP_TEST_SOURCES
     kill_switch_test.cpp
     http_client_test.cpp
     gamedata_feed_test.cpp
+    host_test.cpp
+    slot_patch_test.cpp
+    strip_components_test.cpp
+    argument_matcher_test.cpp
+    loader_status_test.cpp
 )
 
 # Vendored x86-64 decoder (plain files, no submodule); the plugin tree may have added it already.
@@ -81,6 +87,14 @@ add_executable(native_tests ${CSSHARP_TEST_SOURCES} ${CSSHARP_TESTED_SOURCES})
 # The real-transport tests run a local cpp-httplib server on a thread.
 find_package(Threads REQUIRED)
 target_link_libraries(native_tests PRIVATE zydis monocypher Threads::Threads)
+
+# The fast exit at quit (Linux) pins the library it is in, so it is tested from one, as the core is.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_library(css_fast_exit_test SHARED ${CSSHARP_ROOT}/src/core/fast_exit.cpp)
+    target_include_directories(css_fast_exit_test PRIVATE ${CSSHARP_ROOT}/src)
+    target_sources(native_tests PRIVATE fast_exit_test.cpp)
+    target_link_libraries(native_tests PRIVATE css_fast_exit_test dl)
+endif()
 
 target_include_directories(native_tests PRIVATE
     ${CSSHARP_ROOT}/src

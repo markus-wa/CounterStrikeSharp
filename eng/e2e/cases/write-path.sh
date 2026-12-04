@@ -8,9 +8,8 @@
 # Script: tv_record a SourceTV demo, changelevel (ends the demo), writeid (writes cfg/banned_user.cfg), path (lists the
 # search paths), quit. The demo must land in csgo/, banned_user.cfg in csgo/cfg/, neither under csgo/addons/; once the
 # core started the default write path is csgo/ and no search path is the Proxy's; the engine still changes level and
-# shuts down (CNetworkSystem::Shutdown, not the exit code: in every mode quit sometimes hangs in tier0's heap teardown
-# in exit() and is killed, 137, ticket 20). In Proxy Mode the core logs the reset write path, and at quit the Shutdown
-# thunk stops the core.
+# shuts down (CNetworkSystem::Shutdown; run.sh fails a server that hangs at quit). In Proxy Mode the core logs the reset
+# write path, and at quit the Shutdown thunk stops the core.
 # Exits non-zero if any mode fails; each mode's output dir is printed by run.sh.
 set -uo pipefail
 

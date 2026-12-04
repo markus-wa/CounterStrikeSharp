@@ -16,6 +16,7 @@
 #include "core/loader_status.h"
 #include "core/log.h"
 #ifndef _WIN32
+#include "core/fast_exit.h"
 #include "core/own_host.h"
 #endif
 #include "core/slot_binding_keys.h"
@@ -268,6 +269,11 @@ bool Core::Start(IHost& host, char* error, size_t maxlen)
                 m_hooks, SlotMethod{ bindings::slots::IGameEventManager2_LoadEventsFromFile, &IGameEventManager2::LoadEventsFromFile },
                 reinterpret_cast<void**>(bindings::GetBindingAddress("CGameEventManager")), this, &Core::Hook_LoadEventsFromFile, nullptr);
 
+#ifndef _WIN32
+        // Before .NET starts, so that the runtime's exit handlers still run before the fast exit.
+        if (!InstallFastExit()) CSSHARP_CORE_WARN("Could not install the fast exit at quit: the server may hang at quit");
+#endif
+
         // .NET failing to start is fatal (ADR-0002): CounterStrikeSharp refuses to load. Undo what the managers registered
         // with the engine; the guard removes every hook. Before the game system, which cannot be taken out again.
         if (!globals::dotnetManager.Initialize())
@@ -351,6 +357,9 @@ void Core::Stop()
     globals::callbackManager.ReleaseCallback(on_map_end_callback);
     globals::callbackManager.ReleaseCallback(on_metamod_all_plugins_loaded_callback);
     globals::callbackManager.ReleaseCallback(on_all_plugins_loaded_callback);
+#ifndef _WIN32
+    ArmFastExit();
+#endif
 }
 
 void Core::OnAllPluginsLoaded()

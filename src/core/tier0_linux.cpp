@@ -17,7 +17,8 @@
 // The Linux side of the tier0 shim (core/tier0_shim.h): every tier0 symbol the core uses, defined here with the core's
 // hidden visibility. Functions whose tier0 behaviour the engine relies on (formatting and parsing it sees through our
 // ConVars and KeyValues, logging, the command line) are table rows: a trampoline jumping through a slot this file fills
-// at load, with tier0's export or else the own fallback. The rest is own code, including the Utl type members.
+// at load, with tier0's export or else the own fallback (the logging rows take theirs together: a channel that falls
+// back takes the logging functions with it). The rest is own code, including the Utl type members.
 
 #include <dlfcn.h>
 #include <malloc.h>
@@ -283,7 +284,7 @@ void CSplitString::Split(const char* pString, int stringSize, const char** pSepa
 
 namespace {
 
-// The fallbacks of the table's FALLBACK rows, with the SDK's signatures (Checked compares them).
+// The fallbacks of the table's rows with fallback (FALLBACK, LOGGING), with the SDK's signatures (Checked compares them).
 namespace own {
 
 // shortcut: reads /proc/self/cmdline once and ignores CreateCmdLine/AppendParm; track them if a fallback ever carries a release.
@@ -555,6 +556,8 @@ template <typename F> void* Checked(F*, F* own) { return reinterpret_cast<void*>
 
 #define CSSHARP_TIER0_FALLBACK_FUNCTION_FALLBACK(id)       Checked(&::id, &own::id)
 #define CSSHARP_TIER0_FALLBACK_DATA_FALLBACK(id)           static_cast<void*>(&::id)
+#define CSSHARP_TIER0_FALLBACK_FUNCTION_LOGGING(id)        CSSHARP_TIER0_FALLBACK_FUNCTION_FALLBACK(id)
+#define CSSHARP_TIER0_FALLBACK_DATA_LOGGING(id)            CSSHARP_TIER0_FALLBACK_DATA_FALLBACK(id)
 #define CSSHARP_TIER0_FALLBACK_FUNCTION_NONE(id)           nullptr
 #define CSSHARP_TIER0_FALLBACK_DATA_NONE(id)               nullptr
 #define CSSHARP_TIER0_FUNCTION_FALLBACK(id, fallback, ...) CSSHARP_TIER0_FALLBACK_FUNCTION_##fallback(id),

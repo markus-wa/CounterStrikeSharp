@@ -307,7 +307,14 @@ CModule::CModule(std::string_view path, dl_phdr_info* info)
     m_pszPath = path.data();
     m_baseAddress = info->dlpi_addr;
 
-    auto module = dlmount(m_pszModule.c_str());
+    // By the path dl_iterate_phdr reported: a module without a SONAME (e.g. a leftover libserver_valve.so) is not
+    // found by its basename.
+    auto module = dlopen(m_pszPath.c_str(), RTLD_NOW | RTLD_NOLOAD);
+    if (module == nullptr)
+    {
+        CSSHARP_CORE_WARN("Skipping module {}: cannot reopen it ({})", m_pszPath, dlerror());
+        return;
+    }
     GetModuleInformation(module, &m_base, &m_size, m_sections);
 
     const bool should_read_from_disk = std::any_of(modules_to_read_from_disk.begin(), modules_to_read_from_disk.end(), [&](const auto& i) {

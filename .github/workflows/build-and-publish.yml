@@ -80,9 +80,7 @@ jobs:
 
       # Fetched over HTTPS whatever scheme the variable names, and its seq read only once index.json.sig verifies
       # against the core's built-in keys: a forged seq would ship in the release, so a fetched index that does not
-      # verify fails the build.
-      # shortcut: an unreachable feed (no DNS, 404) gives floor 0 (the core's default), as the host is not live yet;
-      # fail the build there too once the first production index is published.
+      # verify fails the build, and so does an unreachable feed or a 404 (the feed is published).
       - name: Seq floor from the published index
         id: seq_floor
         env:
@@ -91,9 +89,8 @@ jobs:
           feed="https://${GAMEDATA_FEED_URL#*://}"
           if ! curl --proto '=https' -fsS --max-time 30 -o index.json "$feed/index.json" ||
              ! curl --proto '=https' -fsS --max-time 30 -o index.json.sig "$feed/index.json.sig"; then
-            echo "::warning::Gamedata Feed $feed unreachable (no published index): seq floor 0"
-            echo "seq_floor=0" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::Gamedata Feed $feed unreachable: no seq floor"
+            exit 1
           fi
           seq=$(python3 eng/gamedata/bundle.py seq-floor index.json)
           echo "seq_floor=$seq" >> "$GITHUB_OUTPUT"

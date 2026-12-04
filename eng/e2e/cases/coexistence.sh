@@ -109,10 +109,11 @@ row() {
 
 # The server quits with exit code 0. shortcut: a server that hangs after the engine's last teardown line ("Forgot to
 # remove resource type manager for type vpost!", printed on every clean quit too) and is killed by run.sh (137) is a note,
-# not a failure, when the row's own checks all passed. It happens in every mode with CounterStrikeSharp loaded, with and
-# without Metamod plugins (62 of ~870 harness runs; none of 43 runs without CounterStrikeSharp loaded), so this cannot
-# tell a hang in CounterStrikeSharp's own exit code (static destructors, the own KHook's worker threads, .NET) from the
-# engine's; fail on it once ticket 20 (hang or segfault at quit) finds the cause.
+# not a failure, when the row's own checks all passed. The hang is in exit(): a tier0 static destructor tearing down the
+# engine's mimalloc heap spins on a cyclic thread-free list. The .NET runtime CounterStrikeSharp hosts allocates on that
+# heap from its own threads, still alive at exit (coreclr's operator new binds to libengine2's, which calls tier0's
+# g_pMemAlloc); no run without CounterStrikeSharp hung (0 of ~63). Fail on it once CounterStrikeSharp leaves the process
+# without that teardown at quit (ticket 20's follow-up).
 quit_ok() {
     local code
     code=$(sed -n 's/^server_exit_code: //p' "$1/summary.txt")

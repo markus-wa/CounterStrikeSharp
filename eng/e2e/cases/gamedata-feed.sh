@@ -99,7 +99,7 @@ case_run() {
 }
 
 case_run off "$@" --no-smoke --core-jq "$(feed false "http://127.0.0.1:$port/feed")" \
-    --expect-log '^ +Gamedata: bundled gamedata\.json$' \
+    --expect-log '^ +Gamedata: (carried forward from build [^;]+ in the )?bundled gamedata\.json$' \
     --check "! grep -q 'GET ' '$work/httpd.log'"
 
 case_run exact "$@" --no-smoke --core-jq "$(feed true "http://127.0.0.1:$port/feed")" \
@@ -109,8 +109,8 @@ case_run exact "$@" --no-smoke --core-jq "$(feed true "http://127.0.0.1:$port/fe
     --check "cp -r gamedata-cache '$work/cache'"
 
 case_run tampered "$@" --no-smoke --core-jq "$(feed true "http://127.0.0.1:$port/tampered")" \
-    --expect-log 'Gamedata: bundled gamedata\.json; warnings: index signature invalid \(key de4a068ed7d94def\)' \
-    --expect-log '^ +Gamedata: bundled gamedata\.json; warnings: index signature invalid'
+    --expect-log 'Gamedata: (carried forward from build [^;]+ in the )?bundled gamedata\.json; warnings: index signature invalid \(key de4a068ed7d94def\)' \
+    --expect-log '^ +Gamedata: (carried forward from build [^;]+ in the )?bundled gamedata\.json; warnings: index signature invalid'
 
 cached="exact build $patch \\(SourceRevision $revision\\) from the Gamedata cache, seq 1, key de4a068ed7d94def"
 case_run cache "$@" --no-smoke --gamedata-cache "$work/cache" --core-jq "$(feed true "http://127.0.0.1:$port/down")" \
@@ -131,7 +131,7 @@ case_run carried-forward "$@" --no-smoke --gamedata-cache "$work/carried-cache" 
 
 for url in "https://127.0.0.1:$port/feed" "ftp://gamedata.cssharp.dev:99999999999"; do
     case_run "$url" "$@" --no-smoke --core-jq "$(feed true "$url")" \
-        --expect-log "Gamedata: bundled gamedata\\.json; warnings: Gamedata Feed unreachable: ${url%%:*}://" \
+        --expect-log "Gamedata: (carried forward from build [^;]+ in the )?bundled gamedata\\.json; warnings: Gamedata Feed unreachable: ${url%%:*}://" \
         --expect-log 'Engine Features for build [0-9.]+ \(SourceRevision [0-9]+\): '
 done
 
@@ -142,7 +142,7 @@ feed_step_within_budget='awk -F"[][]" "
     / Gamedata: / && start { took = t(\$2) - start; print \"feed step took \" took \" s\"; exit !(took <= 10.5) }
     END { if (!took) exit 1 }" counterstrikesharp-native.log'
 case_run blackhole "$@" --no-smoke --core-jq "$(feed true "http://127.0.0.1:$blackhole_port/feed")" \
-    --expect-log "Gamedata: bundled gamedata\\.json; warnings: Gamedata Feed unreachable: http://127\\.0\\.0\\.1:$blackhole_port/feed/index\\.json: deadline of 10000 ms exceeded" \
+    --expect-log "Gamedata: (carried forward from build [^;]+ in the )?bundled gamedata\\.json; warnings: Gamedata Feed unreachable: http://127\\.0\\.0\\.1:$blackhole_port/feed/index\\.json: deadline of 10000 ms exceeded" \
     --check "$feed_step_within_budget"
 
 exit $status

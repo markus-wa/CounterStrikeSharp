@@ -176,7 +176,7 @@ A CI job, triggered by the build archiver when Valve ships, boots the new build 
 - **Data repo:** a separate repository, the only place Gamedata is edited. CI and humans open PRs; a human merges.
 - **On merge:** a GitHub Action in a protected environment rebuilds the index, increments `seq`, signs it, and publishes index, signature and snapshots. All third-party actions are pinned by commit SHA.
 - **Publisher tooling:** a Python script in the data repo (the `cryptography` package) builds and signs the index. A cross-implementation test keeps it compatible with the native verifier.
-- **Host:** GitHub Pages on a custom domain with "Enforce HTTPS" off. A spike first confirms that plain HTTP is served without a redirect and that `ETag`/304 work; if not, Cloudflare R2 behind a custom domain with "Always Use HTTPS" off (the setup upstream already runs). Choosing and wiring the domain is a human step.
+- **Host:** GitHub Pages on a custom domain with "Enforce HTTPS" off. A spike first confirms that plain HTTP is served without a redirect and that `ETag`/304 work; if not, Cloudflare R2 behind a custom domain with "Always Use HTTPS" off (the setup upstream already runs). Choosing and wiring the domain is a human step. Chosen (ticket 02, 2026-12-04): GitHub Pages at `http://cssharp-gamedata.saiko.tech`; every spike check passed.
 - **Bundled file:** the fork's release build generates the bundled `gamedata.json` from the data repo's newest snapshot per OS, stamped with its `sourceRevision`. The fork repo's copy becomes generated.
 - **Upstream intake:** when the fork syncs upstream, a script diffs upstream's `gamedata.json` against the data repo and opens a data-repo PR for any differences.
 
@@ -275,4 +275,5 @@ A CI job, triggered by the build archiver when Valve ships, boots the new build 
   - Tier 2: 04 hardened transport; 05 cache, carry-forward and rollback; 07 Kill Switches carry forward; 08 data repo and publisher.
   - Tier 3: 09 production keys, environment and domain (human); 10 bundled Gamedata generated from the data repo; 11 CI per build tracer.
   - Tier 4: 12 CI generator output and `main` regression check; 13 restart notice and event; 14 upstream intake; 15 upstream note update.
-  - **Must set:** 01–12. **Later:** 13, 14, 15.
+  - **Found during the work:** 16 stabilise the native xUnit suite (from 11 and 12, resolved), 17 Gamedata Feed IPv4 fallback after an IPv6 connect timeout (from 09, needs-triage).
+  - **Must set:** 01–12 (all resolved, 2026-12-04). **Later:** 13, 14, 15, 17. Not ticketed, from 09: an e2e case that boots against the production feed (network-dependent, so not added).

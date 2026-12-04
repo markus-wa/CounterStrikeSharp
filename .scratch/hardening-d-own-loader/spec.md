@@ -7,6 +7,7 @@ Part of the incremental hardening effort (`.scratch/incremental-hardening/`).
 - **Vocabulary:** `GLOSSARY.md` (Host, Plugin Mode, Proxy Mode, Proxy, Bootstrap).
 - **Evidence:** `.scratch/incremental-hardening/research/own-loader/findings.md`.
 - **Dependencies:** independent of specs A and B, except for one shared piece (pristine-copy signature scanning, ticket 01), which spec A's resolver also uses.
+- **Spec C merged in:** `hardening/spec-c` merged forward into `hardening/spec-d` (646392bd, 2026-12-04: C09 production keys, live feed).
 
 ## Problem Statement
 

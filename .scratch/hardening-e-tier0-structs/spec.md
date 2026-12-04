@@ -8,6 +8,7 @@ Part of the incremental hardening effort (`.scratch/incremental-hardening/`).
 - **Vocabulary:** `GLOSSARY.md` (Binding, Engine Feature, Resolution Report, Kill Switch, Vtable Check, Layout Check).
 - **Evidence:** `research/findings.md` (same as E01's answer, `issues/01-investigate-tier0-imports-and-struct-layouts.md`). Backtest: `.scratch/incremental-hardening/research/specsplit/e_split.py` on top of `specsplit/split.py` and the G1 model.
 - **Base branch for code:** `hardening/spec-c`. Ticket branches start from it and never carry `.scratch/` (`docs/agents/issue-tracker.md`).
+- **Spec C merged in:** `hardening/spec-c` merged forward into `hardening/spec-e` (02d608d9, 2026-12-04: C09 production keys, live feed).
 - **Dependencies:** spec A's fail-soft path and Resolution Report (done), spec C's Kill Switch and `FailMode` (done). Independent of spec D, but only D removes the Metamod floor (see Backtest).
 
 ## Problem Statement

@@ -12,10 +12,14 @@ If any check fails, fall back to Cloudflare R2 behind a custom domain with "Alwa
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human (domain choice, DNS)
+**Status:** resolved
 
 **Tier:** 0 standalone · must
 
-- [ ] Domain chosen and recorded in the spec's hosting section
-- [ ] The three checks pass on Pages, with curl output recorded in the ticket's comments, or R2 is chosen with the reason recorded
-- [ ] Throwaway site removed or repurposed for ticket 09
+- [x] Domain chosen and recorded in the spec's hosting section (`cssharp-gamedata.saiko.tech`, Markus 2026-12-04)
+- [x] The three checks pass on Pages, with curl output recorded in the ticket's comments, or R2 is chosen with the reason recorded (Pages; results below)
+- [x] Throwaway site removed or repurposed for ticket 09 (no throwaway: checked on the production site of 09)
+
+## Comments
+
+- 2026-12-04 (main): Resolved by live checks against the production feed of ticket 09 (`http://cssharp-gamedata.saiko.tech`, GitHub Pages, custom domain, Enforce HTTPS off), so no throwaway site was needed and R2 is not used. `index.json`: 200 with no redirect. `ETag: "6b12504d-216"`; the same request with `If-None-Match` gives 304. `index.json.sig`: 72 B, verified with openssl against the production public key. Snapshots: the linux and windows files' sha256 match the index entries. The core's cpp-httplib fetch over plain HTTP: ticket 09's laptop boot (exact build from the feed, seq 1).

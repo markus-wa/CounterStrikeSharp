@@ -21,6 +21,10 @@
 // (functions) or a variable (data) filled once at load from the already-loaded libtier0.so, by the first of the row's
 // names it exports. A re-mangling is one more name. A row with a fallback runs own code when no name resolves; a row
 // without one makes the core refuse to start. Pure (no SDK, no dlsym), so tests/native covers the resolution.
+//
+// Debug switch for live tests of the fallback and refusal paths: CSSHARP_TIER0_HIDE=<name>[,<name>...] hides those
+// exports of libtier0.so from the resolution (read once, at load), as if Valve had removed them.
+// shortcut: an env switch, not config; replace it if tier0 exports ever need a supported way to be hidden.
 // shortcut: Linux only; Windows keeps its static tier0.lib import until the delay-load ticket (E10).
 
 #include <functional>

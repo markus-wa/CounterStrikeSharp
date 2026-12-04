@@ -33,6 +33,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/tier0_own.h"
@@ -624,6 +625,19 @@ class RefusalAllocator final
     virtual size_t GetSizeRaw(void* pMem) { return GetSize(pMem); }
 };
 
+// Whether the comma-separated list names name (core/tier0_shim.h's debug switch). Allocates nothing: it runs before
+// g_pMemAlloc is set.
+bool Listed(std::string_view list, std::string_view name)
+{
+    while (true)
+    {
+        const size_t end = list.find(',');
+        if (list.substr(0, end) == name) return true;
+        if (end == std::string_view::npos) return false;
+        list.remove_prefix(end + 1);
+    }
+}
+
 // Before every other static initializer of the core: memoverride.cpp's operator new goes through g_pMemAlloc, so it is
 // set before anything here allocates (dlopen and dlsym use libc's malloc). Priority 100 (the implementation's range, of
 // which the core links none) because protobuf's static initializers that allocate run at 101, the first user priority,
@@ -633,8 +647,10 @@ class RefusalAllocator final
 __attribute__((constructor(100))) void ResolveTier0()
 {
     void* tier0 = dlopen("libtier0.so", RTLD_NOW | RTLD_NOLOAD);
-    const tier0::Lookup lookup = [tier0](const char* name) {
-        return tier0 != nullptr ? dlsym(tier0, name) : nullptr;
+    // Two pointers, so that std::function stores the lambda inline instead of allocating.
+    const char* hidden = std::getenv("CSSHARP_TIER0_HIDE");
+    const tier0::Lookup lookup = [tier0, hidden](const char* name) {
+        return tier0 != nullptr && (hidden == nullptr || !Listed(hidden, name)) ? dlsym(tier0, name) : nullptr;
     };
 
     // The same names as the table's row, so that the row's copy below never swaps allocators under live allocations.

@@ -39,11 +39,13 @@ constexpr std::string_view kCachedIndex = "index.signed";
 constexpr std::string_view kTempSuffix = ".tmp";
 constexpr std::size_t kCachedBuilds = 20;
 
-// shortcut: the only built-in key is the test key (cssharp-gamedata publisher/test-key.pem, private key public), so
-// anyone can sign a feed the core trusts; ticket 09 replaces it with the CI signing key and the offline backup key.
-// eng/gamedata/bundle.py reads this list (one 64-hex-digit literal per key) to verify the release's seq floor.
+// The trusted keys (ADR-0006); rotating or revoking one means shipping a release. eng/gamedata/bundle.py reads this list
+// (one 64-hex-digit literal per key) to verify the release's seq floor.
 constexpr std::string_view kBuiltinKeys[] = {
-    "7a8dad7c818602e6381074af43f1bf44903323425627485d51125e2db4f28b5b",
+    // The CI signing key (key id 46e04bbbeb56f109): the data repo's publish workflow signs with it.
+    "851950cec60f9bfd5b2e15479445c93b945bb7e7d8399997ad9997ce85a38441",
+    // The offline backup key (key id 45bd7b4152d72541), kept age-encrypted offline by the maintainer.
+    "0f09375d59bf952e7b2954a0cf4243a8f95e017e8e863f4b6a44045ce196539c",
 };
 
 constexpr std::size_t kKeyIdSize = 8;

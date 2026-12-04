@@ -40,9 +40,7 @@ class CCoreConfig
     // The Gamedata Feed (ADR-0006, core/gamedata_feed.h): whether boot fetches a signed snapshot for this build, from
     // where, and which public keys (64 hex digits each) replace the built-in ones when set.
     bool GamedataFeedEnabled = true;
-    // shortcut: a placeholder that never resolves (RFC 2606 .invalid), so the default boots on bundled with a warning;
-    // ticket 09 sets the fork's feed URL.
-    std::string GamedataFeedUrl = std::string("http://gamedata-feed.invalid");
+    std::string GamedataFeedUrl = std::string("http://cssharp-gamedata.saiko.tech");
     std::optional<std::vector<std::string>> GamedataFeedPublicKeys;
     // Minutes between polls for newer Gamedata while the server runs (core/core_gamedata.h); 0: no polling.
     int GamedataFeedPollMinutes = 15;

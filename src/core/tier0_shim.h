@@ -32,8 +32,10 @@
 #include <string_view>
 #include <vector>
 
-// X(id, fallback, names...). fallback is FALLBACK or NONE. id is the C++ name of a FALLBACK row's function or variable
-// (tier0_linux.cpp checks its fallback against the SDK's declaration); names[0] is the symbol the SDK headers produce.
+// X(id, fallback, names...). fallback is FALLBACK, NONE or LOGGING. LOGGING is a fallback that the LOGGING rows take
+// together: tier0's logging functions only take tier0's channel ids, and the own ones only the own ids (-1). id is the
+// C++ name of a row's function or variable with fallback (tier0_linux.cpp checks it against the SDK's declaration);
+// names[0] is the symbol the SDK headers produce.
 #define CSSHARP_TIER0_FUNCTIONS(X)                                                                \
     X(CommandLine, FALLBACK, "CommandLine")                                                       \
     X(Plat_GetGameDirectory, FALLBACK, "Plat_GetGameDirectory")                                   \
@@ -41,8 +43,8 @@
     X(Msg, FALLBACK, "Msg")                                                                       \
     X(Warning, FALLBACK, "Warning")                                                               \
     X(ConMsg, FALLBACK, "_Z6ConMsgPKcz")                                                          \
-    X(LoggingSystem_Log, FALLBACK, "LoggingSystem_Log")                                           \
-    X(LoggingSystem_IsChannelEnabled, FALLBACK, "LoggingSystem_IsChannelEnabled")                 \
+    X(LoggingSystem_Log, LOGGING, "LoggingSystem_Log")                                            \
+    X(LoggingSystem_IsChannelEnabled, LOGGING, "LoggingSystem_IsChannelEnabled")                  \
     X(UtlVectorMemory_Alloc, FALLBACK, "UtlVectorMemory_Alloc")                                   \
     X(UtlVectorMemory_CalcNewAllocationCount, FALLBACK, "UtlVectorMemory_CalcNewAllocationCount") \
     X(V_atoi, FALLBACK, "V_atoi")                                                                 \
@@ -70,8 +72,8 @@
 
 #define CSSHARP_TIER0_DATA(X)                          \
     X(g_pMemAlloc, NONE, CSSHARP_TIER0_MEMALLOC_NAMES) \
-    X(LOG_CONSOLE, FALLBACK, "LOG_CONSOLE")            \
-    X(LOG_GENERAL, FALLBACK, "LOG_GENERAL")
+    X(LOG_CONSOLE, LOGGING, "LOG_CONSOLE")             \
+    X(LOG_GENERAL, LOGGING, "LOG_GENERAL")
 
 namespace counterstrikesharp::tier0 {
 
@@ -79,6 +81,7 @@ struct Row
 {
     std::vector<const char*> names; // to try in order
     bool hasFallback = false;
+    const char* group = nullptr; // when one row of a group falls back, all do
 };
 
 // CSSHARP_TIER0_FUNCTIONS, then CSSHARP_TIER0_DATA, in table order.
@@ -89,6 +92,7 @@ enum class Outcome
     Resolved, // by names[0]
     Alternative, // by a later name
     Fallback, // no name exported: own code
+    Grouped, // exported, but another row of its group fell back: own code
     Missing, // no name exported and no fallback
 };
 

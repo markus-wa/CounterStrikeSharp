@@ -52,7 +52,7 @@ for key in 'SchemaClassInfoData_t' 'ConVarData' 'KeyValues3' 'CGlobalVars' 'size
 done
 "$run" "$@" --no-build --no-smoke "${passed[@]}" \
     --expect-log 'Bindings for build [^:]+: all [0-9]+ resolved(, [0-9]+ unverified)?, 7 pending self-test$' \
-    --expect-log '^ +5 Layout self-test\(s\) pending, run once the game does: ' \
+    --expect-log '^ +5 Layout Binding\(s\) pending their self-test, which runs once the game does: ' \
     --expect-no-log 'Layout self-test (failed|not run)' ||
     status=1
 

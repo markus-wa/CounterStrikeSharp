@@ -152,7 +152,7 @@ public class LayoutEngineFeatureTests : IDisposable
         Assert.True(features.IsAvailable(ManagedEngineFeatures.PlayerServicesPawn.Name));
         var startup = features.FormatStartupReport();
         Assert.Contains("\n  1 Layout Binding(s) not self-tested (see the Layout self-test log lines): ConVarData", startup);
-        Assert.Contains("\n  1 Layout self-test(s) pending, run once the game does: CPlayerPawnComponent::m_pPawn", startup);
+        Assert.Contains("\n  1 Layout Binding(s) pending their self-test, which runs once the game does: CPlayerPawnComponent::m_pPawn", startup);
         Assert.DoesNotContain("Slot Binding(s) unverified", startup);
     }
 

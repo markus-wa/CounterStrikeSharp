@@ -168,7 +168,8 @@ internal sealed class EngineFeatureSet
         var pending = Report.Bindings.Where(b => b.Pending).Select(b => b.Key).ToList();
         if (pending.Count > 0)
         {
-            text.Append($"\n  {pending.Count} Layout self-test(s) pending, run once the game does: {string.Join(", ", pending)}");
+            text.Append($"\n  {pending.Count} Layout Binding(s) pending their self-test, which runs once the game does: ")
+                .Append(string.Join(", ", pending));
         }
 
         if (!Report.HealEnabled)

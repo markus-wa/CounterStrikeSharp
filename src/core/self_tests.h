@@ -48,7 +48,7 @@ ResolutionReport WithLayoutsPending(const ResolutionReport& report);
 // LayoutMismatch, failed already or not: their values come from the schema it found broken.
 ResolutionReport WithSelfTest(const ResolutionReport& report, std::span<const std::string_view> keys, SelfTestOutcome outcome);
 
-// One log line, e.g. "Layout self-test passed: CPlayerPawnComponent::m_pPawn (6 services of pawn 0x... point back at it)",
+// One log line, e.g. "Layout self-test passed: CPlayerPawnComponent::m_pPawn (6 services point back at their pawn)",
 // "Layout self-test failed: CGlobalVars (curtime 3.5 is not tick 1024 / 64): Engine Features that need it are disabled",
 // "Layout self-test not run: ConVarData (not checked on Windows)".
 std::string FormatSelfTest(std::span<const std::string_view> keys, const SelfTestResult& result);
